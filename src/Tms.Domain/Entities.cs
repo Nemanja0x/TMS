@@ -68,7 +68,7 @@ public class Person : Entity
     public string FullName => $"{FirstName} {LastName}";
 }
 
-public enum TransportUnitKind { Truck, Trailer, SemiTrailer }
+public enum TransportUnitKind { Truck, Trailer, SemiTrailer, Locomotive, Wagon }
 public class Compartment { public int Number { get; set; } public decimal CapacityL { get; set; } public decimal MinQuantityL { get; set; } }
 public class TransportUnit : Entity
 {
@@ -89,6 +89,15 @@ public class TransportUnit : Entity
     public string? TagSerial { get; set; }
     public List<Compartment> Compartments { get; set; } = new();
 }
+/// <summary>Železnička kompozicija: lokomotiva i vagoni po rednom broju (3.2.8).</summary>
+public class ConsistWagon { public int Sequence { get; set; } public int UnitId { get; set; } }
+public class Consist : Entity
+{
+    public string Name { get; set; } = "";
+    public int CarrierId { get; set; }
+    public int LocomotiveId { get; set; }
+    public List<ConsistWagon> Wagons { get; set; } = new();
+}
 public class Vehicle : Entity
 {
     public int CarrierId { get; set; }
@@ -106,7 +115,7 @@ public class Tank : Entity
     public decimal CapacityL { get; set; }
     public bool InService { get; set; } = true;
 }
-public enum BayKind { TruckLoading, TruckUnloading }
+public enum BayKind { TruckLoading, TruckUnloading, RailLoading, RailUnloading }
 public class Bay : Entity
 {
     public string Name { get; set; } = "";
@@ -165,7 +174,9 @@ public class Order : Entity
 }
 
 // ---------- Nalozi (3.4) ----------
-public enum ShipmentType { TruckLoading, TruckReceipt, Return }
+public enum ShipmentType { TruckLoading, TruckReceipt, Return, RailLoading, RailReceipt }
+public enum ClaimKind { None, Theft, Supplier }
+public enum WeighingKind { Tare, Gross }
 public enum ShipmentStatus { Created, InProgress, PartiallyLoaded, Loaded, Processed, Error, Cancelled }
 public enum SegmentStatus { Pending, Active, Partial, Done }
 public enum ReturnCase { None, Calibration, LoadedGoods }
@@ -205,6 +216,19 @@ public class Segment
     // Deklarisani podaci (prijem)
     public decimal? DeclaredMassKg { get; set; }
     public decimal? DeclaredDensity { get; set; }
+    // Železnica: jedan segment je jedan vagon
+    public int? WagonId { get; set; }
+    public int? Track { get; set; }
+    public int? Place { get; set; }
+    public decimal? DeclaredGrossKg { get; set; }
+    public decimal? DeclaredTareKg { get; set; }
+    public decimal? WeighedGrossKg { get; set; }
+    public decimal? WeighedTareKg { get; set; }
+    public ClaimKind Claim { get; set; }
+    public string? ClaimComment { get; set; }
+    /// <summary>Količina koja se knjiži (kod železnice po vagi; kod reklamacije je unosi VSPO).</summary>
+    public decimal? BookedMassKg { get; set; }
+    public decimal? BookedVolumeL15 { get; set; }
 }
 
 public class Shipment : Entity
@@ -215,6 +239,10 @@ public class Shipment : Entity
     public string? ExternalId { get; set; }
     public int? CarrierId { get; set; }
     public int? VehicleId { get; set; }
+    public int? ConsistId { get; set; }
+    /// <summary>Gustina na 15 °C iz laboratorije (unosi se ručno); ako je nema, koristi se deklarisana.</summary>
+    public decimal? LabDensity15 { get; set; }
+    public int? MeasuredTankId { get; set; }
     public int? DriverId { get; set; }
     /// <summary>Slobodan opis vozila kada nije u master podacima (npr. baždarna cisterna).</summary>
     public string? VehicleText { get; set; }
@@ -353,7 +381,7 @@ public class LogEntry : Entity
     public string? Operator { get; set; }
     public int? ShipmentId { get; set; }
 }
-public enum DocumentType { LoadingPlan, DeliveryNote, AdditiveStatement, MarkingReport, ReceiptReport, ReturnReport }
+public enum DocumentType { LoadingPlan, DeliveryNote, AdditiveStatement, MarkingReport, ReceiptReport, ReturnReport, RailReport }
 public class Document : Entity
 {
     public DocumentType Type { get; set; }

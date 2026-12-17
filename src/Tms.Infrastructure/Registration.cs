@@ -21,7 +21,7 @@ public class IntegrationModes
 
 public static class InfrastructureRegistration
 {
-    public static readonly string[] PortNames = { "PresetController", "TankGauging", "Erp", "FieldDevices", "Printer" };
+    public static readonly string[] PortNames = { "PresetController", "TankGauging", "Erp", "FieldDevices", "Printer", "RailScale" };
 
     public static IServiceCollection AddTmsInfrastructure(this IServiceCollection services, IConfiguration config)
     {
@@ -43,6 +43,8 @@ public static class InfrastructureRegistration
         Add<IErpGateway, SimulatedErpGateway, SapErpGateway>("Erp");
         Add<IFieldDevices, SimulatedFieldDevices, OpcUaFieldDevices>("FieldDevices");
         Add<IDocumentPrinter, SimulatedDocumentPrinter, NetworkDocumentPrinter>("Printer");
+        Add<IRailScale, SimulatedRailScale, OpcUaRailScale>("RailScale");
+        if (modes.Ports["RailScale"] == IntegrationMode.Simulation) services.AddSingleton<ISimulationHooks, SimulatedArrivals>(); else services.AddSingleton<ISimulationHooks, NoSimulationHooks>();
         services.AddHostedService<FieldLoopService>();
         return services;
 

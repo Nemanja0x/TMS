@@ -59,7 +59,7 @@ form.f label.check input{width:auto;margin:0}
 .arm .bar{grid-column:1/-1;margin-top:4px}
 .modal{position:fixed;inset:0;background:rgba(16,26,36,.55);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto;z-index:10}
 .modal.hidden{display:none}
-.sheet{background:#fff;border-radius:10px;padding:22px 24px;width:min(980px,100%);position:relative}
+.sheet{background:#fff;border-radius:10px;padding:22px 24px;width:min(1280px,100%);position:relative}
 .sheet .x{position:absolute;right:12px;top:10px;border:none;font-size:24px;line-height:1;padding:2px 8px}
 #toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:8px;z-index:20;max-width:440px}
 .toast{background:#16202a;color:#fff;padding:11px 14px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
@@ -86,3 +86,4 @@ pre{background:#f3f5f7;border:1px solid var(--line);border-radius:6px;padding:10
 .login-error{color:var(--bad);min-height:20px}
 .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:6px 16px}
 .checks label{display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-size:14px}.checks input{width:auto;margin:3px 0 0}
+.nowrap td,.nowrap th{white-space:nowrap}

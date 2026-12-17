@@ -38,7 +38,7 @@ async function run(fn, okMessage) {
 }
 
 // ---------- Pomoćne funkcije ----------
-let L = { companies: [], materials: [], products: [], persons: [], transportUnits: [], vehicles: [], tanks: [], bays: [], arms: [] };
+let L = { companies: [], materials: [], products: [], persons: [], transportUnits: [], vehicles: [], consists: [], tanks: [], bays: [], arms: [] };
 let SYS = { ports: {}, simulation: true };
 let ME = null;
 const can = p => !!ME?.permissions?.includes(p);
@@ -130,7 +130,7 @@ pages.pregled = { title: 'Pregled pretakališta', live: true, async render() {
     return h('div', { class: 'card bay' },
       h('h2', {}, h('span', {}, `${b.name} `, h('span', { class: 'muted' }, b.station)),
         lights[b.id] && b.kind === 'TruckLoading' ? h('span', { class: 'lights' }, h('span', {}, h('i', { class: 'light ' + lights[b.id].entry }), 'ulaz'), h('span', {}, h('i', { class: 'light ' + lights[b.id].exit }), 'izlaz')) : null),
-      here.length ? here.map(e => h('div', { class: 'row' }, h('strong', {}, e.registration), pill(e.entry.status), h('span', { class: 'muted' }, e.shipmentNumber))) : h('div', { class: 'muted' }, b.kind === 'TruckLoading' ? 'Slobodno' : 'Istovarno mesto'),
+      here.length ? here.map(e => h('div', { class: 'row' }, h('strong', {}, e.registration), pill(e.entry.status), h('span', { class: 'muted' }, e.shipmentNumber))) : h('div', { class: 'muted' }, ({ TruckLoading: 'Slobodno', TruckUnloading: 'Istovarno mesto', RailLoading: 'Utovar vagon cisterni', RailUnloading: 'Istovar vagon cisterni' })[b.kind]),
       arms.filter(a => a.arm.bayId === b.id).map(a => {
         const pct = a.live ? Math.min(100, Math.round(a.live.loadedQuantity / Math.max(1, a.live.presetQuantity) * 100)) : 0;
         return h('div', { class: 'arm' },
@@ -149,7 +149,7 @@ pages.pregled = { title: 'Pregled pretakališta', live: true, async render() {
 
 // ----- Nalozi -----
 let shipmentTab = 'TruckLoading';
-const SHIP_TABS = [['TruckLoading', 'Utovar autocisterni'], ['TruckReceipt', 'Prijem (istovar AC)'], ['Return', 'Povraćaj robe']];
+const SHIP_TABS = [['TruckLoading', 'Utovar autocisterni'], ['TruckReceipt', 'Prijem (istovar AC)'], ['Return', 'Povraćaj robe'], ['RailLoading', 'Utovar vagon cisterni'], ['RailReceipt', 'Istovar vagon cisterni']];
 pages.nalozi = { title: 'Nalozi', async render() {
   const list = await api('GET', '/shipments?type=' + shipmentTab);
   $('#actions').replaceChildren(btn('+ Novi nalog', () => shipmentForm(shipmentTab), 'primary'));
@@ -166,7 +166,7 @@ pages.nalozi = { title: 'Nalozi', async render() {
 } };
 
 async function shipmentForm(type) {
-  const orders = await api('GET', '/orders?type=' + (type === 'TruckReceipt' ? 'Purchase' : 'Sales'));
+  const orders = await api('GET', '/orders?type=' + (['TruckReceipt', 'RailReceipt'].includes(type) ? 'Purchase' : 'Sales'));
   const openOrders = orders.filter(o => ['Created', 'InProgress'].includes(o.status));
   const orderLabel = o => `#${o.id} ${o.externalId || ''} · ${nm(L.companies, o.partnerId)} · ${o.productId ? nm(L.products, o.productId) : nm(L.materials, o.materialId)} · ${fmt(o.quantity)} L${o.exactQuantity ? ' · VIP' : ''}`;
   const segments = [{ compartmentNo: 1 }];
@@ -177,6 +177,15 @@ async function shipmentForm(type) {
     fields = [{ k: 'carrierId', label: 'Prevoznik *', type: 'select', options: () => ofType('Carrier').map(c => [c.id, c.name]) }, { k: 'vehicleId', label: 'Vozilo *', type: 'select', options: vehicles },
       { k: 'driverId', label: 'Vozač', type: 'select', options: drivers }, { k: 'validTo', label: 'Važi do', type: 'date' }, { k: 'note', label: 'Napomena', wide: true }];
     segFields = [{ k: 'compartmentNo', label: 'Komora' }, { k: 'orderId', label: 'Prodajna porudžbina', options: () => openOrders.map(o => [o.id, orderLabel(o)]), onpick: r => { r.orderedQuantity ??= byId(openOrders, r.orderId)?.quantity; } }, { k: 'orderedQuantity', label: 'Količina L15' }];
+  } else if (type === 'RailLoading' || type === 'RailReceipt') {
+    const receipt = type === 'RailReceipt';
+    const wagons = () => L.transportUnits.filter(u => u.kind === 'Wagon').map(u => [u.id, u.registrationNumber]);
+    const tankOptions = () => L.tanks.map(t => [t.id, `${t.name} · ${nm(L.materials, t.materialId)}`]);
+    fields = [{ k: 'consistId', label: 'Kompozicija *', type: 'select', options: () => L.consists.map(c => [c.id, `${c.name} (${c.wagons.length} VC)`]) },
+      ...(receipt ? [{ k: 'supplierDocumentNumber', label: 'Broj otpremnice isporučioca' }, { k: 'internalNumber', label: 'Broj prijema' }] : []), { k: 'note', label: 'Napomena', wide: true }];
+    segFields = [{ k: 'wagonId', label: 'Vagon (jedan segment = jedan vagon)', options: wagons }, { k: 'orderId', label: receipt ? 'Porudžbenica' : 'Prodajna porudžbina', options: () => openOrders.map(o => [o.id, orderLabel(o)]) },
+      { k: 'orderedQuantity', label: receipt ? 'Deklarisano L15' : 'Količina L15' },
+      ...(receipt ? [{ k: 'declaredMassKg', label: 'Deklarisano neto kg' }, { k: 'declaredDensity', label: 'Gustina kg/m3' }, { k: 'tankId', label: 'Prijemni rezervoar', options: tankOptions }] : [])];
   } else if (type === 'TruckReceipt') {
     fields = [{ k: 'carrierId', label: 'Prevoznik *', type: 'select', options: () => ofType('Carrier').map(c => [c.id, c.name]) }, { k: 'vehicleId', label: 'Vozilo *', type: 'select', options: vehicles },
       { k: 'driverId', label: 'Vozač', type: 'select', options: drivers }, { k: 'supplierDocumentNumber', label: 'Broj otpremnice isporučioca' }, { k: 'internalNumber', label: 'Interni broj prijema' }, { k: 'note', label: 'Napomena', wide: true }];
@@ -204,14 +213,16 @@ async function shipmentForm(type) {
 async function shipmentDetail(id) {
   modalRefresh = () => shipmentDetail(id);
   const d = await api('GET', '/shipments/' + id);
-  const s = d.shipment, isLoad = s.type === 'TruckLoading';
+  const s = d.shipment, isRail = s.type === 'RailLoading' || s.type === 'RailReceipt', isLoad = s.type === 'TruckLoading' || s.type === 'RailLoading';
+  const rail = isRail ? await api('GET', `/rail/${id}/summary`) : null;
   const act = (label, fn, cls) => btn(label, () => run(fn).then(() => modalRefresh && shipmentDetail(id)), cls);
   const status = t => act(STATUS[t][0], () => api('POST', `/shipments/${id}/status`, { status: t }), 'small');
-  const manual = { Created: ['Cancelled'], InProgress: ['Created'], PartiallyLoaded: ['Created', 'Loaded'], Loaded: ['PartiallyLoaded', 'Processed'], Processed: ['Loaded'], Error: ['PartiallyLoaded'] }[s.status] || [];
+  const manual = ({ Created: ['Cancelled'], InProgress: ['Created'], PartiallyLoaded: ['Created', 'Loaded'], Loaded: ['PartiallyLoaded', 'Processed'], Processed: ['Loaded'], Error: ['PartiallyLoaded'] }[s.status] || [])
+    .filter(t => s.type === 'TruckLoading' || (t !== 'Processed' && s.status !== 'Processed'));
   const unloadArms = L.arms.filter(a => byId(L.bays, a.bayId)?.kind === 'TruckUnloading');
   const actions = [];
-  if (isLoad && ['Created', 'PartiallyLoaded'].includes(s.status) && !d.queue) actions.push(act('Dodaj u red', () => api('POST', `/shipments/${id}/enqueue`, { priority: false }), 'primary'), act('Dodaj prioritetno', () => api('POST', `/shipments/${id}/enqueue`, { priority: true })));
-  if (!isLoad && ['Created', 'PartiallyLoaded'].includes(s.status)) {
+  if (isLoad && !isRail && ['Created', 'PartiallyLoaded'].includes(s.status) && !d.queue) actions.push(act('Dodaj u red', () => api('POST', `/shipments/${id}/enqueue`, { priority: false }), 'primary'), act('Dodaj prioritetno', () => api('POST', `/shipments/${id}/enqueue`, { priority: true })));
+  if (!isLoad && !isRail && ['Created', 'PartiallyLoaded'].includes(s.status)) {
     actions.push(btn('Unesi interni broj i VSPO', async () => {
       const n = prompt(s.type === 'Return' ? 'Interni broj povraćaja:' : 'Interni broj prijema:', s.internalNumber || ''); if (n === null) return;
       const v = prompt('VSPO (vođa smene):', s.shiftLeader || '') ?? '';
@@ -231,7 +242,7 @@ async function shipmentDetail(id) {
       }, 'primary')));
     }
   }
-  if (!isLoad && ['Loaded', 'PartiallyLoaded'].includes(s.status)) actions.push(act('Preuzmi završne mere rezervoara', () => api('POST', `/receipts/${id}/final-measurement`)));
+  if (!isLoad && !isRail && ['Loaded', 'PartiallyLoaded'].includes(s.status)) actions.push(act('Preuzmi završne mere rezervoara', () => api('POST', `/receipts/${id}/final-measurement`)));
   if (s.type === 'TruckReceipt' && s.status === 'Loaded') {
     actions.push(btn('Unesi vagu (bruto/tara)', async () => { const g = prompt('BRUTO kg:', s.grossWeighedKg ?? ''); if (g === null) return; const t = prompt('TARA kg:', s.tareWeighedKg ?? ''); if (t === null) return;
       await run(() => api('POST', `/receipts/${id}/details`, { grossKg: g === '' ? null : Number(g), tareKg: t === '' ? null : Number(t) })); shipmentDetail(id); }));
@@ -258,6 +269,7 @@ async function shipmentDetail(id) {
       s.note ? [h('dt', {}, 'Napomena'), h('dd', {}, s.note)] : null),
     h('div', { class: 'row', style: 'margin:14px 0' }, actions, manual.length ? h('span', { class: 'muted' }, 'Ručno u status:') : null, manual.map(status),
       s.status === 'Created' && !d.queue ? act('Obriši', async () => { await api('DELETE', '/shipments/' + id); closeModal(); }, 'small danger') : null),
+    isRail ? railPanel(s, rail, id, act) : null,
     h('h3', {}, 'Segmenti'),
     table([{ t: 'Br.', v: x => x.number + (x.isControl ? ' (kontrolni)' : '') }, { t: 'Komora', v: x => x.compartmentNo }, { t: 'Roba', v: x => x.productId ? nm(L.products, x.productId) : nm(L.materials, x.materialId) },
       { t: isLoad ? 'Kupac' : 'Dobavljač', v: x => x.isControl ? '–' : nm(L.companies, x.partnerId) + (x.exactQuantity ? ' · VIP' : '') }, { t: 'Naručeno L15', num: true, v: x => fmt(x.orderedQuantity) },
@@ -275,6 +287,63 @@ async function shipmentDetail(id) {
       { t: '', v: p => p.status === 'Failed' ? act('Pošalji ponovo', () => api('POST', `/erp/postings/${p.id}/retry`), 'small') : '' }], d.erp)] : null,
     h('h3', {}, 'Dnevnik naloga'),
     table([{ t: 'Vreme', v: l => dt(l.atUtc) }, { t: 'Događaj', v: l => l.message }, { t: 'Operater', v: l => l.operator || '–' }], d.log));
+}
+
+/** Železnički nalog: vaganja, pretakanje, tri merenja, reklamacije i obračun. */
+function railPanel(s, rail, id, act) {
+  const loading = s.type === 'RailLoading', open = !['Processed', 'Cancelled'].includes(s.status);
+  const num = (label, def) => { const v = prompt(label, def ?? ''); return v === null || v === '' ? null : Number(v.replace(',', '.')); };
+  const arms = kind => L.arms.filter(a => byId(L.bays, a.bayId)?.kind === kind);
+  const weigh = (w, kind) => act(kind === 'Tare' ? 'Vaga: tara' : 'Vaga: bruto', async () => {
+    const first = loading ? kind === 'Tare' : kind === 'Gross';
+    let track = null, place = null;
+    if (first) { const p = prompt(`Pozicija vagona ${w.wagon} na pretakalištu (kolosek/mesto, npr. 1/3):`, w.position || `1/${w.sequence}`); if (p === null) throw new Error('Vaganje otkazano.'); [track, place] = p.split('/').map(Number); }
+    return api('POST', `/rail/${id}/weigh`, { segmentNumber: w.segmentNumber, kind, track, place });
+  }, 'small');
+  const control = s.segments.find(x => x.isControl);
+  const unloadArms = arms('RailUnloading').filter(a => !a.materialId || a.materialId === control?.materialId);
+  const unloadSel = h('select', { class: 'in', style: 'width:auto' }, unloadArms.map(a => h('option', { value: a.id }, a.name)));
+  const top = [];
+  if (open && !loading && !s.internalNumber) top.push(act('Unesi broj prijema', async () => { const n = prompt('Broj prijema:'); if (!n) throw new Error('Broj prijema nije unet.'); return api('POST', `/receipts/${id}/details`, { internalNumber: n }); }));
+  if (open && !loading && control && ['Pending', 'Partial'].includes(control.status)) top.push(h('span', { class: 'row' }, unloadSel, btn(`Pokreni istovar kompozicije (zbirni segment ${control.number})`, async () => {
+    const start = reason => api('POST', `/rail/${id}/start-unloading`, { segmentNumber: control.number, armId: Number(unloadSel.value), overrideReason: reason });
+    try { await start(null); toast('Istovar pokrenut.'); }
+    catch (e) { if (!e.details.includes('OVERRIDE_REQUIRED')) return toast(e.message, e.details, true); const r = prompt(e.message + '\n\nRazlog premošćenja:'); if (!r) return; await run(() => start(r), 'Blokada premošćena.'); }
+    refresh(); shipmentDetail(id);
+  }, 'primary')));
+  if (open && s.measuredTankId) top.push(act('Preuzmi završne mere rezervoara', () => api('POST', `/rail/${id}/final-measurement`)));
+  if (open) top.push(act('Laboratorijska gustina', async () => { const v = num('Gustina na 15 °C (kg/m3); prazno briše unos:', s.labDensity15); return api('POST', `/rail/${id}/density`, { density15: v }); }));
+  if (s.status === 'Loaded') top.push(act('Obračun i knjiženje', async () => {
+    if (!confirm(`U ERP ide ukupno ${fmt(rail.postMassTotalKg)} kg i ${fmt(rail.postVolumeTotalL15)} L15. Nastaviti?`)) throw new Error('Obračun otkazan.');
+    return api('POST', `/rail/${id}/finalize`);
+  }, 'primary'));
+  const claimLabel = { None: 'bez', Theft: 'otuđenje', Supplier: 'prema isporučiocu' };
+  return h('div', {},
+    h('h3', {}, 'Vagoni i vaganje'),
+    h('div', { class: 'row', style: 'margin-bottom:10px' }, top),
+    h('div', { class: 'nowrap' }, table([{ t: 'Red.', v: w => w.sequence }, { t: 'Vagon', v: w => w.wagon }, { t: 'Pozicija', v: w => w.position || '–' }, { t: 'Naručeno / dekl. L15', num: true, v: w => fmt(w.orderedL15) },
+      { t: 'Dekl. neto kg', num: true, v: w => fmt(w.declaredNetKg) }, { t: 'Bruto kg', num: true, v: w => fmt(w.weighedGrossKg) }, { t: 'Tara kg', num: true, v: w => fmt(w.weighedTareKg) },
+      { t: 'Neto kg (vaga)', num: true, v: w => fmt(w.weighedNetKg) }, { t: 'L15 (vaga)', num: true, v: w => fmt(w.weighedVolumeL15) },
+      ...(loading ? [{ t: 'Merilo L15', num: true, v: w => fmt(w.meteredL15) }] : [{ t: 'Reklamacija', v: w => claimLabel[w.claim] + (w.claimComment ? `: ${w.claimComment}` : '') }, { t: 'Knjiži se kg / L15', num: true, v: w => `${fmt(w.postMassKg)} / ${fmt(w.postVolumeL15)}` }]),
+      { t: 'Status', v: w => pill(w.status) },
+      { t: '', v: w => { if (!open) return ''; const b = [];
+        if (w.status === 'Pending') b.push(weigh(w, loading ? 'Tare' : 'Gross'));
+        if (w.status === 'Done') b.push(weigh(w, loading ? 'Gross' : 'Tare'));
+        if (loading && ['Pending', 'Partial'].includes(w.status) && w.weighedTareKg) { const seg = s.segments.find(x => x.number === w.segmentNumber);
+          for (const a of arms('RailLoading').filter(a => a.productId === seg.productId)) b.push(act(`Utovar na ${a.name}`, () => api('POST', `/rail/${id}/start-loading`, { segmentNumber: w.segmentNumber, armId: a.id }), 'small primary')); }
+        if (!loading && s.status === 'Loaded') b.push(act('Reklamacija', async () => {
+          const kind = prompt('Vrsta: 0 = bez reklamacije, 1 = otuđenje, 2 = reklamacija prema isporučiocu', '2'); if (kind === null) throw new Error('Otkazano.');
+          if (kind === '0') return api('POST', `/rail/${id}/claim`, { segmentNumber: w.segmentNumber, claim: 'None' });
+          const m = num('Masa za knjiženje (kg):', w.weighedNetKg ?? w.declaredNetKg), v = num('Zapremina za knjiženje (L15):', w.weighedVolumeL15 ?? w.orderedL15), c = prompt('Komentar (ostaje u arhivi, ne ide u ERP):', '');
+          return api('POST', `/rail/${id}/claim`, { segmentNumber: w.segmentNumber, claim: kind === '1' ? 'Theft' : 'Supplier', massKg: m, volumeL15: v, comment: c });
+        }, 'small'));
+        return h('div', { class: 'row', style: 'flex-wrap:nowrap' }, b); } }], rail.wagons)),
+    h('dl', { class: 'kv', style: 'margin-top:12px' },
+      h('dt', {}, '1. Vaga (fiskalno)'), h('dd', {}, rail.allWeighed ? `${fmt(rail.weighedNetTotalKg)} kg · ${fmt(rail.weighedVolumeTotalL15)} L15` : 'čeka se vaganje svih vagona'),
+      h('dt', {}, '2. Merilo (kontrolno)'), h('dd', {}, `${fmt(rail.meteredTotalL15)} L15`),
+      h('dt', {}, '3. Rezervoar (kontrolno)'), h('dd', {}, rail.tankControlL === null ? 'čekaju se završne mere' : `${fmt(rail.tankControlL)} L`),
+      h('dt', {}, 'Gustina na 15 °C'), h('dd', {}, rail.density15 ? `${fmt(rail.density15, 1)} kg/m3 (${rail.densitySource})` : '–'),
+      h('dt', {}, 'Za knjiženje u ERP'), h('dd', {}, rail.postMassTotalKg === null ? '–' : `${fmt(rail.postMassTotalKg)} kg · ${fmt(rail.postVolumeTotalL15)} L15`)));
 }
 
 // ----- Red čekanja -----
@@ -446,7 +515,7 @@ const ENT = {
   'transport-units': { title: 'Jedinice drumskog transporta', path: '/transport-units', cols: [['Registracija', u => u.registrationNumber], ['Naziv', u => u.name], ['Prevoznik', u => nm(L.companies, u.carrierId)], ['Punjenje', u => [u.topLoading ? 'gornje' : null, u.bottomLoading ? 'donje' : null].filter(Boolean).join(' + ')],
       ['Komore L', u => u.compartments.map(c => fmt(c.capacityL)).join(' / ')], ['Kartica', u => u.tagSerial || '–'], ['Stanje', u => u.blocked ? h('span', { class: 'pill bad' }, 'blokirano') : h('span', { class: 'pill ok' }, 'u redu')]],
     fields: [{ k: 'name', label: 'Ime *' }, { k: 'registrationNumber', label: 'Registracioni broj *' }, { k: 'carrierId', label: 'Prevoznik *', type: 'select', options: company('Carrier') },
-      { k: 'kind', label: 'Vrsta', type: 'select', raw: true, required: true, options: () => [['Truck', 'Kamion'], ['Trailer', 'Prikolica'], ['SemiTrailer', 'Poluprikolica']] }, { k: 'tareKg', label: 'Tara kg *', type: 'number' }, { k: 'grossKg', label: 'Bruto kg *', type: 'number' },
+      { k: 'kind', label: 'Vrsta', type: 'select', raw: true, required: true, options: () => [['Truck', 'Kamion'], ['Trailer', 'Prikolica'], ['SemiTrailer', 'Poluprikolica'], ['Locomotive', 'Lokomotiva'], ['Wagon', 'Vagon cisterna']] }, { k: 'tareKg', label: 'Tara kg *', type: 'number' }, { k: 'grossKg', label: 'Bruto kg *', type: 'number' },
       { k: 'massUom', label: 'JM mase *' }, { k: 'productKind', label: 'Vrsta proizvoda', type: 'select', raw: true, required: true, options: () => KINDS }, { k: 'adrValidUntil', label: 'ADR važi do', type: 'date' }, { k: 'tagSerial', label: 'Serijski broj kartice' },
       { k: 'topLoading', label: 'Gornje punjenje', type: 'check' }, { k: 'bottomLoading', label: 'Donje punjenje', type: 'check' }, { k: 'compartments', label: 'Komore (JSON: number, capacityL, minQuantityL)', type: 'json' }],
     blank: { kind: 'Truck', massUom: 'kg', productKind: 'Liquid', bottomLoading: true, compartments: [] },
@@ -455,6 +524,10 @@ const ENT = {
     fields: [{ k: 'carrierId', label: 'Prevoznik *', type: 'select', options: company('Carrier') }, { k: 'truckId', label: 'Kamion *', type: 'select', options: () => L.transportUnits.filter(u => u.kind === 'Truck').map(u => [u.id, u.registrationNumber]) },
       { k: 'trailerId', label: 'Prikolica', type: 'select', options: () => L.transportUnits.filter(u => u.kind === 'Trailer').map(u => [u.id, u.registrationNumber]) },
       { k: 'semiTrailerId', label: 'Poluprikolica', type: 'select', options: () => L.transportUnits.filter(u => u.kind === 'SemiTrailer').map(u => [u.id, u.registrationNumber]) }], blank: {} },
+  consists: { title: 'Železničke kompozicije', path: '/consists', cols: [['Naziv', c => c.name], ['Lokomotiva', c => nm(L.transportUnits, c.locomotiveId)], ['Vagoni', c => c.wagons.map(w => `${w.sequence}. ${nm(L.transportUnits, w.unitId)}`).join(', ')], ['Prevoznik', c => nm(L.companies, c.carrierId)]],
+    fields: [{ k: 'name', label: 'Naziv' }, { k: 'carrierId', label: 'Prevoznik *', type: 'select', options: company('Carrier') },
+      { k: 'locomotiveId', label: 'Lokomotiva *', type: 'select', options: () => L.transportUnits.filter(u => u.kind === 'Locomotive').map(u => [u.id, u.registrationNumber]) },
+      { k: 'wagons', label: 'Vagoni po rednom broju (JSON: sequence, unitId) – bar jedan', type: 'json' }], blank: { wagons: [] } },
   tanks: { title: 'Rezervoari', path: '/tanks', cols: [['Naziv', t => t.name], ['Materijal', t => nm(L.materials, t.materialId)], ['Kapacitet L', t => fmt(t.capacityL)], ['U radu', t => t.inService ? 'da' : 'ne']],
     fields: [{ k: 'name', label: 'Naziv *' }, { k: 'materialId', label: 'Materijal *', type: 'select', options: () => L.materials.map(m => [m.id, m.name]) }, { k: 'ownerId', label: 'Vlasnik', type: 'select', options: company('Internal') }, { k: 'capacityL', label: 'Kapacitet L *', type: 'number' }, { k: 'inService', label: 'U radu', type: 'check' }], blank: { inService: true } },
   arms: { title: 'Utakačke ruke i dodela rezervoara', path: '/arms', cols: [['Naziv', a => a.name], ['Ostrvo', a => nm(L.bays, a.bayId)], ['Punjenje', a => ({ Bottom: 'donje', Top: 'gornje', Hose: 'crevo' })[a.fill]], ['Roba', a => a.productId ? nm(L.products, a.productId) : (a.materialId ? nm(L.materials, a.materialId) : 'sva roba')],

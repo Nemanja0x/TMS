@@ -26,7 +26,7 @@ public record TankShare(int TankId, decimal Fraction);
 /// <summary>Odobrenje za točenje koje se šalje računaru protoka.</summary>
 public record LoadAuthorization(
     string Reference, int ArmId, string ArmName, int RecipeNumber, TransactionDirection Direction,
-    decimal PresetQuantityL15, decimal NominalQuantityL15, decimal Density15, IReadOnlyList<TankShare> Tanks);
+    decimal PresetQuantityL15, decimal NominalQuantityL15, decimal Density15, IReadOnlyList<TankShare> Tanks, IReadOnlyList<int>? VesselIds = null);
 
 /// <summary>Merni listić koji računar protoka vraća po završetku ili prekidu točenja.</summary>
 public record MeterTicket(
@@ -74,6 +74,16 @@ public interface IFieldDevices
     Task UpdateDriverDisplayAsync(DisplayContent content, CancellationToken ct = default);
 }
 
+/// <summary>Železnička vaga: vraća masu vagona koji je trenutno na vagi, u kg.</summary>
+public interface IRailScale { Task<decimal> ReadAsync(TransportUnit wagon, CancellationToken ct = default); }
+
+/// <summary>
+/// Kuka samo za simulaciju: javlja simuliranom postrojenju da je stigao pun vagon.
+/// U produkciji je implementacija prazna, jer stvarni vagon ne treba nikome javljati.
+/// </summary>
+public interface ISimulationHooks { void LoadedWagonArrived(int wagonId, decimal contentKg); }
+public class NoSimulationHooks : ISimulationHooks { public void LoadedWagonArrived(int wagonId, decimal contentKg) { } }
+
 /// <summary>Štampa dokumenata (otpremnica, izveštaji).</summary>
 public interface IDocumentPrinter { Task PrintAsync(Document document, CancellationToken ct = default); }
 
@@ -96,9 +106,13 @@ public class OperatorContext : IOperatorContext
 public class TmsOptions
 {
     /// <summary>Dodatak na deklarisanu količinu pri istovaru AC, u % (procedura istovara, korak 03.2).</summary>
-    public decimal ReceiptAllowancePercent { get; set; } = 2m;
+    public decimal ReceiptAllowancePercent { get; set; } = 10m;
     /// <summary>Dodatak pri povraćaju robe, u % (procedura povraćaja: 10 %).</summary>
     public decimal ReturnAllowancePercent { get; set; } = 10m;
+    /// <summary>Dodatak na zbir vagona pri istovaru kompozicije, u % (uputstvo za vagon pretakalište: inicijalno 10 %).</summary>
+    public decimal RailReceiptAllowancePercent { get; set; } = 10m;
+    /// <summary>Broj mesta po koloseku na vagon pretakalištu (uputstvo: kolosek 1 ima 5, kolosek 2 ima 7 mesta).</summary>
+    public int[] RailTrackPlaces { get; set; } = { 5, 7 };
     /// <summary>Koliko sme da nedostaje do zadate količine da bi se stavka smatrala završenom, u litrima.</summary>
     public decimal CompletionToleranceL { get; set; } = 5m;
 }

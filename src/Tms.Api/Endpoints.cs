@@ -34,6 +34,11 @@ public record FaultRequest(string? Text, bool InvalidMeasurement);
 public record OffsetRequest(decimal DeltaL);
 public record OverrideRequest(string? OverrideReason);
 public record QuantityRequest(decimal Quantity);
+public record WeighRequest(int SegmentNumber, WeighingKind Kind, int? Track, int? Place, decimal? ManualKg);
+public record DeclaredRequest(int SegmentNumber, decimal? GrossKg, decimal? TareKg, decimal? NetKg, decimal? Density);
+public record DensityRequest(decimal? Density15);
+public record RailStartRequest(int SegmentNumber, int ArmId, string? OverrideReason);
+public record ClaimRequest(int SegmentNumber, ClaimKind Claim, decimal? MassKg, decimal? VolumeL15, string? Comment);
 public record LoginRequest(string? Username, string? Password);
 public record PasswordRequest(string? Current, string? New);
 
@@ -66,7 +71,7 @@ public static class Endpoints
         api.MapGet("/lookups", (ITmsStore s) => new
         {
             companies = s.Set<Company>().ToList(), materials = s.Set<Material>().ToList(), products = s.Set<Product>().ToList(), persons = s.Set<Person>().ToList(),
-            transportUnits = s.Set<TransportUnit>().ToList(), vehicles = s.Set<Vehicle>().ToList(), tanks = s.Set<Tank>().ToList(), bays = s.Set<Bay>().ToList(), arms = s.Set<Arm>().ToList()
+            transportUnits = s.Set<TransportUnit>().ToList(), vehicles = s.Set<Vehicle>().ToList(), consists = s.Set<Consist>().ToList(), tanks = s.Set<Tank>().ToList(), bays = s.Set<Bay>().ToList(), arms = s.Set<Arm>().ToList()
         });
 
 
@@ -97,7 +102,7 @@ public static class Endpoints
         // ---------- Master podaci i oprema ----------
         Crud<Company>("companies", (m, e) => m.Save(e)); Crud<Material>("materials", (m, e) => m.Save(e)); Crud<Product>("products", (m, e) => m.Save(e));
         Crud<Person>("persons", (m, e) => m.Save(e)); Crud<TransportUnit>("transport-units", (m, e) => m.Save(e)); Crud<Vehicle>("vehicles", (m, e) => m.Save(e));
-        Crud<Tank>("tanks", (m, e) => m.Save(e)); Crud<Bay>("bays", (m, e) => m.Save(e)); Crud<Arm>("arms", (m, e) => m.Save(e));
+        Crud<Consist>("consists", (m, e) => m.Save(e)); Crud<Tank>("tanks", (m, e) => m.Save(e)); Crud<Bay>("bays", (m, e) => m.Save(e)); Crud<Arm>("arms", (m, e) => m.Save(e));
         api.MapPost("/transport-units/{id:int}/block", (int id, BlockRequest r, MasterDataService m) => m.SetBlocked(id, r.Blocked, r.Reason)).Need(Permissions.MasterEdit);
 
         void Crud<T>(string route, Func<MasterDataService, T, T> save) where T : Entity
@@ -132,7 +137,7 @@ public static class Endpoints
                 log = s.Set<LogEntry>().Where(l => l.ShipmentId == id).OrderByDescending(l => l.Id).Take(60).ToList()
             };
         });
-        api.MapPost("/shipments", (Shipment x, ShipmentService svc) => svc.Create(x)).Need(Permissions.ShipmentsEdit);
+        api.MapPost("/shipments", (Shipment x, ShipmentService svc, RailService rail) => x.Type is ShipmentType.RailLoading or ShipmentType.RailReceipt ? rail.Create(x) : svc.Create(x)).Need(Permissions.ShipmentsEdit);
         api.MapPut("/shipments/{id:int}", (int id, Shipment x, ShipmentService svc) => { x.Id = id; return svc.Update(x); }).Need(Permissions.ShipmentsEdit);
         api.MapDelete("/shipments/{id:int}", (int id, ShipmentService svc) => { svc.Delete(id); return Results.NoContent(); }).Need(Permissions.ShipmentsEdit);
         api.MapPost("/shipments/{id:int}/status", (int id, StatusRequest r, ShipmentService svc, CancellationToken ct) => svc.SetStatusAsync(id, r.Status, ct)).Need(Permissions.ShipmentsStatus);
@@ -196,6 +201,21 @@ public static class Endpoints
         api.MapPost("/receipts/{id:int}/final-measurement", (int id, ReceiptService svc, CancellationToken ct) => svc.FinalMeasurementAsync(id, ct)).Need(Permissions.ReceiptsOperate);
         api.MapPost("/receipts/{id:int}/post", (int id, PostReceiptRequest r, ReceiptService svc, CancellationToken ct) => svc.PostAsync(id, r.Mode, r.VolumeL15, r.MassKg, ct)).Need(Permissions.ReceiptsOperate);
         api.MapPost("/returns/{id:int}/settle", (int id, SettleReturnRequest r, ReceiptService svc, CancellationToken ct) => svc.SettleReturnAsync(id, r.ReverseStock, r.RequeueOriginal, ct)).Need(Permissions.ReceiptsOperate);
+
+        // ---------- Železnica: vagon cisterne ----------
+        api.MapGet("/rail/{id:int}/summary", (int id, RailService rail) => rail.Summary(id));
+        api.MapPost("/rail/{id:int}/weigh", (int id, WeighRequest r, RailService rail, CancellationToken ct) => rail.WeighAsync(id, r.SegmentNumber, r.Kind, r.Track, r.Place, r.ManualKg, ct)).Need(Permissions.ReceiptsOperate);
+        api.MapPost("/rail/{id:int}/declared", (int id, DeclaredRequest r, RailService rail) => rail.SetDeclared(id, r.SegmentNumber, r.GrossKg, r.TareKg, r.NetKg, r.Density)).Need(Permissions.ReceiptsOperate);
+        api.MapPost("/rail/{id:int}/density", (int id, DensityRequest r, RailService rail) => rail.SetLabDensity(id, r.Density15)).Need(Permissions.ReceiptsOperate);
+        api.MapPost("/rail/{id:int}/start-loading", (int id, RailStartRequest r, RailService rail, CancellationToken ct) => rail.StartLoadingAsync(id, r.SegmentNumber, r.ArmId, ct)).Need(Permissions.LoadingOperate);
+        api.MapPost("/rail/{id:int}/start-unloading", (int id, RailStartRequest r, RailService rail, IOperatorContext op, CancellationToken ct) =>
+        {
+            if (!string.IsNullOrWhiteSpace(r.OverrideReason) && !op.Has(Permissions.Override)) throw new TmsException("Premošćenje blokade zahteva posebno pravo (vođa smene).", 403);
+            return rail.StartUnloadingAsync(id, r.SegmentNumber, r.ArmId, r.OverrideReason, ct);
+        }).Need(Permissions.ReceiptsOperate);
+        api.MapPost("/rail/{id:int}/final-measurement", (int id, RailService rail, CancellationToken ct) => rail.FinalMeasurementAsync(id, ct)).Need(Permissions.ReceiptsOperate);
+        api.MapPost("/rail/{id:int}/claim", (int id, ClaimRequest r, RailService rail) => rail.SetClaim(id, r.SegmentNumber, r.Claim, r.MassKg, r.VolumeL15, r.Comment)).Need(Permissions.ReceiptsOperate);
+        api.MapPost("/rail/{id:int}/finalize", (int id, RailService rail, CancellationToken ct) => rail.FinalizeAsync(id, ct)).Need(Permissions.ReceiptsOperate);
 
         // ---------- Transfer iz rezervoara u rezervoar ----------
         api.MapGet("/transfers", (ITmsStore s) => s.Set<TankTransfer>().OrderByDescending(t => t.Id).ToList());

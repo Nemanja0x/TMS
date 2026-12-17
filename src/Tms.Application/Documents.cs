@@ -118,6 +118,29 @@ public class DocumentService
         return Create(type, s, null, $"{(isReturn ? "Izveštaj o povraćaju robe" : "Izveštaj o prijemu derivata iz AC")} {s.Number}", rows);
     }
 
+    /// <summary>Zapisnik o otpremi, odnosno prijemu naftnih derivata vagon cisternama, sa sva tri merenja (vaga, merilo, rezervoar).</summary>
+    public Document RailReport(Shipment s, RailSummary summary)
+    {
+        foreach (var old in _store.Set<Document>().Where(d => d.ShipmentId == s.Id && d.Type == DocumentType.RailReport).ToList()) _store.Remove(old);
+        var loading = s.Type == ShipmentType.RailLoading;
+        string M(TankMeasurement? m) => m is null ? "" : $"{N(m.VolumeL)} L, {N(m.LevelMm)} mm, {N(m.TemperatureC)} °C";
+        var first = s.Originals().First();
+        var rows = new (string, string?)[]
+        {
+            ("Broj naloga", s.Number), ("Broj iz ERP-a", s.ExternalId), (loading ? "Interni broj" : "Broj prijema", s.InternalNumber), ("Kompozicija", _dir.Registration(s)), ("Prevoznik", _dir.Name<Company>(s.CarrierId)),
+            (loading ? "Kupac" : "Isporučilac", _dir.Name<Company>(first.PartnerId)), ("Roba", loading ? _dir.Name<Product>(first.ProductId) : _dir.Name<Material>(first.MaterialId)),
+            ("Rezervoar", _dir.Name<Tank>(s.MeasuredTankId)), ("Gustina na 15 °C kg/m3", $"{N(summary.Density15)} ({summary.DensitySource})"),
+            ("1. Vaga (fiskalno) - neto kg", N(summary.WeighedNetTotalKg)), ("1. Vaga - zapremina L15", N(summary.WeighedVolumeTotalL15)),
+            ("2. Merilo (kontrolno) L15", N(summary.MeteredTotalL15)), ("3. Rezervoar (kontrolno) L", N(summary.TankControlL)),
+            ("Početne mere rezervoara", M(s.StartMeasurement)), ("Završne mere rezervoara", M(s.EndMeasurement)),
+            ("Za knjiženje - masa kg", N(summary.PostMassTotalKg)), ("Za knjiženje - zapremina L15", N(summary.PostVolumeTotalL15)), ("VSPO", s.ShiftLeader), ("Napomena", s.Note)
+        };
+        var table = Table(new[] { "Red. br.", "Vagon", "Pozicija", "Dekl. neto kg", "Dekl. L15", "Bruto kg", "Tara kg", "Neto kg (vaga)", "L15 (vaga)", "Reklamacija", "Knjiži se kg", "Knjiži se L15" },
+            summary.Wagons.Select(w => new[] { w.Sequence.ToString(), w.Wagon, w.Position ?? "", N(w.DeclaredNetKg), N(w.OrderedL15), N(w.WeighedGrossKg), N(w.WeighedTareKg), N(w.WeighedNetKg), N(w.WeighedVolumeL15),
+                w.Claim switch { ClaimKind.Theft => "otuđenje", ClaimKind.Supplier => "prema isporučiocu", _ => "bez" } + (w.ClaimComment is null ? "" : $": {w.ClaimComment}"), N(w.PostMassKg), N(w.PostVolumeL15) }));
+        return Create(DocumentType.RailReport, s, null, $"{(loading ? "Zapisnik o otpremi naftnih derivata VC" : "Zapisnik o prijemu naftnih derivata iz VC")} {s.Number}", rows, table);
+    }
+
     public async Task PrintAsync(IEnumerable<Document> documents, CancellationToken ct = default)
     {
         foreach (var d in documents) { await _printer.PrintAsync(d, ct); d.Printed = true; }

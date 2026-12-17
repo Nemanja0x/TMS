@@ -18,7 +18,7 @@ public class ShipmentService
     {
         s.Id = 0; s.Status = ShipmentStatus.Created; s.CreatedUtc = _journal.Now; s.ErrorText = null;
         Normalize(s); Validate(s, null);
-        var prefix = s.Type switch { ShipmentType.TruckLoading => "U", ShipmentType.TruckReceipt => "P", _ => "PV" };
+        var prefix = s.Type switch { ShipmentType.TruckLoading => "U", ShipmentType.TruckReceipt => "P", ShipmentType.RailLoading => "VU", ShipmentType.RailReceipt => "VP", _ => "PV" };
         var seq = _store.Set<Shipment>().Count(x => x.Type == s.Type) + 1;
         s.Number = $"{prefix}-{seq:000000}";
         _store.Add(s);
@@ -62,7 +62,18 @@ public class ShipmentService
         if (s.Segments.Count == 0) throw new TmsException("Nalog mora imati bar jedan segment.");
         if (s.ValidFrom is not null && s.ValidTo is not null && s.ValidTo < s.ValidFrom) throw new TmsException("Period važenja nije ispravan.");
         var errors = new List<string>();
-        var needsVehicle = s.Type != ShipmentType.Return || s.ReturnCase == ReturnCase.LoadedGoods;
+        var rail = s.Type is ShipmentType.RailLoading or ShipmentType.RailReceipt;
+        var needsVehicle = !rail && (s.Type != ShipmentType.Return || s.ReturnCase == ReturnCase.LoadedGoods);
+        var consist = _store.Find<Consist>(s.ConsistId);
+        if (rail)
+        {
+            s.VehicleId = null;
+            if (consist is null) errors.Add("Polje 'Kompozicija' je obavezno.");
+            else s.CarrierId ??= consist.CarrierId;
+            var carrier = _store.Find<Company>(s.CarrierId);
+            if (carrier is null || !carrier.Types.HasFlag(CompanyType.Carrier)) errors.Add("Polje 'Prevoznik' je obavezno.");
+            if (s.Segments.Where(x => x.WagonId is not null).GroupBy(x => x.WagonId).Any(g => g.Count() > 1)) errors.Add("Isti vagon je naveden na više segmenata; jedan segment je jedan vagon.");
+        }
 
         if (s.Type == ShipmentType.Return)
         {
@@ -92,10 +103,33 @@ public class ShipmentService
         {
             var label = $"Segment {seg.Number}";
             if (seg.OrderedQuantity <= 0) errors.Add($"{label}: količina mora biti veća od nule.");
-            if (units.Count > 0 && compartments.Count > 0 && compartments.All(c => c.Number != seg.CompartmentNo)) errors.Add($"{label}: komora {seg.CompartmentNo} ne postoji na vozilu.");
+            if (!rail && units.Count > 0 && compartments.Count > 0 && compartments.All(c => c.Number != seg.CompartmentNo)) errors.Add($"{label}: komora {seg.CompartmentNo} ne postoji na vozilu.");
             var order = _store.Find<Order>(seg.OrderId);
+            if (rail)
+            {
+                var wagonRef = consist?.Wagons.FirstOrDefault(w => w.UnitId == seg.WagonId);
+                var wagon = _store.Find<TransportUnit>(seg.WagonId);
+                if (wagonRef is null || wagon is null) errors.Add($"{label}: vagon je obavezan i mora biti u izabranoj kompoziciji.");
+                else
+                {
+                    seg.CompartmentNo = wagonRef.Sequence;
+                    var capacity = wagon.Compartments.Sum(c => c.CapacityL);
+                    if (capacity > 0 && seg.OrderedQuantity > capacity) errors.Add($"{label}: količina {seg.OrderedQuantity:0} L prelazi kapacitet vagona {wagon.RegistrationNumber} ({capacity:0} L).");
+                    if (wagon.Blocked) errors.Add($"{label}: vagon {wagon.RegistrationNumber} je blokiran.");
+                }
+            }
             switch (s.Type)
             {
+                case ShipmentType.RailLoading:
+                    if (order is null || order.Type != OrderType.Sales) { errors.Add($"{label}: prodajna porudžbina je obavezna."); break; }
+                    if (order.Status is OrderStatus.Cancelled or OrderStatus.Loaded) errors.Add($"{label}: porudžbina #{order.Id} je zatvorena.");
+                    seg.ProductId = order.ProductId; seg.MaterialId = null; seg.PartnerId = order.PartnerId;
+                    break;
+                case ShipmentType.RailReceipt:
+                    if (order is null || order.Type != OrderType.Purchase) { errors.Add($"{label}: porudžbenica je obavezna."); break; }
+                    seg.MaterialId = order.MaterialId; seg.ProductId = null; seg.PartnerId = order.PartnerId;
+                    if (seg.TankId is null) errors.Add($"{label}: prijemni rezervoar je obavezan.");
+                    break;
                 case ShipmentType.TruckLoading:
                     if (order is null || order.Type != OrderType.Sales) { errors.Add($"{label}: prodajna porudžbina je obavezna."); break; }
                     if (order.Status is OrderStatus.Cancelled or OrderStatus.Loaded) errors.Add($"{label}: porudžbina #{order.Id} je zatvorena.");
@@ -133,12 +167,20 @@ public class ShipmentService
             }
         if (errors.Count > 0) throw new TmsException("Nalog nije ispravan.", 400, errors);
         if (s.Type == ShipmentType.TruckLoading) Guard.Run(() => ControlSegments.Build(s));
+        if (s.Type == ShipmentType.RailReceipt)
+        {
+            if (s.Segments.Select(x => x.TankId).Distinct().Count() > 1 && s.Segments.Select(x => x.MaterialId).Distinct().Count() == 1) throw new TmsException("Vagoni sa istim materijalom istovaraju se zajedno, pa moraju imati isti prijemni rezervoar.");
+            ControlSegments.BuildForRailReceipt(s);
+        }
     }
 
     /// <summary>Ručna promena statusa od strane operatera (3.4.1).</summary>
     public async Task<Shipment> SetStatusAsync(int id, ShipmentStatus target, CancellationToken ct = default)
     {
         var s = _store.Get<Shipment>(id);
+        // Prijem, povraćaj i železnica se knjiže posebnim korakom (zalihe, ERP); ručno vraćanje bi dovelo do dvostrukog knjiženja.
+        if (s.Type != ShipmentType.TruckLoading && (s.Status == ShipmentStatus.Processed || target == ShipmentStatus.Processed))
+            throw TmsException.Conflict("Ovaj nalog se knjiži i zaključuje svojim korakom obračuna; ručna promena tog statusa nije dozvoljena.");
         Guard.Run(() => ShipmentStateMachine.EnsureManualTransition(s, target, TransactionCount(id)));
         var from = s.Status;
         if (target == ShipmentStatus.Processed) await ProcessAsync(s, ct);
@@ -159,6 +201,11 @@ public class ShipmentService
         if (s.Status == ShipmentStatus.Processed) return;
         s.Status = ShipmentStatus.Processed;
         if (s.Type != ShipmentType.TruckLoading) return;
+        if (_store.Set<ErpPosting>().Any(p => p.ShipmentId == s.Id && p.Kind == "GoodsIssue" && p.Status == ErpPostingStatus.Sent))
+        {
+            _journal.Write(LogCategory.Erp, $"Nalog {s.Number}: otprema je već poslata u ERP; ponovno zaključenje ne šalje je drugi put.", s.Id);
+            return;
+        }
         var txs = _store.Set<Transaction>().Where(t => t.ShipmentId == s.Id && !t.Reversed).ToList();
         await _erp.PostAsync("GoodsIssue", s, new
         {

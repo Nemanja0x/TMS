@@ -47,6 +47,9 @@ public class SimulatedPlant
     /// <summary>Prepumpavanja u toku: u stvarnosti ih pokreće operater u sistemu automatike, ovde ih pomera takt simulacije.</summary>
     public List<PumpRun> Pumps { get; } = new();
 
+    /// <summary>Masa robe u svakom vagonu (kg), da simulirana vaga ima šta da izmeri.</summary>
+    public Dictionary<int, decimal> WagonContentKg { get; } = new();
+
     public void Log(string device, string text)
     {
         Events.Add(new DeviceEvent(DateTime.UtcNow, device, text));
@@ -81,6 +84,8 @@ public class SimulatedPlant
                 if (a.Direction == TransactionDirection.Receipt) delta *= 1 + Settings.TankDeviationPercent / 100m;
                 TankVolumes[share.TankId] = TankVolumes.GetValueOrDefault(share.TankId) + (a.Direction == TransactionDirection.Dispatch ? -delta : delta);
             }
+            foreach (var wagonId in a.VesselIds ?? Array.Empty<int>())
+                WagonContentKg[wagonId] = a.Direction == TransactionDirection.Dispatch ? WagonContentKg.GetValueOrDefault(wagonId) + mass : 0;
             Runs.Remove(armId);
             Log(a.ArmName, $"Završeno {a.Reference}: {net:0} L15{(stop ? " (prekid)" : "")}");
             tickets.Add(new MeterTicket(a.Reference, armId, gross, net, mass, a.Density15, Settings.TemperatureC, run.StartedUtc, DateTime.UtcNow, !stop, !run.MeasurementInvalid, run.Fault));
@@ -151,4 +156,21 @@ public class SimulatedDocumentPrinter : IDocumentPrinter
 {
     private readonly SimulatedPlant _plant; public SimulatedDocumentPrinter(SimulatedPlant plant) => _plant = plant;
     public Task PrintAsync(Document document, CancellationToken ct = default) { _plant.Log("Štampač", $"Odštampano: {document.Title}"); return Task.CompletedTask; }
+}
+
+public class SimulatedRailScale : IRailScale
+{
+    private readonly SimulatedPlant _plant; public SimulatedRailScale(SimulatedPlant plant) => _plant = plant;
+    public Task<decimal> ReadAsync(TransportUnit wagon, CancellationToken ct = default)
+    {
+        var kg = Math.Round((wagon.TareKg + _plant.WagonContentKg.GetValueOrDefault(wagon.Id)) / 20m, 0) * 20m;      // podeok vage 20 kg
+        _plant.Log("Železnička vaga", $"Vagon {wagon.RegistrationNumber}: {kg:0} kg");
+        return Task.FromResult(kg);
+    }
+}
+
+public class SimulatedArrivals : ISimulationHooks
+{
+    private readonly SimulatedPlant _plant; public SimulatedArrivals(SimulatedPlant plant) => _plant = plant;
+    public void LoadedWagonArrived(int wagonId, decimal contentKg) => _plant.WagonContentKg[wagonId] = Math.Round(contentKg * (1 + _plant.Settings.ReceiptDeviationPercent / 100m), 0);
 }

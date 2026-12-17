@@ -180,6 +180,9 @@ await Test("utovar: od čekaonice do otpremnice, zalihe i ERP", async () =>
     Eq(OrderStatus.Loaded, store.Set<Order>().First(o => o.ExternalId == "SO-9003").Status);
     await field.OnCardReadAsync(CardReader.ExitGate, "TAG-1001", null);
     True(queue.OpenEntryFor(shipmentId) is null, "vozilo je i dalje u redu");
+    var shipments = sp.GetRequiredService<ShipmentService>();
+    await shipments.SetStatusAsync(shipmentId, ShipmentStatus.Loaded); await shipments.SetStatusAsync(shipmentId, ShipmentStatus.Processed);
+    Eq(1, store.Set<ErpPosting>().Count());                                         // ponovno zaključenje ne šalje otpremu u ERP drugi put
 });
 
 await Test("red: drugo vozilo čeka dok se ostrvo ne oslobodi", async () =>
@@ -289,6 +292,61 @@ await Test("transfer: Start/Stop knjiži razliku merenja, skida sa izvornog subl
     Eq(1_200_000m - 49_980m, sublot.RemainingQuantity); Eq(49_980m, stock.Booked(t3.Id));
     var manual = transfers.Save(New(t3.Id, 10_000)); transfers.Manual(manual.Id, 9_990);
     True(manual.Manual && manual.Status == TransferStatus.Completed, "ručni unos nije zaključio transfer"); Eq(49_980m + 9_990m, stock.Booked(t3.Id));
+});
+
+await Test("vagoni - istovar: bruto vaganje, zbirni segment, tara, obračun po vagi, reklamacija, ERP", async () =>
+{
+    using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var rail = sp.GetRequiredService<RailService>(); var stock = sp.GetRequiredService<StockService>();
+    var s = store.Set<Shipment>().First(x => x.Type == ShipmentType.RailReceipt);
+    var control = s.Segments.Single(x => x.IsControl); Eq(180_000m, control.OrderedQuantity); Eq(3, s.Originals().Count());
+    var arm = Id<Arm>(sp, a => a.Name == "FC-VP-1"); var t2 = store.Set<Tank>().First(t => t.Name == "T2"); var before = stock.Booked(t2.Id);
+    s.InternalNumber = "PR-77";
+    await ThrowsAsync(() => rail.StartUnloadingAsync(s.Id, control.Number, arm, null), "Bruto vaganje");           // vaganje prethodi istovaru
+    await ThrowsAsync(() => rail.WeighAsync(s.Id, 1, WeighingKind.Tare, null, null, null), "Završno vaganje");     // tara tek posle istovara
+    await ThrowsAsync(() => rail.WeighAsync(s.Id, 1, WeighingKind.Gross, 1, 9, null), "Pozicija");                 // kolosek 1 ima 5 mesta
+    foreach (var seg in s.Originals().ToList()) await rail.WeighAsync(s.Id, seg.Number, WeighingKind.Gross, 1, seg.CompartmentNo, null);
+    await ThrowsAsync(() => rail.StartUnloadingAsync(s.Id, 1, arm, null), "zbirnog");                              // zadaje se zbirni, ne pojedinačni segment
+    await ThrowsAsync(() => rail.StartUnloadingAsync(s.Id, control.Number, Id<Arm>(sp, a => a.Name == "FC-VP-2"), null), "nije predviđena");
+    await rail.StartUnloadingAsync(s.Id, control.Number, arm, null);
+    Eq(198_000m, store.Set<MeterAuthorization>().Single(a => a.Open).PresetQuantity);                               // zbir + 10 %
+    await Pump(sp, 600);
+    Eq(ShipmentStatus.Loaded, s.Status); Eq(before, stock.Booked(t2.Id));                                           // merilo je kontrolno: zalihe se još ne menjaju
+    await ThrowsAsync(() => rail.FinalizeAsync(s.Id), "bruto i taru");
+    foreach (var seg in s.Originals().ToList()) await rail.WeighAsync(s.Id, seg.Number, WeighingKind.Tare, null, null, null);
+    await rail.FinalMeasurementAsync(s.Id);
+    rail.SetClaim(s.Id, 2, ClaimKind.Supplier, 49_800, 59_640, "manjak utvrđen vaganjem");
+    var summary = rail.Summary(s.Id);
+    True(summary.AllWeighed && summary.WeighedNetTotalKg is > 149_000 and < 151_000, $"neto po vagi: {summary.WeighedNetTotalKg}");
+    Eq(50_100m + 49_800m + 50_100m, summary.PostMassTotalKg); Eq(60_000m + 59_640m + 60_000m, summary.PostVolumeTotalL15);      // deklarisano, osim vagona sa reklamacijom
+    await rail.FinalizeAsync(s.Id);
+    Eq(ShipmentStatus.Processed, s.Status);
+    Eq(3, store.Set<Sublot>().Count(x => x.TankId == t2.Id && x.Origin!.StartsWith("Prijem VP")));                 // svaki vagon je zaseban zapis na skladištu
+    Eq(before + summary.WeighedVolumeTotalL15!.Value, stock.Booked(t2.Id));                                         // na stanje ide količina po vagi
+    await ThrowsAsync(() => sp.GetRequiredService<ShipmentService>().SetStatusAsync(s.Id, ShipmentStatus.Loaded), "nije dozvoljena");     // proknjižen nalog se ne vraća ručno
+    var posting = store.Set<ErpPosting>().Single(); Eq("RailGoodsReceipt", posting.Kind); True(!posting.Payload.Contains("manjak"), "komentar reklamacije ne sme u ERP");
+});
+
+await Test("vagoni - utovar: tara, pozicija, utovar vagon po vagon, bruto, knjiženje po vagi", async () =>
+{
+    using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var rail = sp.GetRequiredService<RailService>(); var stock = sp.GetRequiredService<StockService>();
+    var s = store.Set<Shipment>().First(x => x.Type == ShipmentType.RailLoading);
+    var arm = Id<Arm>(sp, a => a.Name == "FKIC-VP-B"); var t6 = store.Set<Tank>().First(t => t.Name == "T6"); var before = stock.Booked(t6.Id);
+    True(!s.Segments.Any(x => x.IsControl), "kod utovara se vagoni toče pojedinačno");
+    await ThrowsAsync(() => rail.StartLoadingAsync(s.Id, 1, arm), "taru");
+    await rail.WeighAsync(s.Id, 1, WeighingKind.Tare, 1, 1, null); await rail.WeighAsync(s.Id, 2, WeighingKind.Tare, 2, 1, null);
+    await ThrowsAsync(() => rail.StartLoadingAsync(s.Id, 1, Id<Arm>(sp, a => a.Name == "FKIC-VP-D")), "ne može da toči");
+    await rail.StartLoadingAsync(s.Id, 1, arm);
+    await ThrowsAsync(() => rail.StartLoadingAsync(s.Id, 2, arm), "jedan po jedan");
+    await Pump(sp, 300); Eq(ShipmentStatus.PartiallyLoaded, s.Status);
+    await rail.StartLoadingAsync(s.Id, 2, arm); await Pump(sp, 300);
+    Eq(ShipmentStatus.Loaded, s.Status); Eq(before, stock.Booked(t6.Id));
+    foreach (var n in new[] { 1, 2 }) await rail.WeighAsync(s.Id, n, WeighingKind.Gross, null, null, null);
+    await rail.FinalizeAsync(s.Id);
+    var net = s.Originals().Sum(x => x.BookedMassKg!.Value); var volume = s.Originals().Sum(x => x.BookedVolumeL15!.Value);
+    True(net is > 89_000 and < 90_000, $"neto masa po vagi: {net}");                                                  // 120.000 L benzina gustine 745
+    Eq(before - volume, stock.Booked(t6.Id));
+    Eq(OrderStatus.Loaded, store.Set<Order>().First(o => o.ExternalId == "SO-9101").Status); Eq("RailGoodsIssue", store.Set<ErpPosting>().Single().Kind);
+    Eq(1, store.Set<Document>().Count(d => d.ShipmentId == s.Id && d.Type == DocumentType.RailReport));
 });
 
 await Test("ERP: nevažeći nalog se poništava i uklanja iz reda; nepoznati podaci se odbijaju", async () =>

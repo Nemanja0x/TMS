@@ -78,6 +78,24 @@ public static class ControlSegments
         }
     }
 
+    /// <summary>
+    /// Istovar vagona (Dodatak A 5.2): svi vagoni sa istim materijalom spajaju se u jedan kontrolni segment,
+    /// jer se cela kompozicija istovara odjednom preko jednog računara protoka.
+    /// </summary>
+    public static void BuildForRailReceipt(Shipment shipment)
+    {
+        shipment.Segments.RemoveAll(s => s.IsControl);
+        foreach (var s in shipment.Segments) s.ControlNumber = null;
+        var next = shipment.Segments.Count == 0 ? 1 : shipment.Segments.Max(s => s.Number) + 1;
+        foreach (var group in shipment.Segments.GroupBy(s => s.MaterialId).ToList())
+        {
+            var first = group.First();
+            var control = new Segment { Number = next++, IsControl = true, CompartmentNo = 0, MaterialId = first.MaterialId, PartnerId = first.PartnerId, OrderedQuantity = group.Sum(s => s.OrderedQuantity), TankId = first.TankId };
+            foreach (var s in group) s.ControlNumber = control.Number;
+            shipment.Segments.Add(control);
+        }
+    }
+
     public record Share(int SegmentNumber, decimal NetL15, decimal GrossL, decimal MassKg, bool Corrective);
 
     /// <summary>
@@ -164,5 +182,22 @@ public static class AdmissionRules
             if (c.MinQuantityL > 0 && seg.OrderedQuantity < c.MinQuantityL) errors.Add($"Komora {seg.CompartmentNo}: količina je ispod minimalne ({c.MinQuantityL:0} L).");
         }
         return errors;
+    }
+}
+
+/// <summary>Obračun po železničkoj vagi: neto masa i zapremina na 15 °C iz mase i gustine.</summary>
+public static class RailWeighing
+{
+    public static decimal NetKg(Segment s)
+    {
+        if (s.WeighedGrossKg is null || s.WeighedTareKg is null) throw new DomainException($"Vagon na segmentu {s.Number} nema oba vaganja (bruto i tara).");
+        var net = s.WeighedGrossKg.Value - s.WeighedTareKg.Value;
+        if (net <= 0) throw new DomainException($"Segment {s.Number}: bruto masa mora biti veća od tare.");
+        return net;
+    }
+    public static decimal VolumeL15(decimal netKg, decimal density15)
+    {
+        if (density15 <= 0) throw new DomainException("Gustina na 15 °C nije poznata; unesite laboratorijsku ili deklarisanu gustinu.");
+        return Math.Round(netKg / density15 * 1000m, 0);
     }
 }

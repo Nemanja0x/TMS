@@ -114,6 +114,33 @@ public static class SeedData
             Type = ShipmentType.TruckReceipt, ExternalId = "SAP-80001", SupplierDocumentNumber = "OTP-55871", SupplierDocumentDate = now.Date, CarrierId = cisterne.Id, VehicleId = v4.Id, DriverId = jovan.Id,
             Segments = { new Segment { CompartmentNo = 1, OrderId = po.Id, OrderedQuantity = 28000, DeclaredMassKg = 24724, DeclaredDensity = 883, TankId = tanks["T13"].Id } }
         });
+        // ----- Železnica: vagon pretakalište, kompozicije i dva demo naloga -----
+        var rail = sp.GetRequiredService<RailService>();
+        var zeleznica = C("Železnički prevoznik d.o.o.", CompanyType.Carrier, "3003");
+        var bayRailOut = B("VP utovar", "RLS1", BayKind.RailLoading);
+        foreach (var (suffix, p) in new[] { ("D", pEd), ("B", pBmb), ("E", pEel), ("M", pJet) })
+            master.Save(new Arm { Name = $"FKIC-VP-{suffix}", BayId = bayRailOut.Id, Fill = FillType.Top, MeteringSystem = $"MS-VP-{suffix}", ProductId = p.Id, Tanks = Assign(p) });
+        var bayRailIn = B("VP istovar", "RLS1", BayKind.RailUnloading);
+        foreach (var (n, m) in new[] { (1, mEd), (2, mBmb), (3, mEel), (5, mJet) })
+            master.Save(new Arm { Name = $"FC-VP-{n}", BayId = bayRailIn.Id, Fill = FillType.Hose, MeteringSystem = $"MS-VP-{n}", MaterialId = m.Id });
+        TransportUnit Rail(string reg, TransportUnitKind kind, decimal tare) => master.Save(new TransportUnit
+        {
+            Name = kind == TransportUnitKind.Locomotive ? $"Lokomotiva {reg}" : $"Vagon cisterna {reg}", CarrierId = zeleznica.Id, RegistrationNumber = reg, Kind = kind, TareKg = tare, GrossKg = kind == TransportUnitKind.Locomotive ? 120_000 : 90_000,
+            AdrValidUntil = now.AddYears(1), Compartments = kind == TransportUnitKind.Wagon ? new() { new Compartment { Number = 1, CapacityL = 75_000 } } : new()
+        });
+        var loco1 = Rail("661-101", TransportUnitKind.Locomotive, 108_000); var loco2 = Rail("661-102", TransportUnitKind.Locomotive, 108_000);
+        var wagons = new[] { "33 72 7840 001-1", "33 72 7840 002-9", "33 72 7840 003-7", "33 72 7840 004-5", "33 72 7840 005-2" }.Select((r, i) => Rail(r, TransportUnitKind.Wagon, 23_500 + i * 60)).ToList();
+        Consist K(string name, TransportUnit loco, params TransportUnit[] units) => master.Save(new Consist { Name = name, CarrierId = zeleznica.Id, LocomotiveId = loco.Id, Wagons = units.Select((u, i) => new ConsistWagon { Sequence = i + 1, UnitId = u.Id }).ToList() });
+        var inbound = K("Maršuta Pančevo - Niš", loco1, wagons[0], wagons[1], wagons[2]); var outbound = K("Maršuta Niš - otprema", loco2, wagons[3], wagons[4]);
+        var poRail = orders.Save(new Order { Type = OrderType.Purchase, SubType = TransportMode.Rail, ExternalId = "PO-6001", PartnerId = nis.Id, MaterialId = mEd.Id, Quantity = 180_000, InternalProcurement = true });
+        rail.Create(new Shipment
+        {
+            Type = ShipmentType.RailReceipt, ExternalId = "SAP-81001", SupplierDocumentNumber = "RNP-204417", SupplierDocumentDate = now.Date, ConsistId = inbound.Id,
+            Segments = wagons.Take(3).Select(w => new Segment { WagonId = w.Id, OrderId = poRail.Id, OrderedQuantity = 60_000, DeclaredMassKg = 50_100, DeclaredGrossKg = w.TareKg + 50_100, DeclaredTareKg = w.TareKg, DeclaredDensity = 835, TankId = tanks["T2"].Id }).ToList()
+        });
+        var soRail = orders.Save(new Order { Type = OrderType.Sales, SubType = TransportMode.Rail, ExternalId = "SO-9101", PartnerId = jug.Id, ProductId = pBmb.Id, Quantity = 120_000 });
+        rail.Create(new Shipment { Type = ShipmentType.RailLoading, ExternalId = "SAP-71001", ConsistId = outbound.Id, Segments = wagons.Skip(3).Select(w => new Segment { WagonId = w.Id, OrderId = soRail.Id, OrderedQuantity = 60_000 }).ToList() });
+
         store.Add(new QueueSettings());
         store.Add(new LogEntry { AtUtc = now, Category = LogCategory.System, Message = "Učitana početna konfiguracija terminala Niš i demo podaci." });
     }

@@ -310,15 +310,17 @@ public class ReceiptService
 public class FieldEventService : IFieldEvents
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IFieldDevices _devices;
-    private readonly QueueService _queue; private readonly LoadingService _loading; private readonly ReceiptService _receipts; private readonly ShipmentService _shipments; private readonly DocumentService _documents;
-    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents)
-    { _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; }
+    private readonly QueueService _queue; private readonly LoadingService _loading; private readonly ReceiptService _receipts; private readonly ShipmentService _shipments; private readonly DocumentService _documents; private readonly RailService _rail;
+    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents, RailService rail)
+    { _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; _rail = rail; }
 
     public async Task OnMeterTicketAsync(MeterTicket ticket, CancellationToken ct = default)
     {
         var auth = _store.Set<MeterAuthorization>().FirstOrDefault(a => a.Reference == ticket.Reference && a.Open);
         if (auth is null) { _journal.Write(LogCategory.Device, $"Stigao merni listić bez otvorenog odobrenja: {ticket.Reference}."); await _store.SaveChangesAsync(ct); return; }
-        if (auth.Direction == TransactionDirection.Dispatch) await _loading.CompleteAsync(auth, ticket, false, ct);
+        var type = _store.Find<Shipment>(auth.ShipmentId)?.Type;
+        if (type is ShipmentType.RailLoading or ShipmentType.RailReceipt) await _rail.CompleteAsync(auth, ticket, ct);
+        else if (auth.Direction == TransactionDirection.Dispatch) await _loading.CompleteAsync(auth, ticket, false, ct);
         else await _receipts.CompleteAsync(auth, ticket, ct);
         await _store.SaveChangesAsync(ct);
     }

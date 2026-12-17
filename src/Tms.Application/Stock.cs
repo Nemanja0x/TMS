@@ -26,11 +26,12 @@ public class StockService
     }
 
     /// <summary>Knjiži otpremu: po komponenti proizvoda skida količinu sa najstarijeg aktivnog sublot-a koji ima dovoljno.</summary>
-    public void ApplyDispatch(Transaction tx, Product product, Arm arm)
+    public void ApplyDispatch(Transaction tx, Product product, Arm arm, decimal? quantityL15 = null)
     {
+        var total = quantityL15 ?? tx.NetVolumeL15;
         foreach (var c in product.Components)
         {
-            var qty = c.IsAdditive ? Math.Round(tx.NetVolumeL15 / 1000m * c.DosageMlPerM3 / 1000m, 3) : Math.Round(tx.NetVolumeL15 * c.Percent / 100m, 1);
+            var qty = c.IsAdditive ? Math.Round(total / 1000m * c.DosageMlPerM3 / 1000m, 3) : Math.Round(total * c.Percent / 100m, 1);
             if (qty <= 0) continue;
             var tankId = arm.Tanks.FirstOrDefault(t => t.MaterialId == c.MaterialId)?.TankId;
             if (tankId is null) { tx.Unassigned.Add(new SublotDraw { MaterialId = c.MaterialId, Quantity = qty }); continue; }
