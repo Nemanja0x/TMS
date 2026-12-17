@@ -235,7 +235,7 @@ public class ReceiptService
     }
 
     /// <summary>Knjiženje prijema: po deklarisanoj količini ili po reklamaciji (operater unosi masu i L15).</summary>
-    public async Task<Shipment> PostAsync(int shipmentId, PostingMode mode, decimal? claimVolumeL15, decimal? claimMassKg, CancellationToken ct = default)
+    public async Task<Shipment> PostAsync(int shipmentId, PostingMode mode, decimal? claimVolumeL15, decimal? claimMassKg, CancellationToken ct = default, bool skipErp = false)
     {
         var s = _store.Get<Shipment>(shipmentId);
         if (s.Type != ShipmentType.TruckReceipt) throw new TmsException("Knjiženje važi samo za naloge za prijem.");
@@ -251,10 +251,11 @@ public class ReceiptService
         }
         else throw new TmsException("Mora se izabrati način knjiženja.");
         s.Posting = mode; s.Status = ShipmentStatus.Processed;
-        var report = _documents.ReceiptReport(s);
+        var report = _documents.ReceiptReport(s, _options.AllowedDeviationPercent);
         await _documents.PrintAsync(new[] { report }, ct);
         var orders = s.Originals().Select(x => _store.Find<Order>(x.OrderId)).Where(o => o is not null).ToList();
-        if (orders.Any(o => o!.InternalProcurement))
+        if (skipErp) _journal.Write(LogCategory.Erp, $"Nalog {s.Number}: operater je izabrao da se podaci ne šalju u ERP; knjiženje se radi ručno.", s.Id);
+        else if (orders.Any(o => o!.InternalProcurement))
             await _erp.PostAsync("GoodsReceipt", s, new
             {
                 shipmentNumber = s.Number, externalId = s.ExternalId, internalNumber = s.InternalNumber, supplierDocument = s.SupplierDocumentNumber,
@@ -310,15 +311,17 @@ public class ReceiptService
 public class FieldEventService : IFieldEvents
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IFieldDevices _devices;
-    private readonly QueueService _queue; private readonly LoadingService _loading; private readonly ReceiptService _receipts; private readonly ShipmentService _shipments; private readonly DocumentService _documents;
-    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents)
-    { _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; }
+    private readonly QueueService _queue; private readonly LoadingService _loading; private readonly ReceiptService _receipts; private readonly ShipmentService _shipments; private readonly DocumentService _documents; private readonly RailService _rail;
+    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents, RailService rail)
+    { _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; _rail = rail; }
 
     public async Task OnMeterTicketAsync(MeterTicket ticket, CancellationToken ct = default)
     {
         var auth = _store.Set<MeterAuthorization>().FirstOrDefault(a => a.Reference == ticket.Reference && a.Open);
         if (auth is null) { _journal.Write(LogCategory.Device, $"Stigao merni listić bez otvorenog odobrenja: {ticket.Reference}."); await _store.SaveChangesAsync(ct); return; }
-        if (auth.Direction == TransactionDirection.Dispatch) await _loading.CompleteAsync(auth, ticket, false, ct);
+        var type = _store.Find<Shipment>(auth.ShipmentId)?.Type;
+        if (type is ShipmentType.RailLoading or ShipmentType.RailReceipt) await _rail.CompleteAsync(auth, ticket, ct);
+        else if (auth.Direction == TransactionDirection.Dispatch) await _loading.CompleteAsync(auth, ticket, false, ct);
         else await _receipts.CompleteAsync(auth, ticket, ct);
         await _store.SaveChangesAsync(ct);
     }

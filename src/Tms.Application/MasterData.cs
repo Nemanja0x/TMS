@@ -53,8 +53,10 @@ public class MasterDataService
         Guard.Required(u.Name, "Ime"); Guard.Required(u.RegistrationNumber, "Registracioni broj"); Guard.Required(u.MassUom, "Jedinica mere mase");
         CompanyOfType(u.CarrierId, CompanyType.Carrier, "Prevoznik");
         Guard.Positive(u.TareKg, "Tara"); Guard.Positive(u.GrossKg, "Bruto težina");
-        if (!u.TopLoading && !u.BottomLoading) throw new TmsException("Mora se navesti način punjenja: gornje, donje ili oba.");
-        if (u.Kind != TransportUnitKind.Truck && u.Compartments.Count == 0) throw new TmsException("Prikolica i poluprikolica moraju imati definisane komore.");
+        var rail = u.Kind is TransportUnitKind.Locomotive or TransportUnitKind.Wagon;
+        if (!rail && !u.TopLoading && !u.BottomLoading) throw new TmsException("Mora se navesti način punjenja: gornje, donje ili oba.");
+        if (u.Kind is TransportUnitKind.Trailer or TransportUnitKind.SemiTrailer && u.Compartments.Count == 0) throw new TmsException("Prikolica i poluprikolica moraju imati definisane komore.");
+        if (u.Kind == TransportUnitKind.Wagon && u.Compartments.Count == 0) throw new TmsException("Vagon cisterna mora imati definisanu pregradu (kapacitet).");
         if (u.Compartments.GroupBy(c => c.Number).Any(g => g.Count() > 1)) throw new TmsException("Brojevi komora moraju biti jedinstveni.");
         if (u.Compartments.Any(c => c.CapacityL <= 0)) throw new TmsException("Kapacitet komore mora biti veći od nule.");
         if (_store.Set<TransportUnit>().Any(x => x.Id != u.Id && x.RegistrationNumber == u.RegistrationNumber)) throw TmsException.Conflict($"Registracija {u.RegistrationNumber} već postoji.");
@@ -68,6 +70,21 @@ public class MasterDataService
         if (truck.Kind != TransportUnitKind.Truck) throw new TmsException("Izabrana jedinica nije kamion.");
         foreach (var id in new[] { v.TrailerId, v.SemiTrailerId }.Where(i => i is not null)) _store.Get<TransportUnit>(id!.Value);
         return Upsert(v, truck.RegistrationNumber);
+    }
+    public Consist Save(Consist c)
+    {
+        CompanyOfType(c.CarrierId, CompanyType.Carrier, "Prevoznik");
+        var loco = _store.Find<TransportUnit>(c.LocomotiveId) ?? throw new TmsException("Polje 'Lokomotiva' je obavezno.");
+        if (loco.Kind != TransportUnitKind.Locomotive) throw new TmsException("Izabrana jedinica nije lokomotiva.");
+        if (c.Wagons.Count == 0) throw new TmsException("Kompozicija mora imati bar jedan vagon.");
+        if (c.Wagons.GroupBy(w => w.UnitId).Any(g => g.Count() > 1)) throw new TmsException("Isti vagon je naveden više puta.");
+        foreach (var w in c.Wagons)
+            if (_store.Find<TransportUnit>(w.UnitId) is not { Kind: TransportUnitKind.Wagon }) throw new TmsException($"Jedinica #{w.UnitId} nije vagon.");
+        var n = 1;
+        foreach (var w in c.Wagons.OrderBy(w => w.Sequence == 0 ? int.MaxValue : w.Sequence).ToList()) w.Sequence = n++;
+        c.Wagons = c.Wagons.OrderBy(w => w.Sequence).ToList();
+        if (string.IsNullOrWhiteSpace(c.Name)) c.Name = $"{loco.RegistrationNumber} + {c.Wagons.Count} VC";
+        return Upsert(c, c.Name);
     }
     public Tank Save(Tank t)
     {
@@ -112,7 +129,9 @@ public class MasterDataService
             Material => _store.Set<Tank>().Any(t => t.MaterialId == id) || _store.Set<Product>().ToList().Any(p => p.Components.Any(c => c.MaterialId == id)) || _store.Set<Order>().Any(o => o.MaterialId == id),
             Product => _store.Set<Order>().Any(o => o.ProductId == id) || _store.Set<Arm>().Any(a => a.ProductId == id),
             Person => _store.Set<Shipment>().Any(s => s.DriverId == id),
-            TransportUnit => _store.Set<Vehicle>().Any(v => v.TruckId == id || v.TrailerId == id || v.SemiTrailerId == id),
+            TransportUnit => _store.Set<Vehicle>().Any(v => v.TruckId == id || v.TrailerId == id || v.SemiTrailerId == id)
+                             || _store.Set<Consist>().ToList().Any(c => c.LocomotiveId == id || c.Wagons.Any(w => w.UnitId == id)),
+            Consist => _store.Set<Shipment>().Any(s => s.ConsistId == id),
             Vehicle => _store.Set<Shipment>().Any(s => s.VehicleId == id),
             Tank => _store.Set<Sublot>().Any(s => s.TankId == id) || _store.Set<Arm>().ToList().Any(a => a.Tanks.Any(t => t.TankId == id)),
             Bay => _store.Set<Arm>().Any(a => a.BayId == id),
@@ -192,7 +211,7 @@ public class OrderService
         var o = _store.Find<Order>(orderId);
         if (o is null) return;
         o.ProcessedQuantity = _store.Set<Shipment>().ToList().Where(s => s.Status != ShipmentStatus.Cancelled)
-            .SelectMany(s => s.Originals()).Where(x => x.OrderId == o.Id).Sum(x => x.LoadedQuantity);
+            .SelectMany(s => s.Originals()).Where(x => x.OrderId == o.Id).Sum(x => x.BookedVolumeL15 ?? x.LoadedQuantity);
         if (o.Status == OrderStatus.Created && o.ProcessedQuantity > 0) o.Status = OrderStatus.InProgress;
         if (o.Status == OrderStatus.InProgress && !o.Contract && o.ProcessedQuantity >= o.Quantity) o.Status = OrderStatus.Loaded;
         if (o.Status == OrderStatus.InProgress && o.ProcessedQuantity == 0) o.Status = OrderStatus.Created;

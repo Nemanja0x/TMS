@@ -97,6 +97,8 @@ public static class ApplicationRegistration
         services.AddScoped<Journal>().AddScoped<Directory>();
         services.AddScoped<MasterDataService>().AddScoped<OrderService>().AddScoped<StockService>().AddScoped<DocumentService>().AddScoped<ErpOutbox>();
         services.AddScoped<ShipmentService>().AddScoped<QueueService>().AddScoped<LoadingService>().AddScoped<ReceiptService>().AddScoped<ErpInboundService>();
+        services.AddScoped<UserService>();
+        services.AddScoped<TransferService>().AddScoped<RailService>().AddScoped<AdditiveReceiptService>();
         services.AddScoped<FieldEventService>().AddScoped<IFieldEvents>(sp => sp.GetRequiredService<FieldEventService>());
         return services;
     }

@@ -68,7 +68,7 @@ public class Person : Entity
     public string FullName => $"{FirstName} {LastName}";
 }
 
-public enum TransportUnitKind { Truck, Trailer, SemiTrailer }
+public enum TransportUnitKind { Truck, Trailer, SemiTrailer, Locomotive, Wagon }
 public class Compartment { public int Number { get; set; } public decimal CapacityL { get; set; } public decimal MinQuantityL { get; set; } }
 public class TransportUnit : Entity
 {
@@ -89,6 +89,15 @@ public class TransportUnit : Entity
     public string? TagSerial { get; set; }
     public List<Compartment> Compartments { get; set; } = new();
 }
+/// <summary>Železnička kompozicija: lokomotiva i vagoni po rednom broju (3.2.8).</summary>
+public class ConsistWagon { public int Sequence { get; set; } public int UnitId { get; set; } }
+public class Consist : Entity
+{
+    public string Name { get; set; } = "";
+    public int CarrierId { get; set; }
+    public int LocomotiveId { get; set; }
+    public List<ConsistWagon> Wagons { get; set; } = new();
+}
 public class Vehicle : Entity
 {
     public int CarrierId { get; set; }
@@ -106,7 +115,7 @@ public class Tank : Entity
     public decimal CapacityL { get; set; }
     public bool InService { get; set; } = true;
 }
-public enum BayKind { TruckLoading, TruckUnloading }
+public enum BayKind { TruckLoading, TruckUnloading, RailLoading, RailUnloading }
 public class Bay : Entity
 {
     public string Name { get; set; } = "";
@@ -165,7 +174,9 @@ public class Order : Entity
 }
 
 // ---------- Nalozi (3.4) ----------
-public enum ShipmentType { TruckLoading, TruckReceipt, Return }
+public enum ShipmentType { TruckLoading, TruckReceipt, Return, RailLoading, RailReceipt }
+public enum ClaimKind { None, Theft, Supplier }
+public enum WeighingKind { Tare, Gross }
 public enum ShipmentStatus { Created, InProgress, PartiallyLoaded, Loaded, Processed, Error, Cancelled }
 public enum SegmentStatus { Pending, Active, Partial, Done }
 public enum ReturnCase { None, Calibration, LoadedGoods }
@@ -205,6 +216,19 @@ public class Segment
     // Deklarisani podaci (prijem)
     public decimal? DeclaredMassKg { get; set; }
     public decimal? DeclaredDensity { get; set; }
+    // Železnica: jedan segment je jedan vagon
+    public int? WagonId { get; set; }
+    public int? Track { get; set; }
+    public int? Place { get; set; }
+    public decimal? DeclaredGrossKg { get; set; }
+    public decimal? DeclaredTareKg { get; set; }
+    public decimal? WeighedGrossKg { get; set; }
+    public decimal? WeighedTareKg { get; set; }
+    public ClaimKind Claim { get; set; }
+    public string? ClaimComment { get; set; }
+    /// <summary>Količina koja se knjiži (kod železnice po vagi; kod reklamacije je unosi VSPO).</summary>
+    public decimal? BookedMassKg { get; set; }
+    public decimal? BookedVolumeL15 { get; set; }
 }
 
 public class Shipment : Entity
@@ -215,6 +239,10 @@ public class Shipment : Entity
     public string? ExternalId { get; set; }
     public int? CarrierId { get; set; }
     public int? VehicleId { get; set; }
+    public int? ConsistId { get; set; }
+    /// <summary>Gustina na 15 °C iz laboratorije (unosi se ručno); ako je nema, koristi se deklarisana.</summary>
+    public decimal? LabDensity15 { get; set; }
+    public int? MeasuredTankId { get; set; }
     public int? DriverId { get; set; }
     /// <summary>Slobodan opis vozila kada nije u master podacima (npr. baždarna cisterna).</summary>
     public string? VehicleText { get; set; }
@@ -353,7 +381,7 @@ public class LogEntry : Entity
     public string? Operator { get; set; }
     public int? ShipmentId { get; set; }
 }
-public enum DocumentType { LoadingPlan, DeliveryNote, AdditiveStatement, MarkingReport, ReceiptReport, ReturnReport }
+public enum DocumentType { LoadingPlan, DeliveryNote, AdditiveStatement, MarkingReport, ReceiptReport, ReturnReport, RailReport, AdditiveReceiptReport }
 public class Document : Entity
 {
     public DocumentType Type { get; set; }
@@ -363,6 +391,29 @@ public class Document : Entity
     public string Html { get; set; } = "";
     public DateTime CreatedUtc { get; set; }
     public bool Printed { get; set; }
+    public int? AdditiveReceiptId { get; set; }
+}
+
+// ---------- Prijem aditiva iz IBC kontejnera (procedura Aditiviranje, koraci 01-02) ----------
+public class AdditiveReceipt : Entity
+{
+    public string Number { get; set; } = "";
+    public string? ExternalId { get; set; }
+    public TransferStatus Status { get; set; }
+    public int MaterialId { get; set; }
+    public int TankId { get; set; }
+    public decimal DeclaredVolumeL { get; set; }
+    public decimal? DeclaredMassKg { get; set; }
+    public string? SupplierDocumentNumber { get; set; }
+    public DateTime? SupplierDocumentDate { get; set; }
+    public string? Note { get; set; }
+    public DateTime CreatedUtc { get; set; }
+    public TankMeasurement? Start { get; set; }
+    public TankMeasurement? End { get; set; }
+    public decimal? ReceivedVolumeL { get; set; }
+    public int? CreatedSublotId { get; set; }
+    public int? DocumentId { get; set; }
+    public string? Operator { get; set; }
 }
 public enum ErpPostingStatus { Pending, Sent, Failed }
 public class ErpPosting : Entity
@@ -390,4 +441,52 @@ public class MeterAuthorization : Entity
     public decimal PresetQuantity { get; set; }
     public DateTime StartedUtc { get; set; }
     public bool Open { get; set; } = true;
+}
+
+// ---------- Korisnici i role (3.11.4, 3.11.5) ----------
+public class Role : Entity
+{
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    public List<string> Permissions { get; set; } = new();
+}
+public class User : Entity
+{
+    public string Username { get; set; } = "";
+    public string FirstName { get; set; } = "";
+    public string LastName { get; set; } = "";
+    public int RoleId { get; set; }
+    public string PasswordHash { get; set; } = "";
+    public bool Active { get; set; } = true;
+    public DateTime? LastLoginUtc { get; set; }
+    public string FullName => $"{FirstName} {LastName}";
+}
+
+// ---------- Transfer iz rezervoara u rezervoar (3.3.3) ----------
+public enum TransferStatus { Created, InProgress, Completed, Cancelled }
+public enum ReferenceTank { Source, Destination }
+public class TankTransfer : Entity
+{
+    public string Number { get; set; } = "";
+    public TransferStatus Status { get; set; }
+    public int OwnerId { get; set; }
+    public int MaterialId { get; set; }
+    public decimal OrderedQuantity { get; set; }
+    public int SourceTankId { get; set; }
+    public int SourceSublotId { get; set; }
+    public int DestinationTankId { get; set; }
+    /// <summary>Po merenju kog rezervoara se knjiži preneta količina (merenja izvora i odredišta se mogu razlikovati).</summary>
+    public ReferenceTank Reference { get; set; } = ReferenceTank.Destination;
+    public string? Note { get; set; }
+    public DateTime CreatedUtc { get; set; }
+    public DateTime? StartedUtc { get; set; }
+    public DateTime? EndedUtc { get; set; }
+    public TankMeasurement? SourceStart { get; set; }
+    public TankMeasurement? SourceEnd { get; set; }
+    public TankMeasurement? DestinationStart { get; set; }
+    public TankMeasurement? DestinationEnd { get; set; }
+    public decimal? TransferredQuantity { get; set; }
+    public bool Manual { get; set; }
+    public int? CreatedSublotId { get; set; }
+    public string? Operator { get; set; }
 }

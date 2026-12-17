@@ -51,3 +51,10 @@ public class NetworkDocumentPrinter : IDocumentPrinter
     public Task PrintAsync(Document document, CancellationToken ct = default) =>
         throw new IntegrationNotImplementedException("Štampač", "izbor načina štampe (HTML u PDF pa na red štampača) i naziv štampača po mestu štampe.");
 }
+
+/// <summary>Železnička vaga preko OPC UA.</summary>
+public class OpcUaRailScale : IRailScale
+{
+    public Task<decimal> ReadAsync(TransportUnit wagon, CancellationToken ct = default) =>
+        throw new IntegrationNotImplementedException("Železnička vaga", "OPC UA čvor sa stabilnom masom na vagi; do tada se masa može uneti ručno.");
+}

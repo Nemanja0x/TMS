@@ -78,6 +78,24 @@ public static class ControlSegments
         }
     }
 
+    /// <summary>
+    /// Istovar vagona (Dodatak A 5.2): svi vagoni sa istim materijalom spajaju se u jedan kontrolni segment,
+    /// jer se cela kompozicija istovara odjednom preko jednog računara protoka.
+    /// </summary>
+    public static void BuildForRailReceipt(Shipment shipment)
+    {
+        shipment.Segments.RemoveAll(s => s.IsControl);
+        foreach (var s in shipment.Segments) s.ControlNumber = null;
+        var next = shipment.Segments.Count == 0 ? 1 : shipment.Segments.Max(s => s.Number) + 1;
+        foreach (var group in shipment.Segments.GroupBy(s => s.MaterialId).ToList())
+        {
+            var first = group.First();
+            var control = new Segment { Number = next++, IsControl = true, CompartmentNo = 0, MaterialId = first.MaterialId, PartnerId = first.PartnerId, OrderedQuantity = group.Sum(s => s.OrderedQuantity), TankId = first.TankId };
+            foreach (var s in group) s.ControlNumber = control.Number;
+            shipment.Segments.Add(control);
+        }
+    }
+
     public record Share(int SegmentNumber, decimal NetL15, decimal GrossL, decimal MassKg, bool Corrective);
 
     /// <summary>
@@ -164,5 +182,39 @@ public static class AdmissionRules
             if (c.MinQuantityL > 0 && seg.OrderedQuantity < c.MinQuantityL) errors.Add($"Komora {seg.CompartmentNo}: količina je ispod minimalne ({c.MinQuantityL:0} L).");
         }
         return errors;
+    }
+}
+
+/// <summary>
+/// Poređenje izmerene i deklarisane količine pri prijemu (izveštaj "Obračun zaprimljene količine").
+/// Razlika = deklarisano - izmereno; procenat je apsolutna razlika u odnosu na deklarisano.
+/// </summary>
+public record Deviation(decimal? MeasuredL15, decimal? MeasuredKg, decimal? DiffL15, decimal? DiffKg, decimal? Percent, bool? ExceedsAllowed);
+public static class DeviationCheck
+{
+    public static Deviation Compare(decimal declaredL15, decimal? declaredKg, decimal? measuredL15, decimal? measuredKg, decimal allowedPercent)
+    {
+        decimal? diffL = measuredL15 is null ? null : declaredL15 - measuredL15;
+        decimal? diffKg = measuredKg is null || declaredKg is null ? null : declaredKg - measuredKg;
+        decimal? percent = diffL is null || declaredL15 <= 0 ? null : Math.Round(Math.Abs(diffL.Value) / declaredL15 * 100m, 2);
+        return new Deviation(measuredL15, measuredKg, diffL, diffKg, percent, percent is null ? null : percent > allowedPercent);
+    }
+    public static decimal Allowed(decimal declared, decimal allowedPercent) => Math.Round(declared * allowedPercent / 100m, 3);
+}
+
+/// <summary>Obračun po železničkoj vagi: neto masa i zapremina na 15 °C iz mase i gustine.</summary>
+public static class RailWeighing
+{
+    public static decimal NetKg(Segment s)
+    {
+        if (s.WeighedGrossKg is null || s.WeighedTareKg is null) throw new DomainException($"Vagon na segmentu {s.Number} nema oba vaganja (bruto i tara).");
+        var net = s.WeighedGrossKg.Value - s.WeighedTareKg.Value;
+        if (net <= 0) throw new DomainException($"Segment {s.Number}: bruto masa mora biti veća od tare.");
+        return net;
+    }
+    public static decimal VolumeL15(decimal netKg, decimal density15)
+    {
+        if (density15 <= 0) throw new DomainException("Gustina na 15 °C nije poznata; unesite laboratorijsku ili deklarisanu gustinu.");
+        return Math.Round(netKg / density15 * 1000m, 0);
     }
 }

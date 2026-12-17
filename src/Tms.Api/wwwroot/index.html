@@ -13,7 +13,7 @@
   <nav id="nav"></nav>
   <div class="side-foot">
     <div id="mode" class="mode"></div>
-    <label>Operater<input id="operator" placeholder="ime operatera"></label>
+    <div id="user" class="user"></div>
   </div>
 </aside>
 <main>
@@ -21,6 +21,15 @@
   <section id="page"></section>
 </main>
 <div id="modal" class="modal hidden"><div class="sheet"><button class="x" id="modal-x" aria-label="Zatvori">×</button><div id="modal-body"></div></div></div>
+<div id="login" class="login hidden">
+  <form id="login-form" class="login-box" autocomplete="on">
+    <div class="brand">TMS<small>Tank Management Service</small></div>
+    <label>Korisničko ime<input id="login-user" name="username" autocomplete="username" required></label>
+    <label>Lozinka<input id="login-pass" name="password" type="password" autocomplete="current-password" required></label>
+    <div id="login-error" class="login-error" role="alert"></div>
+    <button class="primary" type="submit">Prijava</button>
+  </form>
+</div>
 <div id="toasts"></div>
 <script src="app.js"></script>
 </body>

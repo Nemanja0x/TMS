@@ -89,7 +89,7 @@ public class DocumentService
     }
 
     /// <summary>Izveštaj o prijemu derivata iz AC, odnosno izveštaj o povraćaju robe.</summary>
-    public Document ReceiptReport(Shipment s)
+    public Document ReceiptReport(Shipment s, decimal allowedDeviationPercent = 0.15m)
     {
         var isReturn = s.Type == ShipmentType.Return;
         var type = isReturn ? DocumentType.ReturnReport : DocumentType.ReceiptReport;
@@ -110,12 +110,58 @@ public class DocumentService
             ("Početne mere rezervoara", M(s.StartMeasurement)), ("Završne mere rezervoara", M(s.EndMeasurement)),
             ("Početna zapremina rezervoara L", N(s.StartMeasurement?.VolumeL)), ("Završna zapremina rezervoara L", N(s.EndMeasurement?.VolumeL)),
             ("Merilo - zapremina L15", N(net)), ("Merilo - masa kg", N(mass)), ("Merilo - gustina kg/m3", N(txs.LastOrDefault()?.DensityKgM3)),
+            ("Razlika merilo / deklarisano", isReturn ? null : Dev(Tms.Domain.Rules.DeviationCheck.Compare(s.Originals().Sum(x => x.OrderedQuantity), s.Originals().All(x => x.DeclaredMassKg is not null) ? s.Originals().Sum(x => x.DeclaredMassKg) : null, net, mass, allowedDeviationPercent))),
             ("Kontrolna količina po rezervoaru L", N(control)), ("BRUTO masa kg", N(s.GrossWeighedKg)), ("TARA masa kg", N(s.TareWeighedKg)),
             ("NETO masa kg", N(s.GrossWeighedKg - s.TareWeighedKg)),
             ("Način knjiženja", s.Posting switch { PostingMode.Declared => "po deklarisanoj količini", PostingMode.Claim => "po reklamaciji", _ => isReturn ? (s.StockReversed ? "storno razduženja" : "bez promene stanja") : "" }),
             ("Knjižena zapremina L15", N(s.BookedVolumeL15)), ("Knjižena masa kg", N(s.BookedMassKg)), ("Napomena", s.Note), ("VSPO", s.ShiftLeader)
         });
         return Create(type, s, null, $"{(isReturn ? "Izveštaj o povraćaju robe" : "Izveštaj o prijemu derivata iz AC")} {s.Number}", rows);
+    }
+
+    private static string Dev(Tms.Domain.Rules.Deviation d) => d.DiffL15 is null ? "" : $"{N(d.DiffL15)} L15 / {N(d.DiffKg)} kg / {N(d.Percent, "0.00")} %{(d.ExceedsAllowed == true ? " - PREKO DOZVOLJENOG" : "")}";
+
+    /// <summary>Izveštaj o prijemu aditiva iz IBC kontejnera (procedura Aditiviranje, korak 02.4).</summary>
+    public Document AdditiveReceiptReport(AdditiveReceipt r)
+    {
+        var material = _store.Find<Material>(r.MaterialId);
+        string M(TankMeasurement? m) => m is null ? "" : $"{N(m.VolumeL)} L, {N(m.LevelMm)} mm, {N(m.TemperatureC)} °C, {N(m.Density15)} kg/m3";
+        decimal? density = r.DeclaredMassKg is not null && r.DeclaredVolumeL > 0 ? Math.Round(r.DeclaredMassKg.Value / r.DeclaredVolumeL * 1000m, 1) : null;
+        var sb = new StringBuilder($"<article class=\"doc\"><h1>{E("Izveštaj o prijemu aditiva " + r.Number)}</h1><table class=\"kv\">");
+        foreach (var (label, value) in new (string, string?)[]
+        {
+            ("Šifra aditiva", material?.Code), ("Naziv aditiva", material?.Name), ("Broj otpremnice", r.SupplierDocumentNumber), ("Datum otpremnice", r.SupplierDocumentDate?.ToString("dd.MM.yyyy")),
+            ("Deklarisana zapremina L", N(r.DeclaredVolumeL)), ("Deklarisana masa kg", N(r.DeclaredMassKg)), ("Deklarisana gustina kg/m3", N(density, "#,0.0")), ("Datum prijema", D(r.End?.AtUtc)),
+            ("Prijemni rezervoar", _dir.Name<Tank>(r.TankId)), ("Početne mere", M(r.Start)), ("Završne mere", M(r.End)), ("Primljena zapremina L", N(r.ReceivedVolumeL)),
+            ("Razlika (deklarisano - primljeno) L", N(r.DeclaredVolumeL - r.ReceivedVolumeL)), ("Napomena", r.Note), ("Operater", r.Operator)
+        }) sb.Append($"<tr><th>{E(label)}</th><td>{E(value)}</td></tr>");
+        sb.Append($"</table><p class=\"foot\">Izrađeno: {D(_journal.Now)}. Prijem aditiva se u ERP knjiži ručno.</p></article>");
+        return _store.Add(new Document { Type = DocumentType.AdditiveReceiptReport, ShipmentId = 0, AdditiveReceiptId = r.Id, Title = $"Izveštaj o prijemu aditiva {r.Number}", Html = sb.ToString(), CreatedUtc = _journal.Now });
+    }
+
+    /// <summary>Zapisnik o otpremi, odnosno prijemu naftnih derivata vagon cisternama, sa sva tri merenja (vaga, merilo, rezervoar).</summary>
+    public Document RailReport(Shipment s, RailSummary summary)
+    {
+        foreach (var old in _store.Set<Document>().Where(d => d.ShipmentId == s.Id && d.Type == DocumentType.RailReport).ToList()) _store.Remove(old);
+        var loading = s.Type == ShipmentType.RailLoading;
+        string M(TankMeasurement? m) => m is null ? "" : $"{N(m.VolumeL)} L, {N(m.LevelMm)} mm, {N(m.TemperatureC)} °C";
+        var first = s.Originals().First();
+        var rows = new (string, string?)[]
+        {
+            ("Broj naloga", s.Number), ("Broj iz ERP-a", s.ExternalId), (loading ? "Interni broj" : "Broj prijema", s.InternalNumber), ("Kompozicija", _dir.Registration(s)), ("Prevoznik", _dir.Name<Company>(s.CarrierId)),
+            (loading ? "Kupac" : "Isporučilac", _dir.Name<Company>(first.PartnerId)), ("Roba", loading ? _dir.Name<Product>(first.ProductId) : _dir.Name<Material>(first.MaterialId)),
+            ("Rezervoar", _dir.Name<Tank>(s.MeasuredTankId)), ("Gustina na 15 °C kg/m3", $"{N(summary.Density15)} ({summary.DensitySource})"),
+            ("Deklarisano / naručeno", $"{N(summary.DeclaredTotalL15)} L15 / {N(summary.DeclaredTotalKg)} kg"), ("Dozvoljeno odstupanje", $"{N(summary.AllowedL15)} L15 / {N(summary.AllowedKg)} kg"),
+            ("1. Vaga (fiskalno)", $"{N(summary.WeighedVolumeTotalL15)} L15 / {N(summary.WeighedNetTotalKg)} kg"), ("   razlika u odnosu na deklarisano", Dev(summary.Scale)),
+            ("2. Merni skid (kontrolno)", $"{N(summary.Meter.MeasuredL15)} L15 / {N(summary.Meter.MeasuredKg)} kg"), ("   razlika u odnosu na deklarisano", Dev(summary.Meter)),
+            ("3. Rezervoar (kontrolno) L", N(summary.TankControlL)), ("Gustina u rezervoaru pre prijema kg/m3", N(summary.TankDensityBefore)), ("Računska gustina u rezervoaru posle prijema kg/m3", N(summary.TankDensityAfterComputed)),
+            ("Početne mere rezervoara", M(s.StartMeasurement)), ("Završne mere rezervoara", M(s.EndMeasurement)),
+            ("Za knjiženje - masa kg", N(summary.PostMassTotalKg)), ("Za knjiženje - zapremina L15", N(summary.PostVolumeTotalL15)), ("VSPO", s.ShiftLeader), ("Napomena", s.Note)
+        };
+        var table = Table(new[] { "Red. br.", "Vagon", "Pozicija", "Dekl. neto kg", "Dekl. L15", "Bruto kg", "Tara kg", "Neto kg (vaga)", "L15 (vaga)", "Reklamacija", "Knjiži se kg", "Knjiži se L15" },
+            summary.Wagons.Select(w => new[] { w.Sequence.ToString(), w.Wagon, w.Position ?? "", N(w.DeclaredNetKg), N(w.OrderedL15), N(w.WeighedGrossKg), N(w.WeighedTareKg), N(w.WeighedNetKg), N(w.WeighedVolumeL15),
+                w.Claim switch { ClaimKind.Theft => "otuđenje", ClaimKind.Supplier => "prema isporučiocu", _ => "bez" } + (w.ClaimComment is null ? "" : $": {w.ClaimComment}"), N(w.PostMassKg), N(w.PostVolumeL15) }));
+        return Create(DocumentType.RailReport, s, null, $"{(loading ? "Zapisnik o otpremi naftnih derivata VC" : "Zapisnik o prijemu naftnih derivata iz VC")} {s.Number}", rows, table);
     }
 
     public async Task PrintAsync(IEnumerable<Document> documents, CancellationToken ct = default)
