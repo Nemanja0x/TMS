@@ -1,0 +1,205 @@
+using Tms.Domain;
+using Tms.Domain.Rules;
+
+namespace Tms.Application;
+
+/// <summary>Nalozi za utovar, prijem i povraćaj (3.4).</summary>
+public class ShipmentService
+{
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir;
+    private readonly OrderService _orders; private readonly StockService _stock; private readonly ErpOutbox _erp;
+    public ShipmentService(ITmsStore store, Journal journal, Directory dir, OrderService orders, StockService stock, ErpOutbox erp)
+    { _store = store; _journal = journal; _dir = dir; _orders = orders; _stock = stock; _erp = erp; }
+
+    public int TransactionCount(int shipmentId) => _store.Set<Transaction>().Count(t => t.ShipmentId == shipmentId && !t.Reversed);
+    public bool InOpenQueue(int shipmentId) => _store.Set<QueueEntry>().ToList().Any(e => e.ShipmentId == shipmentId && e.IsOpen);
+
+    public Shipment Create(Shipment s)
+    {
+        s.Id = 0; s.Status = ShipmentStatus.Created; s.CreatedUtc = _journal.Now; s.ErrorText = null;
+        Normalize(s); Validate(s, null);
+        var prefix = s.Type switch { ShipmentType.TruckLoading => "U", ShipmentType.TruckReceipt => "P", _ => "PV" };
+        var seq = _store.Set<Shipment>().Count(x => x.Type == s.Type) + 1;
+        s.Number = $"{prefix}-{seq:000000}";
+        _store.Add(s);
+        _journal.Write(LogCategory.Operator, $"Kreiran nalog {s.Number}.", s.Id);
+        return s;
+    }
+
+    public Shipment Update(Shipment s)
+    {
+        var old = _store.Get<Shipment>(s.Id);
+        if (!ShipmentStateMachine.IsEditable(old)) throw TmsException.Conflict("Nalog se može menjati samo u statusu Kreirano.");
+        if (InOpenQueue(old.Id)) throw TmsException.Conflict("Nalog je u redu čekanja; prvo ga uklonite iz reda.");
+        s.Type = old.Type; s.Number = old.Number; s.Status = old.Status; s.CreatedUtc = old.CreatedUtc; s.ExternalId ??= old.ExternalId;
+        Normalize(s); Validate(s, old.Id);
+        _store.Update(s);
+        _journal.Write(LogCategory.Operator, $"Izmenjen nalog {s.Number}.", s.Id);
+        return s;
+    }
+
+    public void Delete(int id)
+    {
+        var s = _store.Get<Shipment>(id);
+        if (s.Status is not (ShipmentStatus.Created or ShipmentStatus.Cancelled)) throw TmsException.Conflict("Nalog se može obrisati samo u statusu Kreirano.");
+        if (InOpenQueue(id)) throw TmsException.Conflict("Nalog je u redu čekanja; prvo ga uklonite iz reda.");
+        _store.Remove(s);
+        _journal.Write(LogCategory.Operator, $"Obrisan nalog {s.Number}.");
+    }
+
+    private void Normalize(Shipment s)
+    {
+        s.Segments.RemoveAll(x => x.IsControl);
+        var n = 1;
+        foreach (var seg in s.Segments.OrderBy(x => x.Number == 0 ? int.MaxValue : x.Number))
+        {
+            seg.Number = n++; seg.Status = SegmentStatus.Pending; seg.LoadedQuantity = 0; seg.LoadedGrossL = 0; seg.LoadedMassKg = 0; seg.ControlNumber = null; seg.ArmId = null;
+        }
+    }
+
+    private void Validate(Shipment s, int? existingId)
+    {
+        if (s.Segments.Count == 0) throw new TmsException("Nalog mora imati bar jedan segment.");
+        if (s.ValidFrom is not null && s.ValidTo is not null && s.ValidTo < s.ValidFrom) throw new TmsException("Period važenja nije ispravan.");
+        var errors = new List<string>();
+        var needsVehicle = s.Type != ShipmentType.Return || s.ReturnCase == ReturnCase.LoadedGoods;
+
+        if (s.Type == ShipmentType.Return)
+        {
+            if (s.ReturnCase == ReturnCase.None) errors.Add("Mora se izabrati slučaj povraćaja: baždarenje ili povraćaj utovarene robe.");
+            if (string.IsNullOrWhiteSpace(s.InternalNumber)) errors.Add("Interni broj povraćaja robe je obavezan.");
+            if (s.ReturnCase == ReturnCase.LoadedGoods)
+            {
+                var original = _store.Find<Shipment>(s.OriginalShipmentId);
+                if (original is null || original.Type != ShipmentType.TruckLoading) errors.Add("Mora se izabrati nalog za utovar po kome je roba utovarena.");
+                else { s.CarrierId ??= original.CarrierId; s.VehicleId ??= original.VehicleId; s.DriverId ??= original.DriverId; }
+            }
+            else if (s.VehicleId is null && string.IsNullOrWhiteSpace(s.VehicleText)) errors.Add("Registarska oznaka ili naziv vozila je obavezan.");
+        }
+        if (needsVehicle)
+        {
+            var carrier = _store.Find<Company>(s.CarrierId);
+            if (carrier is null || !carrier.Types.HasFlag(CompanyType.Carrier)) errors.Add("Polje 'Prevoznik' je obavezno.");
+            var vehicle = _store.Find<Vehicle>(s.VehicleId);
+            if (vehicle is null) errors.Add("Polje 'Vozilo' je obavezno.");
+            else if (carrier is not null && vehicle.CarrierId != carrier.Id) errors.Add("Vozilo ne pripada izabranom prevozniku.");
+            if (_store.Find<Person>(s.DriverId) is { } driver && carrier is not null && driver.CarrierId != carrier.Id) errors.Add("Vozač ne pripada izabranom prevozniku.");
+        }
+        var units = _dir.UnitsOf(s.VehicleId);
+        var compartments = units.SelectMany(u => u.Compartments).ToList();
+
+        foreach (var seg in s.Segments)
+        {
+            var label = $"Segment {seg.Number}";
+            if (seg.OrderedQuantity <= 0) errors.Add($"{label}: količina mora biti veća od nule.");
+            if (units.Count > 0 && compartments.Count > 0 && compartments.All(c => c.Number != seg.CompartmentNo)) errors.Add($"{label}: komora {seg.CompartmentNo} ne postoji na vozilu.");
+            var order = _store.Find<Order>(seg.OrderId);
+            switch (s.Type)
+            {
+                case ShipmentType.TruckLoading:
+                    if (order is null || order.Type != OrderType.Sales) { errors.Add($"{label}: prodajna porudžbina je obavezna."); break; }
+                    if (order.Status is OrderStatus.Cancelled or OrderStatus.Loaded) errors.Add($"{label}: porudžbina #{order.Id} je zatvorena.");
+                    seg.ProductId = order.ProductId; seg.MaterialId = null; seg.PartnerId = order.PartnerId; seg.ExactQuantity = order.ExactQuantity;
+                    var product = _store.Find<Product>(order.ProductId);
+                    if (product is not null && units.Any(u => u.Compartments.Any(c => c.Number == seg.CompartmentNo) && u.ProductKind != product.Kind))
+                        errors.Add($"{label}: vozilo nije predviđeno za ovu vrstu proizvoda.");
+                    if (order.ValidTo is { } to && to < _journal.Now) errors.Add($"{label}: porudžbini #{order.Id} je istekla važnost.");
+                    break;
+                case ShipmentType.TruckReceipt:
+                    if (order is null || order.Type != OrderType.Purchase) { errors.Add($"{label}: porudžbenica je obavezna."); break; }
+                    seg.MaterialId = order.MaterialId; seg.ProductId = null; seg.PartnerId = order.PartnerId;
+                    break;
+                case ShipmentType.Return:
+                    seg.OrderId = null;
+                    if (seg.MaterialId is null && _store.Find<Product>(seg.ProductId) is { } rp) seg.MaterialId = rp.Components.Where(c => !c.IsAdditive).OrderByDescending(c => c.Percent).First().MaterialId;
+                    if (_store.Find<Material>(seg.MaterialId) is null) errors.Add($"{label}: vrsta robe je obavezna.");
+                    if (seg.TankId is null) errors.Add($"{label}: prijemni rezervoar je obavezan.");
+                    break;
+            }
+            // Blokada pogrešnog rezervoara u odnosu na vrstu robe (mešanje robe).
+            if (s.Type != ShipmentType.TruckLoading && _store.Find<Tank>(seg.TankId) is { } tank && seg.MaterialId is not null && tank.MaterialId != seg.MaterialId)
+                errors.Add($"{label}: rezervoar {tank.Name} sadrži drugu robu ({_dir.Name<Material>(tank.MaterialId)}).");
+        }
+        if (s.Type == ShipmentType.Return && s.Segments.Count != 1) errors.Add("Nalog za povraćaj ima tačno jedan segment.");
+
+        // Količina po porudžbini: zbir na otvorenim nalozima ne sme preći naručeno (osim kod ugovornih porudžbina).
+        if (s.Type != ShipmentType.Return)
+            foreach (var g in s.Segments.Where(x => x.OrderId is not null).GroupBy(x => x.OrderId!.Value))
+            {
+                var order = _store.Find<Order>(g.Key);
+                if (order is null || order.Contract) continue;
+                var total = _orders.Allocated(order.Id, existingId) + g.Sum(x => x.OrderedQuantity);
+                if (total > order.Quantity) errors.Add($"Porudžbina #{order.Id}: raspoređeno {total:0} od naručenih {order.Quantity:0} {order.Uom}.");
+            }
+        if (errors.Count > 0) throw new TmsException("Nalog nije ispravan.", 400, errors);
+        if (s.Type == ShipmentType.TruckLoading) Guard.Run(() => ControlSegments.Build(s));
+    }
+
+    /// <summary>Ručna promena statusa od strane operatera (3.4.1).</summary>
+    public async Task<Shipment> SetStatusAsync(int id, ShipmentStatus target, CancellationToken ct = default)
+    {
+        var s = _store.Get<Shipment>(id);
+        Guard.Run(() => ShipmentStateMachine.EnsureManualTransition(s, target, TransactionCount(id)));
+        var from = s.Status;
+        if (target == ShipmentStatus.Processed) await ProcessAsync(s, ct);
+        else
+        {
+            s.Status = target;
+            if (target == ShipmentStatus.Created) foreach (var seg in s.Segments) seg.Status = SegmentStatus.Pending;
+            if (from == ShipmentStatus.Error) s.ErrorText = null;
+            if (target == ShipmentStatus.Loaded) foreach (var seg in s.Segments.Where(x => x.Status != SegmentStatus.Done)) seg.Status = SegmentStatus.Done;
+        }
+        _journal.Write(LogCategory.Operator, $"Nalog {s.Number}: ručna promena statusa {from} -> {s.Status}.", s.Id);
+        return s;
+    }
+
+    /// <summary>Zaključuje nalog za utovar: status Obrađeno i slanje podataka u ERP (procedura, korak 07.8).</summary>
+    public async Task ProcessAsync(Shipment s, CancellationToken ct = default)
+    {
+        if (s.Status == ShipmentStatus.Processed) return;
+        s.Status = ShipmentStatus.Processed;
+        if (s.Type != ShipmentType.TruckLoading) return;
+        var txs = _store.Set<Transaction>().Where(t => t.ShipmentId == s.Id && !t.Reversed).ToList();
+        await _erp.PostAsync("GoodsIssue", s, new
+        {
+            shipmentNumber = s.Number, externalId = s.ExternalId, vehicle = _dir.Registration(s), driver = _dir.Name<Person>(s.DriverId),
+            items = s.Originals().Where(x => x.LoadedQuantity > 0).Select(x => new
+            {
+                segment = x.Number, orderExternalId = _store.Find<Order>(x.OrderId)?.ExternalId, product = _store.Find<Product>(x.ProductId)?.Code,
+                compartment = x.CompartmentNo, orderedL15 = x.OrderedQuantity, loadedL15 = x.LoadedQuantity, grossL = x.LoadedGrossL, massKg = x.LoadedMassKg,
+                tanks = txs.Where(t => t.SegmentNumber == (x.ControlNumber ?? x.Number)).SelectMany(t => t.Draws).Select(d => _dir.Name<Tank>(d.TankId)).Distinct()
+            })
+        }, ct);
+    }
+
+    /// <summary>Upisuje izmerenu količinu u segment; kod kontrolnog segmenta raspoređuje je na originalne naloge.</summary>
+    public void ApplyQuantity(Shipment s, Segment seg, decimal net, decimal gross, decimal mass, bool done)
+    {
+        seg.LoadedQuantity += net; seg.LoadedGrossL += gross; seg.LoadedMassKg += mass;
+        seg.Status = done ? SegmentStatus.Done : seg.LoadedQuantity > 0 ? SegmentStatus.Partial : SegmentStatus.Pending;
+        if (seg.IsControl)
+        {
+            var originals = s.Segments.Where(o => o.ControlNumber == seg.Number).ToList();
+            foreach (var share in ControlSegments.Distribute(originals, Math.Max(0, seg.LoadedQuantity), Math.Max(0, seg.LoadedGrossL), Math.Max(0, seg.LoadedMassKg)))
+            {
+                var o = originals.First(x => x.Number == share.SegmentNumber);
+                o.LoadedQuantity = share.NetL15; o.LoadedGrossL = share.GrossL; o.LoadedMassKg = share.MassKg; o.Status = seg.Status;
+            }
+        }
+        foreach (var orderId in s.Originals().Select(x => x.OrderId).Distinct()) _orders.Recalculate(orderId);
+    }
+
+    /// <summary>Brisanje (poništavanje) izvršene transakcije: vraća zalihe i umanjuje utovarenu količinu.</summary>
+    public Shipment ReverseTransaction(int transactionId)
+    {
+        var tx = _store.Get<Transaction>(transactionId);
+        if (tx.Reversed) throw TmsException.Conflict("Transakcija je već poništena.");
+        var s = _store.Get<Shipment>(tx.ShipmentId);
+        if (s.Status == ShipmentStatus.Processed) throw TmsException.Conflict("Nalog je obrađen; prvo ga vratite u status Utovareno.");
+        _stock.Reverse(tx);
+        var seg = s.Segments.First(x => x.Number == tx.SegmentNumber);
+        ApplyQuantity(s, seg, -tx.NetVolumeL15, -tx.GrossVolumeL, -tx.MassKg, false);
+        _journal.Write(LogCategory.Operator, $"Nalog {s.Number}: poništena transakcija {tx.Reference}.", s.Id);
+        return s;
+    }
+}

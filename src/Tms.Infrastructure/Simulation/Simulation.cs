@@ -1,0 +1,142 @@
+using Tms.Application;
+using Tms.Domain;
+
+namespace Tms.Infrastructure.Simulation;
+
+public class SimulationSettings
+{
+    /// <summary>Brzina točenja u simulaciji, litara u sekundi (namerno mnogo brže od stvarne).</summary>
+    public decimal FlowLitersPerSecond { get; set; } = 500m;
+    public decimal TemperatureC { get; set; } = 18.5m;
+    /// <summary>Koliko se stvarno istovarena količina razlikuje od deklarisane, u %.</summary>
+    public decimal ReceiptDeviationPercent { get; set; } = -0.15m;
+    /// <summary>Razlika između merila i promene zapremine u rezervoaru pri prijemu, u %.</summary>
+    public decimal TankDeviationPercent { get; set; } = -0.05m;
+    public bool ErpOnline { get; set; } = true;
+}
+
+public class ArmRun
+{
+    public required LoadAuthorization Authorization { get; init; }
+    public decimal Loaded { get; set; }
+    public DateTime StartedUtc { get; init; }
+    public string? Fault { get; set; }
+    public bool StopRequested { get; set; }
+    public bool MeasurementInvalid { get; set; }
+    public decimal Target(SimulationSettings s) => Authorization.Direction == TransactionDirection.Dispatch
+        ? Authorization.PresetQuantityL15
+        : Math.Min(Authorization.PresetQuantityL15, Math.Round(Authorization.NominalQuantityL15 * (1 + s.ReceiptDeviationPercent / 100m), 0));
+}
+
+public record DeviceEvent(DateTime AtUtc, string Device, string Text);
+public record ErpMessage(DateTime AtUtc, string Kind, string Payload);
+
+/// <summary>Simulirano postrojenje: rezervoari, računari protoka, rampe, semafori, displej, ERP i štampač.</summary>
+public class SimulatedPlant
+{
+    public SimulationSettings Settings { get; } = new();
+    public Dictionary<int, decimal> TankVolumes { get; } = new();
+    public Dictionary<int, decimal> TankDensities { get; } = new();
+    public Dictionary<int, ArmRun> Runs { get; } = new();
+    public Dictionary<int, (string Entry, string Exit)> Lights { get; } = new();
+    public List<DeviceEvent> Events { get; } = new();
+    public List<ErpMessage> ErpMessages { get; } = new();
+    public DisplayContent Display { get; set; } = new(Array.Empty<DisplayRow>(), null);
+
+    public void Log(string device, string text)
+    {
+        Events.Add(new DeviceEvent(DateTime.UtcNow, device, text));
+        if (Events.Count > 300) Events.RemoveRange(0, Events.Count - 300);
+    }
+
+    /// <summary>Pomera točenja za jedan takt i vraća listiće završenih.</summary>
+    public List<MeterTicket> Advance(decimal seconds)
+    {
+        var tickets = new List<MeterTicket>();
+        foreach (var (armId, run) in Runs.ToList())
+        {
+            var target = run.Target(Settings);
+            var stop = run.StopRequested || run.Fault is not null;
+            if (!stop) run.Loaded = Math.Min(target, run.Loaded + Settings.FlowLitersPerSecond * seconds);
+            if (!stop && run.Loaded < target) continue;
+            var a = run.Authorization;
+            var net = Math.Round(run.Loaded, 0);
+            var gross = Math.Round(net * (1 + 0.00085m * (Settings.TemperatureC - 15m)), 0);
+            var mass = Math.Round(net * a.Density15 / 1000m, 0);
+            foreach (var share in a.Tanks)
+            {
+                var delta = net * share.Fraction;
+                if (a.Direction == TransactionDirection.Receipt) delta *= 1 + Settings.TankDeviationPercent / 100m;
+                TankVolumes[share.TankId] = TankVolumes.GetValueOrDefault(share.TankId) + (a.Direction == TransactionDirection.Dispatch ? -delta : delta);
+            }
+            Runs.Remove(armId);
+            Log(a.ArmName, $"Završeno {a.Reference}: {net:0} L15{(stop ? " (prekid)" : "")}");
+            tickets.Add(new MeterTicket(a.Reference, armId, gross, net, mass, a.Density15, Settings.TemperatureC, run.StartedUtc, DateTime.UtcNow, !stop, !run.MeasurementInvalid, run.Fault));
+        }
+        return tickets;
+    }
+}
+
+public class SimulatedPresetController : IPresetController
+{
+    private readonly SimulatedPlant _plant; public SimulatedPresetController(SimulatedPlant plant) => _plant = plant;
+    public Task AuthorizeAsync(LoadAuthorization a, CancellationToken ct = default)
+    {
+        if (_plant.Runs.ContainsKey(a.ArmId)) throw new TmsException($"Računar protoka {a.ArmName} je zauzet.", 409);
+        _plant.Runs[a.ArmId] = new ArmRun { Authorization = a, StartedUtc = DateTime.UtcNow };
+        _plant.Log(a.ArmName, $"Odobreno {a.Reference}: zadato {a.PresetQuantityL15:0} L15, recept {a.RecipeNumber}");
+        return Task.CompletedTask;
+    }
+    public Task AbortAsync(int armId, string reason, CancellationToken ct = default)
+    {
+        if (!_plant.Runs.TryGetValue(armId, out var run)) throw new TmsException("Na toj ruci nema točenja u toku.", 409);
+        run.StopRequested = true;
+        return Task.CompletedTask;
+    }
+    public Task<IReadOnlyList<ArmLiveStatus>> GetLiveStatusAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<ArmLiveStatus>>(_plant.Runs.Select(r => new ArmLiveStatus(r.Key, r.Value.Authorization.Reference, r.Value.Target(_plant.Settings), r.Value.Loaded, true)).ToList());
+}
+
+public class SimulatedTankGauging : ITankGauging
+{
+    private readonly SimulatedPlant _plant; public SimulatedTankGauging(SimulatedPlant plant) => _plant = plant;
+    public Task<TankReading> ReadAsync(Tank tank, CancellationToken ct = default)
+    {
+        var volume = Math.Round(_plant.TankVolumes.GetValueOrDefault(tank.Id), 0);
+        var level = tank.CapacityL <= 0 ? 0 : Math.Round(volume / tank.CapacityL * 12000m, 0);   // pretpostavljena visina 12 m
+        return Task.FromResult(new TankReading(level, _plant.Settings.TemperatureC, _plant.TankDensities.GetValueOrDefault(tank.Id), volume, DateTime.UtcNow));
+    }
+}
+
+public class SimulatedErpGateway : IErpGateway
+{
+    private readonly SimulatedPlant _plant; public SimulatedErpGateway(SimulatedPlant plant) => _plant = plant;
+    public Task<ErpResult> SendAsync(string kind, string payloadJson, CancellationToken ct = default)
+    {
+        if (!_plant.Settings.ErpOnline) return Task.FromResult(new ErpResult(false, "ERP nije dostupan (simulacija prekida veze)."));
+        _plant.ErpMessages.Add(new ErpMessage(DateTime.UtcNow, kind, payloadJson));
+        return Task.FromResult(new ErpResult(true, null));
+    }
+}
+
+public class SimulatedFieldDevices : IFieldDevices
+{
+    private readonly SimulatedPlant _plant; public SimulatedFieldDevices(SimulatedPlant plant) => _plant = plant;
+    public Task OpenBarrierAsync(CardReader gate, string reason, CancellationToken ct = default)
+    { _plant.Log(gate == CardReader.ExitGate ? "Izlazna rampa" : "Ulazna rampa", $"Rampa podignuta ({reason})"); return Task.CompletedTask; }
+    public Task SetTrafficLightAsync(Bay bay, LightPosition position, LightColor color, CancellationToken ct = default)
+    {
+        var current = _plant.Lights.GetValueOrDefault(bay.Id, ("Red", "Red"));
+        var next = position == LightPosition.Entry ? (color.ToString(), current.Item2) : (current.Item1, color.ToString());
+        if (next != current) _plant.Log($"Semafor {bay.Name}", $"{(position == LightPosition.Entry ? "ulaz" : "izlaz")}: {(color == LightColor.Green ? "zeleno" : "crveno")}");
+        _plant.Lights[bay.Id] = next;
+        return Task.CompletedTask;
+    }
+    public Task UpdateDriverDisplayAsync(DisplayContent content, CancellationToken ct = default) { _plant.Display = content; return Task.CompletedTask; }
+}
+
+public class SimulatedDocumentPrinter : IDocumentPrinter
+{
+    private readonly SimulatedPlant _plant; public SimulatedDocumentPrinter(SimulatedPlant plant) => _plant = plant;
+    public Task PrintAsync(Document document, CancellationToken ct = default) { _plant.Log("Štampač", $"Odštampano: {document.Title}"); return Task.CompletedTask; }
+}

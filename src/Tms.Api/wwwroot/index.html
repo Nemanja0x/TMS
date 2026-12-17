@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tank Management Service</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside>
+  <div class="brand">TMS<small>Tank Management Service</small></div>
+  <nav id="nav"></nav>
+  <div class="side-foot">
+    <div id="mode" class="mode"></div>
+    <label>Operater<input id="operator" placeholder="ime operatera"></label>
+  </div>
+</aside>
+<main>
+  <header><h1 id="title"></h1><div id="actions"></div></header>
+  <section id="page"></section>
+</main>
+<div id="modal" class="modal hidden"><div class="sheet"><button class="x" id="modal-x" aria-label="Zatvori">×</button><div id="modal-body"></div></div></div>
+<div id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>

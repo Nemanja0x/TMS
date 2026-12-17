@@ -1,0 +1,92 @@
+using Tms.Domain;
+
+namespace Tms.Application;
+
+// =====================================================================================
+// PORTOVI: sve tačke na kojima servis dodiruje spoljni svet. Svaki port ima dve
+// implementacije u Tms.Infrastructure: simulaciju i produkcioni adapter.
+// =====================================================================================
+
+/// <summary>Skladište podataka. Agregati (nalog sa segmentima, proizvod sa komponentama...) čuvaju se celi.</summary>
+public interface ITmsStore
+{
+    IQueryable<T> Set<T>() where T : Entity;
+    T? Find<T>(int id) where T : Entity;
+    T Add<T>(T entity) where T : Entity;
+    void Update<T>(T entity) where T : Entity;
+    void Remove<T>(T entity) where T : Entity;
+    Task SaveChangesAsync(CancellationToken ct = default);
+}
+
+/// <summary>Redosled izvršavanja: jedna poslovna operacija u jednom trenutku (zamenjuje transakciju baze u memorijskom skladištu).</summary>
+public interface IOperationGate { Task<IDisposable> EnterAsync(CancellationToken ct = default); }
+
+public record TankShare(int TankId, decimal Fraction);
+
+/// <summary>Odobrenje za točenje koje se šalje računaru protoka.</summary>
+public record LoadAuthorization(
+    string Reference, int ArmId, string ArmName, int RecipeNumber, TransactionDirection Direction,
+    decimal PresetQuantityL15, decimal NominalQuantityL15, decimal Density15, IReadOnlyList<TankShare> Tanks);
+
+/// <summary>Merni listić koji računar protoka vraća po završetku ili prekidu točenja.</summary>
+public record MeterTicket(
+    string Reference, int ArmId, decimal GrossVolumeL, decimal NetVolumeL15, decimal MassKg, decimal DensityKgM3, decimal TemperatureC,
+    DateTime StartedUtc, DateTime EndedUtc, bool CompletedNormally, bool MeasurementValid, string? FaultText);
+
+public record ArmLiveStatus(int ArmId, string Reference, decimal PresetQuantity, decimal LoadedQuantity, bool Running);
+
+/// <summary>Računari protoka (preset kontroleri) na utakačkim rukama i istovarnim mestima.</summary>
+public interface IPresetController
+{
+    Task AuthorizeAsync(LoadAuthorization authorization, CancellationToken ct = default);
+    Task AbortAsync(int armId, string reason, CancellationToken ct = default);
+    Task<IReadOnlyList<ArmLiveStatus>> GetLiveStatusAsync(CancellationToken ct = default);
+}
+
+/// <summary>Ulaz za događaje sa opreme. Adapter (simulacija ili OPC UA) poziva ove metode.</summary>
+public interface IFieldEvents
+{
+    Task OnMeterTicketAsync(MeterTicket ticket, CancellationToken ct = default);
+    Task OnTickAsync(CancellationToken ct = default);
+}
+
+public record TankReading(decimal LevelMm, decimal TemperatureC, decimal Density15, decimal VolumeL, DateTime AtUtc);
+
+/// <summary>Sistem za merenje nivoa u rezervoarima (TIS/TGS).</summary>
+public interface ITankGauging { Task<TankReading> ReadAsync(Tank tank, CancellationToken ct = default); }
+
+public record ErpResult(bool Success, string? Error);
+
+/// <summary>Izlazni interfejs prema ERP-u (SAP): knjiženje otpreme i prijema.</summary>
+public interface IErpGateway { Task<ErpResult> SendAsync(string kind, string payloadJson, CancellationToken ct = default); }
+
+public enum CardReader { EntryBarrier, Island, DocumentDesk, ExitGate }
+public enum LightPosition { Entry, Exit }
+public enum LightColor { Red, Green }
+public record DisplayRow(int QueueNumber, string Registration, string? Bay, string Status, string? Arms, int ProgressPercent);
+public record DisplayContent(IReadOnlyList<DisplayRow> Rows, string? Message);
+
+/// <summary>Rampe, semafori na ostrvima i LCD displej za vozače.</summary>
+public interface IFieldDevices
+{
+    Task OpenBarrierAsync(CardReader gate, string reason, CancellationToken ct = default);
+    Task SetTrafficLightAsync(Bay bay, LightPosition position, LightColor color, CancellationToken ct = default);
+    Task UpdateDriverDisplayAsync(DisplayContent content, CancellationToken ct = default);
+}
+
+/// <summary>Štampa dokumenata (otpremnica, izveštaji).</summary>
+public interface IDocumentPrinter { Task PrintAsync(Document document, CancellationToken ct = default); }
+
+/// <summary>Ko izvršava operaciju (za dnevnik). API ga puni iz zaglavlja zahteva.</summary>
+public interface IOperatorContext { string? Name { get; set; } }
+public class OperatorContext : IOperatorContext { public string? Name { get; set; } }
+
+public class TmsOptions
+{
+    /// <summary>Dodatak na deklarisanu količinu pri istovaru AC, u % (procedura istovara, korak 03.2).</summary>
+    public decimal ReceiptAllowancePercent { get; set; } = 2m;
+    /// <summary>Dodatak pri povraćaju robe, u % (procedura povraćaja: 10 %).</summary>
+    public decimal ReturnAllowancePercent { get; set; } = 10m;
+    /// <summary>Koliko sme da nedostaje do zadate količine da bi se stavka smatrala završenom, u litrima.</summary>
+    public decimal CompletionToleranceL { get; set; } = 5m;
+}
