@@ -359,7 +359,7 @@ pages.monitor = { title: 'Monitor za vozače', live: true, async render() {
 // ----- Zalihe -----
 let stockTank = null;
 pages.zalihe = { title: 'Zalihe i poravnanje', async render() {
-  const [tanks, sublots, unassigned, adjustments] = await Promise.all([api('GET', '/stock/tanks'), api('GET', '/stock/sublots'), api('GET', '/stock/unassigned'), api('GET', '/stock/adjustments')]);
+  const [tanks, sublots, unassigned, adjustments, transfers] = await Promise.all([api('GET', '/stock/tanks'), api('GET', '/stock/sublots'), api('GET', '/stock/unassigned'), api('GET', '/stock/adjustments'), api('GET', '/transfers')]);
   const internal = ofType('Internal')[0];
   const shown = sublots.filter(s => stockTank === null || s.tankId === stockTank);
   const ask = (label, def) => { const v = prompt(label, def); return v === null || v === '' ? null : Number(v); };
@@ -383,9 +383,36 @@ pages.zalihe = { title: 'Zalihe i poravnanje', async render() {
       { t: '', v: t => t.unassigned.map(u => { const options = sublots.filter(s => s.materialId === u.materialId && s.active && !s.closed && s.remainingQuantity >= u.quantity);
         return h('select', { class: 'in', style: 'width:auto', onchange: ev => { if (ev.target.value) run(() => api('POST', `/stock/transactions/${t.id}/assign`, { materialId: u.materialId, sublotId: Number(ev.target.value) }), 'Sublot dodeljen.'); } },
           h('option', { value: '' }, options.length ? 'Dodeli sublot…' : 'nema sublot-a sa dovoljno količine'), options.map(s => h('option', { value: s.id }, `${s.number} (${fmt(s.remainingQuantity)})`))); }) }], unassigned)) : null,
+    h('div', { class: 'card' }, h('h2', {}, 'Transferi iz rezervoara u rezervoar ', btn('+ Novi transfer', () => transferForm(sublots), 'small')), table([
+      { t: 'Broj', v: t => t.number }, { t: 'Status', v: t => pill(t.status) }, { t: 'Materijal', v: t => nm(L.materials, t.materialId) },
+      { t: 'Izvor', v: t => `${nm(L.tanks, t.sourceTankId)} · ${sublots.find(x => x.id === t.sourceSublotId)?.number || '#' + t.sourceSublotId}` }, { t: 'Odredište', v: t => nm(L.tanks, t.destinationTankId) },
+      { t: 'Naručeno L15', num: true, v: t => fmt(t.orderedQuantity) }, { t: 'Preneto L15', num: true, v: t => fmt(t.transferredQuantity, 1) },
+      { t: 'Knjiženo po', v: t => t.status !== 'Completed' ? '–' : t.manual ? 'ručnom unosu' : (t.reference === 'Source' ? 'izvornom rezervoaru' : 'odredišnom rezervoaru') },
+      { t: '', v: t => { const manual = () => { const q = ask(`Preneta količina za ${t.number} (L15):`, t.orderedQuantity); if (q) run(() => api('POST', `/transfers/${t.id}/manual`, { quantity: q }), 'Transfer zaključen.'); };
+        const startTransfer = async () => { try { await api('POST', `/transfers/${t.id}/start`, {}); toast('Transfer pokrenut; preuzeta početna merenja.'); }
+          catch (e) { if (!e.details.includes('OVERRIDE_REQUIRED')) return toast(e.message, e.details, true); const r = prompt(e.message + '\n\nRazlog premošćenja:'); if (!r) return; await run(() => api('POST', `/transfers/${t.id}/start`, { overrideReason: r }), 'Blokada premošćena.'); }
+          refresh(); };
+        return h('div', { class: 'row' },
+          t.status === 'Created' ? [btn('Start', startTransfer, 'small primary'), btn('Ručni unos', manual, 'small'), btn('Obriši', () => run(() => api('DELETE', '/transfers/' + t.id), 'Obrisano.'), 'small danger')] : null,
+          t.status === 'InProgress' ? [btn('Stop', () => run(() => api('POST', `/transfers/${t.id}/stop`), r => `Preneto ${fmt(r.transferredQuantity, 1)} L15.`), 'small primary'), btn('Ručni unos', manual, 'small'), btn('Otkaži', () => run(() => api('POST', `/transfers/${t.id}/cancel`), 'Otkazano.'), 'small danger')] : null); } }], transfers)),
     h('div', { class: 'card' }, h('h2', {}, 'Poravnanja i zatvaranja'), table([{ t: 'Vreme', v: a => dt(a.atUtc) }, { t: 'Vrsta', v: a => ({ ReconciliationLoss: 'Gubitak', ReconciliationGain: 'Dobitak', SublotClosing: 'Zatvaranje sublot-a' })[a.kind] },
       { t: 'Rezervoar', v: a => nm(L.tanks, a.tankId) }, { t: 'Količina L15', num: true, v: a => fmt(a.quantity, 1) }, { t: 'Na teret', v: a => a.partnerId ? nm(L.companies, a.partnerId) : '–' }, { t: 'Operater', v: a => a.operator || '–' }], adjustments)));
 } };
+
+function transferForm(sublots) {
+  const open = sublots.filter(x => x.active && !x.closed && x.remainingQuantity > 0);
+  modal(h('h2', {}, 'Novi transfer iz rezervoara u rezervoar'), form([
+    { k: 'sourceSublotId', label: 'Izvorni sublot *', type: 'select', options: () => open.map(x => [x.id, `${nm(L.tanks, x.tankId)} · ${x.number} · ${nm(L.materials, x.materialId)} · ${fmt(x.remainingQuantity)} L15`]) },
+    { k: 'destinationTankId', label: 'Odredišni rezervoar *', type: 'select', options: () => L.tanks.map(t => [t.id, `${t.name} · ${nm(L.materials, t.materialId)}`]) },
+    { k: 'orderedQuantity', label: 'Naručena količina L15 *', type: 'number' },
+    { k: 'reference', label: 'Knjiženje po merenju', type: 'select', raw: true, required: true, options: () => [['Destination', 'odredišnog rezervoara'], ['Source', 'izvornog rezervoara']] },
+    { k: 'note', label: 'Napomena', wide: true }], { reference: 'Destination' }, async out => {
+      // Izvorni rezervoar, materijal i vlasnik slede iz izabranog sublot-a.
+      const sub = open.find(x => x.id === out.sourceSublotId);
+      const body = { ...out, sourceTankId: sub?.tankId ?? 0, materialId: sub?.materialId ?? 0, ownerId: sub?.ownerId ?? 0, sourceSublotId: out.sourceSublotId ?? 0, destinationTankId: out.destinationTankId ?? 0 };
+      const ok = await run(() => api('POST', '/transfers', body), r => `Kreiran transfer ${r.number}.`); if (ok) closeModal();
+    }, 'Kreiraj transfer'));
+}
 
 // ----- Porudžbine i master podaci (generički) -----
 const company = t => () => ofType(t).map(c => [c.id, c.name]);

@@ -410,3 +410,32 @@ public class User : Entity
     public DateTime? LastLoginUtc { get; set; }
     public string FullName => $"{FirstName} {LastName}";
 }
+
+// ---------- Transfer iz rezervoara u rezervoar (3.3.3) ----------
+public enum TransferStatus { Created, InProgress, Completed, Cancelled }
+public enum ReferenceTank { Source, Destination }
+public class TankTransfer : Entity
+{
+    public string Number { get; set; } = "";
+    public TransferStatus Status { get; set; }
+    public int OwnerId { get; set; }
+    public int MaterialId { get; set; }
+    public decimal OrderedQuantity { get; set; }
+    public int SourceTankId { get; set; }
+    public int SourceSublotId { get; set; }
+    public int DestinationTankId { get; set; }
+    /// <summary>Po merenju kog rezervoara se knjiži preneta količina (merenja izvora i odredišta se mogu razlikovati).</summary>
+    public ReferenceTank Reference { get; set; } = ReferenceTank.Destination;
+    public string? Note { get; set; }
+    public DateTime CreatedUtc { get; set; }
+    public DateTime? StartedUtc { get; set; }
+    public DateTime? EndedUtc { get; set; }
+    public TankMeasurement? SourceStart { get; set; }
+    public TankMeasurement? SourceEnd { get; set; }
+    public TankMeasurement? DestinationStart { get; set; }
+    public TankMeasurement? DestinationEnd { get; set; }
+    public decimal? TransferredQuantity { get; set; }
+    public bool Manual { get; set; }
+    public int? CreatedSublotId { get; set; }
+    public string? Operator { get; set; }
+}

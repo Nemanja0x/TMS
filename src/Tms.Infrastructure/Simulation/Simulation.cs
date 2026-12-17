@@ -28,6 +28,7 @@ public class ArmRun
         : Math.Min(Authorization.PresetQuantityL15, Math.Round(Authorization.NominalQuantityL15 * (1 + s.ReceiptDeviationPercent / 100m), 0));
 }
 
+public class PumpRun { public int SourceTankId { get; init; } public int DestinationTankId { get; init; } public decimal Remaining { get; set; } public string Label { get; init; } = ""; }
 public record DeviceEvent(DateTime AtUtc, string Device, string Text);
 public record ErpMessage(DateTime AtUtc, string Kind, string Payload);
 
@@ -43,6 +44,9 @@ public class SimulatedPlant
     public List<ErpMessage> ErpMessages { get; } = new();
     public DisplayContent Display { get; set; } = new(Array.Empty<DisplayRow>(), null);
 
+    /// <summary>Prepumpavanja u toku: u stvarnosti ih pokreće operater u sistemu automatike, ovde ih pomera takt simulacije.</summary>
+    public List<PumpRun> Pumps { get; } = new();
+
     public void Log(string device, string text)
     {
         Events.Add(new DeviceEvent(DateTime.UtcNow, device, text));
@@ -53,6 +57,14 @@ public class SimulatedPlant
     public List<MeterTicket> Advance(decimal seconds)
     {
         var tickets = new List<MeterTicket>();
+        foreach (var pump in Pumps.ToList())
+        {
+            var step = Math.Min(pump.Remaining, Settings.FlowLitersPerSecond * seconds);
+            TankVolumes[pump.SourceTankId] = TankVolumes.GetValueOrDefault(pump.SourceTankId) - step;
+            TankVolumes[pump.DestinationTankId] = TankVolumes.GetValueOrDefault(pump.DestinationTankId) + step * (1 + Settings.TankDeviationPercent / 100m);
+            pump.Remaining -= step;
+            if (pump.Remaining <= 0) { Pumps.Remove(pump); Log("Prepumpavanje", $"Završeno prepumpavanje {pump.Label}"); }
+        }
         foreach (var (armId, run) in Runs.ToList())
         {
             var target = run.Target(Settings);

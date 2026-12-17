@@ -32,6 +32,8 @@ public record GainRequest(int TankId, decimal Quantity, string? Note);
 public record BlockRequest(bool Blocked, string? Reason);
 public record FaultRequest(string? Text, bool InvalidMeasurement);
 public record OffsetRequest(decimal DeltaL);
+public record OverrideRequest(string? OverrideReason);
+public record QuantityRequest(decimal Quantity);
 public record LoginRequest(string? Username, string? Password);
 public record PasswordRequest(string? Current, string? New);
 
@@ -194,6 +196,25 @@ public static class Endpoints
         api.MapPost("/receipts/{id:int}/final-measurement", (int id, ReceiptService svc, CancellationToken ct) => svc.FinalMeasurementAsync(id, ct)).Need(Permissions.ReceiptsOperate);
         api.MapPost("/receipts/{id:int}/post", (int id, PostReceiptRequest r, ReceiptService svc, CancellationToken ct) => svc.PostAsync(id, r.Mode, r.VolumeL15, r.MassKg, ct)).Need(Permissions.ReceiptsOperate);
         api.MapPost("/returns/{id:int}/settle", (int id, SettleReturnRequest r, ReceiptService svc, CancellationToken ct) => svc.SettleReturnAsync(id, r.ReverseStock, r.RequeueOriginal, ct)).Need(Permissions.ReceiptsOperate);
+
+        // ---------- Transfer iz rezervoara u rezervoar ----------
+        api.MapGet("/transfers", (ITmsStore s) => s.Set<TankTransfer>().OrderByDescending(t => t.Id).ToList());
+        api.MapPost("/transfers", (TankTransfer t, TransferService svc) => { t.Id = 0; return svc.Save(t); }).Need(Permissions.ReceiptsOperate);
+        api.MapPut("/transfers/{id:int}", (int id, TankTransfer t, TransferService svc) => { t.Id = id; return svc.Save(t); }).Need(Permissions.ReceiptsOperate);
+        api.MapDelete("/transfers/{id:int}", (int id, TransferService svc) => { svc.Delete(id); return Results.NoContent(); }).Need(Permissions.ReceiptsOperate);
+        api.MapPost("/transfers/{id:int}/start", async (int id, OverrideRequest r, TransferService svc, IOperatorContext op, IServiceProvider sp, CancellationToken ct) =>
+        {
+            if (!string.IsNullOrWhiteSpace(r.OverrideReason) && !op.Has(Permissions.Override)) throw new TmsException("Premošćenje blokade zahteva posebno pravo (vođa smene).", 403);
+            var t = await svc.StartAsync(id, r.OverrideReason, ct);
+            // U simulaciji nema operatera koji pokreće pumpe u sistemu automatike, pa prepumpavanje kreće samo.
+            if (modes.Ports["TankGauging"] == IntegrationMode.Simulation)
+                sp.GetRequiredService<SimulatedPlant>().Pumps.Add(new PumpRun { SourceTankId = t.SourceTankId, DestinationTankId = t.DestinationTankId, Remaining = t.OrderedQuantity, Label = t.Number });
+            return t;
+        }).Need(Permissions.ReceiptsOperate);
+        TankTransfer StopPump(TankTransfer t, IServiceProvider sp) { sp.GetRequiredService<SimulatedPlant>().Pumps.RemoveAll(p => p.Label == t.Number); return t; }
+        api.MapPost("/transfers/{id:int}/stop", async (int id, TransferService svc, IServiceProvider sp, CancellationToken ct) => StopPump(await svc.StopAsync(id, ct), sp)).Need(Permissions.ReceiptsOperate);
+        api.MapPost("/transfers/{id:int}/manual", (int id, QuantityRequest r, TransferService svc, IServiceProvider sp) => StopPump(svc.Manual(id, r.Quantity), sp)).Need(Permissions.ReceiptsOperate);
+        api.MapPost("/transfers/{id:int}/cancel", (int id, TransferService svc, IServiceProvider sp) => StopPump(svc.Cancel(id), sp)).Need(Permissions.ReceiptsOperate);
 
         // ---------- Zalihe ----------
         api.MapGet("/stock/tanks", (StockService svc, CancellationToken ct) => svc.OverviewAsync(ct));

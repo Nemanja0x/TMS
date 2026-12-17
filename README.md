@@ -62,6 +62,7 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 
 - **3.2 Master podaci**: kompanije, materijali, proizvodi sa sastavom, osoblje, transportne jedinice sa komorama, vozila; ADR, blokiranje, kartice.
 - **3.3 Porudžbine**: prodajne i kupovne, ugovorne, VIP/avansne.
+- **3.3.3 Transfer iz rezervoara u rezervoar**: Start/Stop sa merenjima oba rezervoara ili ručni unos; skida se sa izvornog sublot-a, nastaje novi u odredišnom.
 - **3.4 Nalozi**: utovar autocisterni, prijem autocisternama, povraćaj robe; statusi i ručne promene statusa; ručni unos i poništavanje transakcije.
 - **3.5 Oprema**: ostrva, utakačke ruke, rezervoari, dodela rezervoara rukama (3.11.6).
 - **3.7.1 Tok rada kamiona**: čekaonica (kartica + PIN, provere), poziv, ulazna rampa (LPR ili kartica), ostrvo, točenje po komorama, otpremnica i prateći dokumenti, slanje u ERP, izlaz; istovar derivata i biokomponenti; povraćaj (baždarenje i povraćaj utovarene robe).
@@ -83,7 +84,7 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 ## Šta nije urađeno
 
 - Baza podataka (EF Core + SQL Server), Swagger i xUnit: NuGet nije bio dostupan pri izradi. `nuget.config` trenutno nema nijedan izvor; vratiti nuget.org kada se paketi dodaju.
-- Železnica (utovar i istovar vagona), transfer iz rezervoara u rezervoar, ARC kod.
+- Železnica (utovar i istovar vagona), ARC kod.
 - Dokumenti o kvalitetu vezani za rezervoar (Dodatak A 5.6), automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
 - Izveštaji izvan dokumenata koji prate nalog; visoka dostupnost.
 - Sedam skeniranih „Procedura rada" nije pročitano (nemaju tekst); korišćeno je poglavlje 3.7 Funkcionalnog opisa, koje ih po naslovima pokriva.

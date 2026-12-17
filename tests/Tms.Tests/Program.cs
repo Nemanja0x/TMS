@@ -272,6 +272,25 @@ await Test("poravnanje: gubitak skida sa sublot-a, dobitak pravi novi sublot", a
     Eq(2, store.Set<StockAdjustment>().Count());
 });
 
+await Test("transfer: Start/Stop knjiži razliku merenja, skida sa izvornog sublot-a i pravi novi u odredišnom", async () =>
+{
+    using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var transfers = sp.GetRequiredService<TransferService>(); var stock = sp.GetRequiredService<StockService>(); var plant = sp.GetRequiredService<SimulatedPlant>();
+    var t1 = store.Set<Tank>().First(t => t.Name == "T1"); var t3 = store.Set<Tank>().First(t => t.Name == "T3"); var t6 = store.Set<Tank>().First(t => t.Name == "T6");
+    var sublot = store.Set<Sublot>().First(x => x.TankId == t1.Id);
+    TankTransfer New(int destination, decimal qty) => new() { OwnerId = t1.OwnerId, MaterialId = t1.MaterialId, OrderedQuantity = qty, SourceTankId = t1.Id, SourceSublotId = sublot.Id, DestinationTankId = destination };
+    Throws<TmsException>(() => transfers.Save(New(t6.Id, 1000)), "nije ispravan");                 // u rezervoar sa benzinom ne ide dizel
+    Throws<TmsException>(() => transfers.Save(New(t3.Id, 5_000_000)), "nije ispravan");            // više nego što sublot ima
+    var t = transfers.Save(New(t3.Id, 50_000));
+    await transfers.StartAsync(t.Id, null);
+    await ThrowsAsync(() => transfers.StopAsync(t.Id), "ne pokazuju");                              // ništa još nije prepumpano
+    plant.TankVolumes[t1.Id] -= 50_000; plant.TankVolumes[t3.Id] += 49_980;                         // odredišni rezervoar meri 20 L manje
+    await transfers.StopAsync(t.Id);
+    Eq(TransferStatus.Completed, t.Status); Eq(49_980m, t.TransferredQuantity);                     // knjiži se po odredišnom rezervoaru
+    Eq(1_200_000m - 49_980m, sublot.RemainingQuantity); Eq(49_980m, stock.Booked(t3.Id));
+    var manual = transfers.Save(New(t3.Id, 10_000)); transfers.Manual(manual.Id, 9_990);
+    True(manual.Manual && manual.Status == TransferStatus.Completed, "ručni unos nije zaključio transfer"); Eq(49_980m + 9_990m, stock.Booked(t3.Id));
+});
+
 await Test("ERP: nevažeći nalog se poništava i uklanja iz reda; nepoznati podaci se odbijaju", async () =>
 {
     using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var erp = sp.GetRequiredService<ErpInboundService>(); var queue = sp.GetRequiredService<QueueService>();
