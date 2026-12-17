@@ -215,7 +215,9 @@ public class ShipmentService
                 segment = x.Number, orderExternalId = _store.Find<Order>(x.OrderId)?.ExternalId, product = _store.Find<Product>(x.ProductId)?.Code,
                 compartment = x.CompartmentNo, orderedL15 = x.OrderedQuantity, loadedL15 = x.LoadedQuantity, grossL = x.LoadedGrossL, massKg = x.LoadedMassKg,
                 tanks = txs.Where(t => t.SegmentNumber == (x.ControlNumber ?? x.Number)).SelectMany(t => t.Draws).Select(d => _dir.Name<Tank>(d.TankId)).Distinct()
-            })
+            }),
+            // Utrošak osnovnog derivata i aditiva po materijalu (procedura Aditiviranje, korak 04).
+            consumption = txs.SelectMany(t => t.Draws).GroupBy(d => d.MaterialId).Select(g => new { material = _store.Find<Material>(g.Key)?.Code, quantityL = g.Sum(d => d.Quantity) })
         }, ct);
     }
 

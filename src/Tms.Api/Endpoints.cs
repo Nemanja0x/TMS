@@ -22,7 +22,7 @@ public record StartLoadingRequest(int BayId, int CompartmentNo, int? ShipmentId)
 public record AbortRequest(int ArmId, string Reason);
 public record StartReceiptRequest(int SegmentNumber, int ArmId, int? TankId, string? OverrideReason);
 public record WeightsRequest(decimal? GrossKg, decimal? TareKg, string? ShiftLeader, string? InternalNumber);
-public record PostReceiptRequest(PostingMode Mode, decimal? VolumeL15, decimal? MassKg);
+public record PostReceiptRequest(PostingMode Mode, decimal? VolumeL15, decimal? MassKg, bool SkipErp = false);
 public record SettleReturnRequest(bool ReverseStock, bool RequeueOriginal);
 public record ActiveRequest(bool Active);
 public record CloseSublotRequest(int PartnerId, int? ProductId, string? Note);
@@ -124,14 +124,22 @@ public static class Endpoints
         // ---------- Nalozi ----------
         api.MapGet("/shipments", (ShipmentType? type, ITmsStore s, Tms.Application.Directory d) => s.Set<Shipment>().Where(x => type == null || x.Type == type).OrderByDescending(x => x.Id).ToList()
             .Select(x => new { shipment = x, registration = d.Registration(x), driver = d.Name<Person>(x.DriverId), carrier = d.Name<Company>(x.CarrierId) }));
-        api.MapGet("/shipments/{id:int}", (int id, ITmsStore s, Tms.Application.Directory d, QueueService q) =>
+        api.MapGet("/shipments/{id:int}", (int id, ITmsStore s, Tms.Application.Directory d, QueueService q, Microsoft.Extensions.Options.IOptions<TmsOptions> options) =>
         {
             var x = s.Get<Shipment>(id);
+            var declaredL = x.Originals().Sum(o => o.OrderedQuantity);
+            decimal? declaredKg = x.Originals().All(o => o.DeclaredMassKg is not null) ? x.Originals().Sum(o => o.DeclaredMassKg) : null;
+            var loadedL = x.Originals().Sum(o => o.LoadedQuantity);
             return new
             {
                 shipment = x, registration = d.Registration(x), driver = d.Name<Person>(x.DriverId), carrier = d.Name<Company>(x.CarrierId),
                 transactions = s.Set<Transaction>().Where(t => t.ShipmentId == id).OrderBy(t => t.Id).ToList(),
                 documents = s.Set<Document>().Where(doc => doc.ShipmentId == id).OrderBy(doc => doc.Id).ToList().Select(doc => new { doc.Id, doc.Type, doc.Title, doc.CreatedUtc, doc.Printed }),
+                comparison = x.Type != ShipmentType.TruckReceipt || loadedL <= 0 ? null : new
+                {
+                    declaredL15 = declaredL, declaredKg, allowedL15 = Tms.Domain.Rules.DeviationCheck.Allowed(declaredL, options.Value.AllowedDeviationPercent), allowedPercent = options.Value.AllowedDeviationPercent,
+                    meter = Tms.Domain.Rules.DeviationCheck.Compare(declaredL, declaredKg, loadedL, x.Originals().Sum(o => o.LoadedMassKg), options.Value.AllowedDeviationPercent)
+                },
                 queue = q.OpenEntryFor(id), erp = s.Set<ErpPosting>().Where(p => p.ShipmentId == id).ToList(),
                 controlQuantityL = x.StartMeasurement is not null && x.EndMeasurement is not null ? x.EndMeasurement.VolumeL - x.StartMeasurement.VolumeL : (decimal?)null,
                 log = s.Set<LogEntry>().Where(l => l.ShipmentId == id).OrderByDescending(l => l.Id).Take(60).ToList()
@@ -199,7 +207,7 @@ public static class Endpoints
             return x;
         }).Need(Permissions.ReceiptsOperate);
         api.MapPost("/receipts/{id:int}/final-measurement", (int id, ReceiptService svc, CancellationToken ct) => svc.FinalMeasurementAsync(id, ct)).Need(Permissions.ReceiptsOperate);
-        api.MapPost("/receipts/{id:int}/post", (int id, PostReceiptRequest r, ReceiptService svc, CancellationToken ct) => svc.PostAsync(id, r.Mode, r.VolumeL15, r.MassKg, ct)).Need(Permissions.ReceiptsOperate);
+        api.MapPost("/receipts/{id:int}/post", (int id, PostReceiptRequest r, ReceiptService svc, CancellationToken ct) => svc.PostAsync(id, r.Mode, r.VolumeL15, r.MassKg, ct, r.SkipErp)).Need(Permissions.ReceiptsOperate);
         api.MapPost("/returns/{id:int}/settle", (int id, SettleReturnRequest r, ReceiptService svc, CancellationToken ct) => svc.SettleReturnAsync(id, r.ReverseStock, r.RequeueOriginal, ct)).Need(Permissions.ReceiptsOperate);
 
         // ---------- Železnica: vagon cisterne ----------
@@ -235,6 +243,30 @@ public static class Endpoints
         api.MapPost("/transfers/{id:int}/stop", async (int id, TransferService svc, IServiceProvider sp, CancellationToken ct) => StopPump(await svc.StopAsync(id, ct), sp)).Need(Permissions.ReceiptsOperate);
         api.MapPost("/transfers/{id:int}/manual", (int id, QuantityRequest r, TransferService svc, IServiceProvider sp) => StopPump(svc.Manual(id, r.Quantity), sp)).Need(Permissions.ReceiptsOperate);
         api.MapPost("/transfers/{id:int}/cancel", (int id, TransferService svc, IServiceProvider sp) => StopPump(svc.Cancel(id), sp)).Need(Permissions.ReceiptsOperate);
+
+        // ---------- Prijem aditiva iz IBC kontejnera ----------
+        api.MapGet("/additive-receipts", (ITmsStore s) => s.Set<AdditiveReceipt>().OrderByDescending(r => r.Id).ToList());
+        api.MapPost("/additive-receipts", (AdditiveReceipt r, AdditiveReceiptService svc, CancellationToken ct) => svc.CreateAsync(r, ct)).Need(Permissions.ReceiptsOperate);
+        api.MapPost("/additive-receipts/{id:int}/start", async (int id, AdditiveReceiptService svc, IServiceProvider sp, CancellationToken ct) =>
+        {
+            var r = await svc.StartAsync(id, ct);
+            // U simulaciji nema operatera sa mobilnom pumpom, pa pretakanje iz IBC kontejnera kreće samo.
+            if (modes.Ports["TankGauging"] == IntegrationMode.Simulation)
+                sp.GetRequiredService<SimulatedPlant>().Pumps.Add(new PumpRun { DestinationTankId = r.TankId, Remaining = r.DeclaredVolumeL, Label = r.Number });
+            return r;
+        }).Need(Permissions.ReceiptsOperate);
+        api.MapPost("/additive-receipts/{id:int}/stop", async (int id, AdditiveReceiptService svc, IServiceProvider sp, CancellationToken ct) =>
+        {
+            var r = await svc.StopAsync(id, ct);
+            sp.GetRequiredService<SimulatedPlant>().Pumps.RemoveAll(p => p.Label == r.Number);
+            return r;
+        }).Need(Permissions.ReceiptsOperate);
+        api.MapPost("/additive-receipts/{id:int}/cancel", (int id, AdditiveReceiptService svc, IServiceProvider sp) =>
+        {
+            var r = svc.Cancel(id);
+            sp.GetRequiredService<SimulatedPlant>().Pumps.RemoveAll(p => p.Label == r.Number);
+            return r;
+        }).Need(Permissions.ReceiptsOperate);
 
         // ---------- Zalihe ----------
         api.MapGet("/stock/tanks", (StockService svc, CancellationToken ct) => svc.OverviewAsync(ct));

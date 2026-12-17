@@ -247,6 +247,7 @@ async function shipmentDetail(id) {
     actions.push(btn('Unesi vagu (bruto/tara)', async () => { const g = prompt('BRUTO kg:', s.grossWeighedKg ?? ''); if (g === null) return; const t = prompt('TARA kg:', s.tareWeighedKg ?? ''); if (t === null) return;
       await run(() => api('POST', `/receipts/${id}/details`, { grossKg: g === '' ? null : Number(g), tareKg: t === '' ? null : Number(t) })); shipmentDetail(id); }));
     actions.push(act('Knjiži po deklarisanoj količini', () => api('POST', `/receipts/${id}/post`, { mode: 'Declared' }), 'primary'));
+    actions.push(act('Knjiži bez slanja u ERP', () => api('POST', `/receipts/${id}/post`, { mode: 'Declared', skipErp: true })));
     actions.push(btn('Knjiži po reklamaciji', async () => { const v = prompt('Zapremina L15 za knjiženje:'); if (!v) return; const m = prompt('Masa kg za knjiženje:'); if (!m) return;
       await run(() => api('POST', `/receipts/${id}/post`, { mode: 'Claim', volumeL15: Number(v), massKg: Number(m) })); shipmentDetail(id); }));
   }
@@ -265,6 +266,7 @@ async function shipmentDetail(id) {
       d.queue ? [h('dt', {}, 'Red čekanja'), h('dd', {}, `red. br. ${d.queue.queueNumber} · `, pill(d.queue.status), d.queue.bayId ? ` · ostrvo ${nm(L.bays, d.queue.bayId)}` : '')] : null,
       !isLoad ? [h('dt', {}, 'Interni broj'), h('dd', {}, s.internalNumber || '–'), h('dt', {}, 'Početne mere'), h('dd', {}, meas(s.startMeasurement)), h('dt', {}, 'Završne mere'), h('dd', {}, meas(s.endMeasurement)),
         h('dt', {}, 'Kontrolna količina'), h('dd', {}, d.controlQuantityL === null ? '–' : fmt(d.controlQuantityL) + ' L'),
+        d.comparison ? [h('dt', {}, 'Merilo / deklarisano'), h('dd', {}, devText(d.comparison.meter), ` · dozvoljeno ${fmt(d.comparison.allowedL15, 1)} L15 (${d.comparison.allowedPercent} %)`)] : null,
         h('dt', {}, 'Knjiženje'), h('dd', {}, s.posting === 'NotPosted' ? (s.type === 'Return' && s.status === 'Processed' ? (s.stockReversed ? 'storno razduženja' : 'bez promene stanja') : '–') : `${s.posting === 'Claim' ? 'reklamacija' : 'deklarisano'} · ${fmt(s.bookedVolumeL15)} L15 · ${fmt(s.bookedMassKg)} kg`)] : null,
       s.note ? [h('dt', {}, 'Napomena'), h('dd', {}, s.note)] : null),
     h('div', { class: 'row', style: 'margin:14px 0' }, actions, manual.length ? h('span', { class: 'muted' }, 'Ručno u status:') : null, manual.map(status),
@@ -288,6 +290,9 @@ async function shipmentDetail(id) {
     h('h3', {}, 'Dnevnik naloga'),
     table([{ t: 'Vreme', v: l => dt(l.atUtc) }, { t: 'Događaj', v: l => l.message }, { t: 'Operater', v: l => l.operator || '–' }], d.log));
 }
+
+/** Razlika izmerenog i deklarisanog; crveno ako prelazi dozvoljeno odstupanje. */
+const devText = d => d?.diffL15 === null || d?.diffL15 === undefined ? '–' : h('span', { class: d.exceedsAllowed ? 'pill bad' : 'pill ok' }, `razlika ${fmt(d.diffL15, 1)} L15${d.diffKg === null ? '' : ' / ' + fmt(d.diffKg) + ' kg'} (${fmt(d.percent, 2)} %)`);
 
 /** Železnički nalog: vaganja, pretakanje, tri merenja, reklamacije i obračun. */
 function railPanel(s, rail, id, act) {
@@ -339,9 +344,11 @@ function railPanel(s, rail, id, act) {
         }, 'small'));
         return h('div', { class: 'row', style: 'flex-wrap:nowrap' }, b); } }], rail.wagons)),
     h('dl', { class: 'kv', style: 'margin-top:12px' },
-      h('dt', {}, '1. Vaga (fiskalno)'), h('dd', {}, rail.allWeighed ? `${fmt(rail.weighedNetTotalKg)} kg · ${fmt(rail.weighedVolumeTotalL15)} L15` : 'čeka se vaganje svih vagona'),
-      h('dt', {}, '2. Merilo (kontrolno)'), h('dd', {}, `${fmt(rail.meteredTotalL15)} L15`),
+      h('dt', {}, loading ? 'Naručeno' : 'Deklarisano'), h('dd', {}, `${fmt(rail.declaredTotalL15)} L15${rail.declaredTotalKg === null ? '' : ' · ' + fmt(rail.declaredTotalKg) + ' kg'} · dozvoljeno odstupanje ${fmt(rail.allowedL15, 1)} L15`),
+      h('dt', {}, '1. Vaga (fiskalno)'), h('dd', {}, rail.allWeighed ? [`${fmt(rail.weighedNetTotalKg)} kg · ${fmt(rail.weighedVolumeTotalL15)} L15 · `, devText(rail.scale)] : 'čeka se vaganje svih vagona'),
+      h('dt', {}, '2. Merni skid (kontrolno)'), h('dd', {}, `${fmt(rail.meteredTotalL15)} L15 · `, devText(rail.meter)),
       h('dt', {}, '3. Rezervoar (kontrolno)'), h('dd', {}, rail.tankControlL === null ? 'čekaju se završne mere' : `${fmt(rail.tankControlL)} L`),
+      rail.tankDensityAfterComputed ? [h('dt', {}, 'Gustina u rezervoaru'), h('dd', {}, `pre prijema ${fmt(rail.tankDensityBefore, 1)} · računska posle prijema ${fmt(rail.tankDensityAfterComputed, 1)} kg/m3`)] : null,
       h('dt', {}, 'Gustina na 15 °C'), h('dd', {}, rail.density15 ? `${fmt(rail.density15, 1)} kg/m3 (${rail.densitySource})` : '–'),
       h('dt', {}, 'Za knjiženje u ERP'), h('dd', {}, rail.postMassTotalKg === null ? '–' : `${fmt(rail.postMassTotalKg)} kg · ${fmt(rail.postVolumeTotalL15)} L15`)));
 }
@@ -428,7 +435,7 @@ pages.monitor = { title: 'Monitor za vozače', live: true, async render() {
 // ----- Zalihe -----
 let stockTank = null;
 pages.zalihe = { title: 'Zalihe i poravnanje', async render() {
-  const [tanks, sublots, unassigned, adjustments, transfers] = await Promise.all([api('GET', '/stock/tanks'), api('GET', '/stock/sublots'), api('GET', '/stock/unassigned'), api('GET', '/stock/adjustments'), api('GET', '/transfers')]);
+  const [tanks, sublots, unassigned, adjustments, transfers, additives] = await Promise.all([api('GET', '/stock/tanks'), api('GET', '/stock/sublots'), api('GET', '/stock/unassigned'), api('GET', '/stock/adjustments'), api('GET', '/transfers'), api('GET', '/additive-receipts')]);
   const internal = ofType('Internal')[0];
   const shown = sublots.filter(s => stockTank === null || s.tankId === stockTank);
   const ask = (label, def) => { const v = prompt(label, def); return v === null || v === '' ? null : Number(v); };
@@ -464,9 +471,29 @@ pages.zalihe = { title: 'Zalihe i poravnanje', async render() {
         return h('div', { class: 'row' },
           t.status === 'Created' ? [btn('Start', startTransfer, 'small primary'), btn('Ručni unos', manual, 'small'), btn('Obriši', () => run(() => api('DELETE', '/transfers/' + t.id), 'Obrisano.'), 'small danger')] : null,
           t.status === 'InProgress' ? [btn('Stop', () => run(() => api('POST', `/transfers/${t.id}/stop`), r => `Preneto ${fmt(r.transferredQuantity, 1)} L15.`), 'small primary'), btn('Ručni unos', manual, 'small'), btn('Otkaži', () => run(() => api('POST', `/transfers/${t.id}/cancel`), 'Otkazano.'), 'small danger')] : null); } }], transfers)),
+    h('div', { class: 'card' }, h('h2', {}, 'Prijem aditiva iz IBC kontejnera ', btn('+ Novi prijem', () => additiveForm(), 'small')), table([
+      { t: 'Broj', v: r => r.number }, { t: 'Status', v: r => pill(r.status) }, { t: 'Aditiv', v: r => nm(L.materials, r.materialId) }, { t: 'Rezervoar', v: r => nm(L.tanks, r.tankId) },
+      { t: 'Deklarisano L', num: true, v: r => fmt(r.declaredVolumeL) }, { t: 'Primljeno L', num: true, v: r => fmt(r.receivedVolumeL, 1) },
+      { t: 'Razlika L', num: true, v: r => r.receivedVolumeL === null ? '–' : fmt(r.declaredVolumeL - r.receivedVolumeL, 1) },
+      { t: '', v: r => h('div', { class: 'row' },
+        r.status === 'Created' ? btn('Start', () => run(() => api('POST', `/additive-receipts/${r.id}/start`), 'Preuzete početne mere.'), 'small primary') : null,
+        r.status === 'InProgress' ? btn('Stop', () => run(() => api('POST', `/additive-receipts/${r.id}/stop`), x => `Primljeno ${fmt(x.receivedVolumeL, 1)} L.`), 'small primary') : null,
+        ['Created', 'InProgress'].includes(r.status) ? btn('Otkaži', () => run(() => api('POST', `/additive-receipts/${r.id}/cancel`), 'Otkazano.'), 'small danger') : null,
+        r.documentId ? h('a', { class: 'btn small', href: `/api/documents/${r.documentId}/html`, target: '_blank', rel: 'noopener' }, 'Izveštaj') : null) }], additives)),
     h('div', { class: 'card' }, h('h2', {}, 'Poravnanja i zatvaranja'), table([{ t: 'Vreme', v: a => dt(a.atUtc) }, { t: 'Vrsta', v: a => ({ ReconciliationLoss: 'Gubitak', ReconciliationGain: 'Dobitak', SublotClosing: 'Zatvaranje sublot-a' })[a.kind] },
       { t: 'Rezervoar', v: a => nm(L.tanks, a.tankId) }, { t: 'Količina L15', num: true, v: a => fmt(a.quantity, 1) }, { t: 'Na teret', v: a => a.partnerId ? nm(L.companies, a.partnerId) : '–' }, { t: 'Operater', v: a => a.operator || '–' }], adjustments)));
 } };
+
+function additiveForm() {
+  const additiveMaterials = L.materials.filter(m => ['Additive', 'Marker'].includes(m.group));
+  modal(h('h2', {}, 'Novi prijem aditiva iz IBC kontejnera'), form([
+    { k: 'materialId', label: 'Aditiv *', type: 'select', options: () => additiveMaterials.map(m => [m.id, m.name]) },
+    { k: 'tankId', label: 'Rezervoar (prazno = automatska dodela)', type: 'select', options: () => L.tanks.filter(t => additiveMaterials.some(m => m.id === t.materialId)).map(t => [t.id, `${t.name} · ${nm(L.materials, t.materialId)}`]) },
+    { k: 'declaredVolumeL', label: 'Deklarisana zapremina L *', type: 'number' }, { k: 'declaredMassKg', label: 'Deklarisana masa kg', type: 'number', nullable: true },
+    { k: 'supplierDocumentNumber', label: 'Broj otpremnice' }, { k: 'note', label: 'Napomena', wide: true }], {}, async out => {
+      const ok = await run(() => api('POST', '/additive-receipts', { ...out, materialId: out.materialId ?? 0, tankId: out.tankId ?? 0 }), r => `Kreiran prijem ${r.number} u ${nm(L.tanks, r.tankId)}.`); if (ok) closeModal();
+    }, 'Kreiraj prijem'));
+}
 
 function transferForm(sublots) {
   const open = sublots.filter(x => x.active && !x.closed && x.remainingQuantity > 0);

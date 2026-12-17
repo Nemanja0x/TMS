@@ -235,7 +235,7 @@ public class ReceiptService
     }
 
     /// <summary>Knjiženje prijema: po deklarisanoj količini ili po reklamaciji (operater unosi masu i L15).</summary>
-    public async Task<Shipment> PostAsync(int shipmentId, PostingMode mode, decimal? claimVolumeL15, decimal? claimMassKg, CancellationToken ct = default)
+    public async Task<Shipment> PostAsync(int shipmentId, PostingMode mode, decimal? claimVolumeL15, decimal? claimMassKg, CancellationToken ct = default, bool skipErp = false)
     {
         var s = _store.Get<Shipment>(shipmentId);
         if (s.Type != ShipmentType.TruckReceipt) throw new TmsException("Knjiženje važi samo za naloge za prijem.");
@@ -251,10 +251,11 @@ public class ReceiptService
         }
         else throw new TmsException("Mora se izabrati način knjiženja.");
         s.Posting = mode; s.Status = ShipmentStatus.Processed;
-        var report = _documents.ReceiptReport(s);
+        var report = _documents.ReceiptReport(s, _options.AllowedDeviationPercent);
         await _documents.PrintAsync(new[] { report }, ct);
         var orders = s.Originals().Select(x => _store.Find<Order>(x.OrderId)).Where(o => o is not null).ToList();
-        if (orders.Any(o => o!.InternalProcurement))
+        if (skipErp) _journal.Write(LogCategory.Erp, $"Nalog {s.Number}: operater je izabrao da se podaci ne šalju u ERP; knjiženje se radi ručno.", s.Id);
+        else if (orders.Any(o => o!.InternalProcurement))
             await _erp.PostAsync("GoodsReceipt", s, new
             {
                 shipmentNumber = s.Number, externalId = s.ExternalId, internalNumber = s.InternalNumber, supplierDocument = s.SupplierDocumentNumber,

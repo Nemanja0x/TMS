@@ -27,7 +27,7 @@ public static class Names
         nameof(Company) => "Kompanija", nameof(Material) => "Materijal", nameof(Product) => "Proizvod", nameof(Person) => "Osoba",
         nameof(TransportUnit) => "Transportna jedinica", nameof(Vehicle) => "Vozilo", nameof(Tank) => "Rezervoar", nameof(Bay) => "Ostrvo",
         nameof(Arm) => "Utakačka ruka", nameof(Order) => "Porudžbina", nameof(Shipment) => "Nalog", nameof(Sublot) => "Sublot",
-        nameof(QueueEntry) => "Stavka reda čekanja", nameof(User) => "Korisnik", nameof(Consist) => "Kompozicija", nameof(TankTransfer) => "Transfer", nameof(Role) => "Rola", nameof(Transaction) => "Transakcija", nameof(Document) => "Dokument",
+        nameof(QueueEntry) => "Stavka reda čekanja", nameof(User) => "Korisnik", nameof(Consist) => "Kompozicija", nameof(AdditiveReceipt) => "Prijem aditiva", nameof(TankTransfer) => "Transfer", nameof(Role) => "Rola", nameof(Transaction) => "Transakcija", nameof(Document) => "Dokument",
         _ => typeof(T).Name
     };
 }

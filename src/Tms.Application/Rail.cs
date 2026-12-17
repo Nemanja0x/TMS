@@ -7,7 +7,8 @@ namespace Tms.Application;
 public record RailWagonRow(int SegmentNumber, int Sequence, string Wagon, string? Position, decimal OrderedL15, decimal? DeclaredGrossKg, decimal? DeclaredTareKg, decimal? DeclaredNetKg,
     decimal? WeighedGrossKg, decimal? WeighedTareKg, decimal? WeighedNetKg, decimal? WeighedVolumeL15, decimal MeteredL15, ClaimKind Claim, string? ClaimComment, decimal? PostMassKg, decimal? PostVolumeL15, string Status);
 public record RailSummary(IReadOnlyList<RailWagonRow> Wagons, decimal? Density15, string DensitySource, decimal MeteredTotalL15, decimal? TankControlL, decimal? WeighedNetTotalKg, decimal? WeighedVolumeTotalL15,
-    decimal? PostMassTotalKg, decimal? PostVolumeTotalL15, bool AllWeighed);
+    decimal? PostMassTotalKg, decimal? PostVolumeTotalL15, bool AllWeighed, decimal DeclaredTotalL15, decimal? DeclaredTotalKg, decimal AllowedL15, decimal? AllowedKg, Deviation Meter, Deviation Scale,
+    decimal? TankDensityBefore, decimal? TankDensityAfterComputed);
 
 /// <summary>
 /// Utovar i istovar vagon cisterni (3.7.2, Dodatak A 5.2). Fiskalna količina je razlika vaganja na železničkoj vagi;
@@ -256,8 +257,20 @@ public class RailService
         var metered = s.Loadable().Sum(x => x.LoadedQuantity);
         decimal? control = s.StartMeasurement is not null && s.EndMeasurement is not null ? Math.Abs(s.EndMeasurement.VolumeL - s.StartMeasurement.VolumeL) : null;
         var all = rows.Count > 0 && rows.All(r => r.WeighedNetKg is > 0);
-        return new RailSummary(rows, density, source, metered, control, all ? rows.Sum(r => r.WeighedNetKg) : null, all ? rows.Sum(r => r.WeighedVolumeL15) : null,
-            rows.All(r => r.PostMassKg is not null) ? rows.Sum(r => r.PostMassKg) : null, rows.All(r => r.PostVolumeL15 is not null) ? rows.Sum(r => r.PostVolumeL15) : null, all);
+        // Poređenje sa deklarisanim (izveštaj "Obračun zaprimljene količine"): merni skid i vaga.
+        var declaredL = rows.Sum(r => r.OrderedL15);
+        decimal? declaredKg = s.Type == ShipmentType.RailReceipt && rows.All(r => r.DeclaredNetKg is not null) ? rows.Sum(r => r.DeclaredNetKg) : null;
+        var allowed = _options.AllowedDeviationPercent;
+        var meteredKg = s.Loadable().Sum(x => x.LoadedMassKg);
+        var meter = DeviationCheck.Compare(declaredL, declaredKg, metered > 0 ? metered : null, metered > 0 ? meteredKg : null, allowed);
+        decimal? scaleKg = all ? rows.Sum(r => r.WeighedNetKg) : null, scaleL = all ? rows.Sum(r => r.WeighedVolumeL15) : null;
+        var scale = DeviationCheck.Compare(declaredL, declaredKg, scaleL, scaleKg, allowed);
+        decimal? before = s.StartMeasurement?.Density15 is > 0 ? s.StartMeasurement.Density15 : null, after = null;
+        if (s.Type == ShipmentType.RailReceipt && before is not null && scaleKg is not null && scaleL is not null && s.StartMeasurement!.VolumeL + scaleL > 0)
+            after = Math.Round((s.StartMeasurement.VolumeL * before.Value / 1000m + scaleKg.Value) / (s.StartMeasurement.VolumeL + scaleL.Value) * 1000m, 1);
+        return new RailSummary(rows, density, source, metered, control, scaleKg, scaleL,
+            rows.All(r => r.PostMassKg is not null) ? rows.Sum(r => r.PostMassKg) : null, rows.All(r => r.PostVolumeL15 is not null) ? rows.Sum(r => r.PostVolumeL15) : null, all,
+            declaredL, declaredKg, DeviationCheck.Allowed(declaredL, allowed), declaredKg is null ? null : DeviationCheck.Allowed(declaredKg.Value, allowed), meter, scale, before, after);
     }
 
     /// <summary>Obračun i knjiženje: zalihe po vagi, zapisnik sa sva tri merenja, slanje u ERP.</summary>

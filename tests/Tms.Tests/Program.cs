@@ -131,6 +131,16 @@ T("prijava: istekao ADR, blokirano vozilo i prepunjena komora se odbijaju", () =
     Eq(4, errors.Count);
 });
 
+T("odstupanje: razlika = deklarisano - izmereno; prekoračenje dozvoljenog se označava", () =>
+{
+    // Primer iz procedure istovara VC: deklarisano 17.000 L15 / 14.150 kg, dozvoljeno odstupanje 0,15 %.
+    Eq(25.5m, DeviationCheck.Allowed(17_000, 0.15m)); Eq(21.225m, DeviationCheck.Allowed(14_150, 0.15m));
+    var meter = DeviationCheck.Compare(17_000, 14_150, 16_999, 14_280, 0.15m);
+    Eq(1m, meter.DiffL15); Eq(-130m, meter.DiffKg); Eq(0.01m, meter.Percent); Eq(false, meter.ExceedsAllowed);
+    var scale = DeviationCheck.Compare(17_000, 14_150, 18_976, 15_750, 0.15m);
+    Eq(-1_976m, scale.DiffL15); Eq(-1_600m, scale.DiffKg); Eq(11.62m, scale.Percent); Eq(true, scale.ExceedsAllowed);
+});
+
 Console.WriteLine("Korisnici i prava");
 T("lozinka: heš se proverava, pogrešna lozinka i oštećen heš se odbijaju", () =>
 {
@@ -177,6 +187,7 @@ await Test("utovar: od čekaonice do otpremnice, zalihe i ERP", async () =>
     await field.OnCardReadAsync(CardReader.DocumentDesk, "TAG-1001", null);
     Eq(ShipmentStatus.Processed, s.Status);
     Eq(ErpPostingStatus.Sent, store.Set<ErpPosting>().Single().Status);
+    True(store.Set<ErpPosting>().Single().Payload.Contains("M-ADD"), "ERP poruka nema utrošak aditiva");
     Eq(OrderStatus.Loaded, store.Set<Order>().First(o => o.ExternalId == "SO-9003").Status);
     await field.OnCardReadAsync(CardReader.ExitGate, "TAG-1001", null);
     True(queue.OpenEntryFor(shipmentId) is null, "vozilo je i dalje u redu");
@@ -238,6 +249,8 @@ await Test("prijem: pogrešan rezervoar je blokiran; istovremena otprema traži 
     await receipts.PostAsync(receipt.Id, PostingMode.Declared, null, null);
     Eq(28000m, receipt.BookedVolumeL15); Eq(ShipmentStatus.Processed, receipt.Status);
     Eq("GoodsReceipt", store.Set<ErpPosting>().Single().Kind);
+    receipt.Status = ShipmentStatus.Loaded; await receipts.PostAsync(receipt.Id, PostingMode.Declared, null, null, default, skipErp: true);
+    Eq(1, store.Set<ErpPosting>().Count());                                                   // opcija "bez slanja u ERP": knjiženje se radi ručno
 });
 
 await Test("povraćaj: storno vraća robu na stanje i nalog ide ponovo u red po prvom prioritetu", async () =>
@@ -347,6 +360,22 @@ await Test("vagoni - utovar: tara, pozicija, utovar vagon po vagon, bruto, knji�
     Eq(before - volume, stock.Booked(t6.Id));
     Eq(OrderStatus.Loaded, store.Set<Order>().First(o => o.ExternalId == "SO-9101").Status); Eq("RailGoodsIssue", store.Set<ErpPosting>().Single().Kind);
     Eq(1, store.Set<Document>().Count(d => d.ShipmentId == s.Id && d.Type == DocumentType.RailReport));
+});
+
+await Test("prijem aditiva: automatska dodela rezervoara, provera kapaciteta, primljeno po merama rezervoara", async () =>
+{
+    using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var svc = sp.GetRequiredService<AdditiveReceiptService>(); var stock = sp.GetRequiredService<StockService>(); var plant = sp.GetRequiredService<SimulatedPlant>();
+    var additive = store.Set<Material>().First(m => m.Code == "M-ADD"); var diesel = store.Set<Material>().First(m => m.Code == "M-ED");
+    await ThrowsAsync(() => svc.CreateAsync(new AdditiveReceipt { MaterialId = diesel.Id, DeclaredVolumeL = 1000 }), "nije aditiv");
+    await ThrowsAsync(() => svc.CreateAsync(new AdditiveReceipt { MaterialId = additive.Id, DeclaredVolumeL = 25_000 }), "Smanjite");      // rezervoar ima 20.000 L
+    var r = await svc.CreateAsync(new AdditiveReceipt { MaterialId = additive.Id, DeclaredVolumeL = 1000, DeclaredMassKg = 900 });
+    var tank = store.Get<Tank>(r.TankId); True(tank.Name != "ADD1", "bira se rezervoar sa najviše slobodnog mesta");       // ADD1 već ima 5.000 L
+    await svc.StartAsync(r.Id);
+    await ThrowsAsync(() => svc.StopAsync(r.Id), "ne pokazuju");
+    plant.TankVolumes[tank.Id] = plant.TankVolumes.GetValueOrDefault(tank.Id) + 996;
+    await svc.StopAsync(r.Id);
+    Eq(996m, r.ReceivedVolumeL); Eq(996m, stock.Booked(tank.Id)); Eq(0, store.Set<ErpPosting>().Count());                 // knjiženje aditiva u ERP je ručno
+    True(store.Get<Document>(r.DocumentId!.Value).Html.Contains("900"), "izveštaj nema deklarisanu masu");
 });
 
 await Test("ERP: nevažeći nalog se poništava i uklanja iz reda; nepoznati podaci se odbijaju", async () =>

@@ -28,7 +28,7 @@ public class ArmRun
         : Math.Min(Authorization.PresetQuantityL15, Math.Round(Authorization.NominalQuantityL15 * (1 + s.ReceiptDeviationPercent / 100m), 0));
 }
 
-public class PumpRun { public int SourceTankId { get; init; } public int DestinationTankId { get; init; } public decimal Remaining { get; set; } public string Label { get; init; } = ""; }
+public class PumpRun { public int? SourceTankId { get; init; } public int DestinationTankId { get; init; } public decimal Remaining { get; set; } public string Label { get; init; } = ""; }
 public record DeviceEvent(DateTime AtUtc, string Device, string Text);
 public record ErpMessage(DateTime AtUtc, string Kind, string Payload);
 
@@ -63,7 +63,7 @@ public class SimulatedPlant
         foreach (var pump in Pumps.ToList())
         {
             var step = Math.Min(pump.Remaining, Settings.FlowLitersPerSecond * seconds);
-            TankVolumes[pump.SourceTankId] = TankVolumes.GetValueOrDefault(pump.SourceTankId) - step;
+            if (pump.SourceTankId is { } source) TankVolumes[source] = TankVolumes.GetValueOrDefault(source) - step;
             TankVolumes[pump.DestinationTankId] = TankVolumes.GetValueOrDefault(pump.DestinationTankId) + step * (1 + Settings.TankDeviationPercent / 100m);
             pump.Remaining -= step;
             if (pump.Remaining <= 0) { Pumps.Remove(pump); Log("Prepumpavanje", $"Završeno prepumpavanje {pump.Label}"); }

@@ -87,3 +87,4 @@ pre{background:#f3f5f7;border:1px solid var(--line);border-radius:6px;padding:10
 .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:6px 16px}
 .checks label{display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-size:14px}.checks input{width:auto;margin:3px 0 0}
 .nowrap td,.nowrap th{white-space:nowrap}
+a.btn.small{padding:3px 8px;font-size:12px}

@@ -128,3 +128,77 @@ public class TransferService
         _journal.Write(LogCategory.Stock, $"Transfer {t.Number} zaključen: {quantity:0.#} L15{(manual ? " (ručni unos)" : $" (po merenju {(t.Reference == ReferenceTank.Source ? "izvornog" : "odredišnog")} rezervoara)")}.");
     }
 }
+
+/// <summary>
+/// Prijem aditiva iz IBC kontejnera u komoru rezervoara za aditive (procedura Aditiviranje, koraci 01-02).
+/// Start i stop pumpe radi operater skladišta ručno; TMS evidentira mere rezervoara, primljenu količinu i stanje.
+/// </summary>
+public class AdditiveReceiptService
+{
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly ITankGauging _gauging; private readonly StockService _stock; private readonly DocumentService _documents;
+    public AdditiveReceiptService(ITmsStore store, Journal journal, ITankGauging gauging, StockService stock, DocumentService documents) { _store = store; _journal = journal; _gauging = gauging; _stock = stock; _documents = documents; }
+    private static TankMeasurement M(TankReading r) => new() { AtUtc = r.AtUtc, LevelMm = r.LevelMm, TemperatureC = r.TemperatureC, Density15 = r.Density15, VolumeL = r.VolumeL };
+
+    public async Task<AdditiveReceipt> CreateAsync(AdditiveReceipt r, CancellationToken ct = default)
+    {
+        var material = _store.Find<Material>(r.MaterialId) ?? throw new TmsException("Polje 'Aditiv' je obavezno.");
+        if (material.Group is not (MaterialGroup.Additive or MaterialGroup.Marker)) throw new TmsException($"{material.Name} nije aditiv ni marker.");
+        Guard.Positive(r.DeclaredVolumeL, "Deklarisana zapremina");
+        // Rezervoar se dodeljuje automatski po vezi aditiv - rezervoar, ako ga operater nije izabrao.
+        var candidates = _store.Set<Tank>().Where(t => t.MaterialId == material.Id && t.InService).ToList();
+        var tank = _store.Find<Tank>(r.TankId == 0 ? null : r.TankId);
+        if (tank is not null && tank.MaterialId != material.Id) throw TmsException.Conflict($"Rezervoar {tank.Name} nije predviđen za {material.Name}.");
+        if (tank is null)
+        {
+            if (candidates.Count == 0) throw TmsException.Conflict($"Nijedan rezervoar nije predviđen za {material.Name}.");
+            var free = new List<(Tank Tank, decimal Free)>();
+            foreach (var c in candidates) free.Add((c, c.CapacityL - (await _gauging.ReadAsync(c, ct)).VolumeL));
+            tank = free.OrderByDescending(x => x.Free).First().Tank;
+        }
+        var current = (await _gauging.ReadAsync(tank, ct)).VolumeL;
+        var room = tank.CapacityL - current;
+        if (r.DeclaredVolumeL > room)
+            throw new TmsException($"U rezervoaru {tank.Name} ima mesta za {Math.Max(0, room):0} L, a deklarisano je {r.DeclaredVolumeL:0} L. Smanjite zapreminu za istovar.", 409, new[] { $"MAX:{Math.Max(0, Math.Floor(room))}" });
+        r.Id = 0; r.TankId = tank.Id; r.Status = TransferStatus.Created; r.CreatedUtc = _journal.Now; r.Start = r.End = null; r.ReceivedVolumeL = null; r.CreatedSublotId = null; r.DocumentId = null;
+        r.Number = $"PA-{_store.Set<AdditiveReceipt>().Count() + 1:000000}";
+        _store.Add(r);
+        _journal.Write(LogCategory.Operator, $"Kreiran prijem aditiva {r.Number}: {material.Name}, {r.DeclaredVolumeL:0} L u {tank.Name}.");
+        return r;
+    }
+
+    public async Task<AdditiveReceipt> StartAsync(int id, CancellationToken ct = default)
+    {
+        var r = _store.Get<AdditiveReceipt>(id);
+        if (r.Status != TransferStatus.Created) throw TmsException.Conflict($"Prijem je u statusu {r.Status}.");
+        r.Start = M(await _gauging.ReadAsync(_store.Get<Tank>(r.TankId), ct));
+        r.Status = TransferStatus.InProgress; r.Operator = _journal.Operator;
+        _journal.Write(LogCategory.Workflow, $"Prijem aditiva {r.Number}: preuzete početne mere rezervoara.");
+        return r;
+    }
+
+    public async Task<AdditiveReceipt> StopAsync(int id, CancellationToken ct = default)
+    {
+        var r = _store.Get<AdditiveReceipt>(id);
+        if (r.Status != TransferStatus.InProgress) throw TmsException.Conflict("Prijem nije u toku.");
+        var tank = _store.Get<Tank>(r.TankId);
+        var end = M(await _gauging.ReadAsync(tank, ct));
+        var received = end.VolumeL - r.Start!.VolumeL;      // primljeno = završna - početna zapremina
+        if (received <= 0) throw TmsException.Conflict("Mere rezervoara ne pokazuju primljenu količinu; prijem se ne može zaključiti.");
+        r.End = end; r.ReceivedVolumeL = received; r.Status = TransferStatus.Completed;
+        r.CreatedSublotId = _stock.CreateSublot(tank, received, $"Prijem aditiva {r.Number}").Id;
+        var doc = _documents.AdditiveReceiptReport(r);
+        r.DocumentId = doc.Id;
+        await _documents.PrintAsync(new[] { doc }, ct);
+        _journal.Write(LogCategory.Stock, $"Prijem aditiva {r.Number} zaključen: primljeno {received:0.#} L (deklarisano {r.DeclaredVolumeL:0.#}). Knjiženje u ERP se radi ručno.");
+        return r;
+    }
+
+    public AdditiveReceipt Cancel(int id)
+    {
+        var r = _store.Get<AdditiveReceipt>(id);
+        if (r.Status is not (TransferStatus.Created or TransferStatus.InProgress)) throw TmsException.Conflict($"Prijem je u statusu {r.Status}.");
+        r.Status = TransferStatus.Cancelled;
+        _journal.Write(LogCategory.Operator, $"Prijem aditiva {r.Number} otkazan.");
+        return r;
+    }
+}

@@ -71,6 +71,8 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 - **3.8 Zalihe**: sublot-ovi, knjiženje otpreme po najstarijem aktivnom sublot-u, transakcije bez sublot-a i ručna dodela, zatvaranje, poravnanje gubitka i dobitka.
 - **3.9 Red čekanja**: automatska dodela ostrva i ruku, prioritet kompanija, prag, rok za javljanje, ručno upravljanje, monitor za vozače.
 - **Dodatak A**: 5.1 kontrolni segment za više naloga u istoj komori, 5.3 izbor signala za poziv sledećeg vozila, 5.4 raspodela segmenata na više ruku.
+- **Prijem aditiva iz IBC kontejnera** (procedura Aditiviranje, koraci 01–02) i utrošak aditiva u poruci o otpremi.
+- **Poređenje sa deklarisanim** pri prijemu (izveštaj „Obračun zaprimljene količine"): merni skid i vaga u odnosu na deklarisano, dozvoljeno odstupanje.
 - **Blokade**: pogrešan rezervoar za vrstu robe (bez premošćenja); istovremeni prijem i otprema iz istog rezervoara (premošćenje uz razlog, beleži se u dnevnik).
 
 ## Pretpostavke koje treba potvrditi
@@ -83,6 +85,7 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 6. **Dodatak na deklarisanu količinu pri istovaru** je 10 % za autocisterne, vagone i povraćaj (uputstvo za vagon pretakalište navodi „inicijalno 10 %", procedura povraćaja 10 %); podesivo u `Tms` podešavanjima.
 8. **Železnica – zalihe**: na stanje ide zapremina izračunata iz neto mase po vagi i gustine (laboratorijska ako je uneta, inače deklarisana, odnosno iz master podataka kod utovara). Merilo i rezervoar su kontrolni.
 9. **Železnica – pozicije**: kolosek 1 ima 5 mesta, kolosek 2 ima 7 (korisničko uputstvo iz 2025); Funkcionalni opis navodi 6 + 6. Podesivo (`RailTrackPlaces`).
+11. **Dozvoljeno odstupanje pri prijemu** je 0,15 %, izvedeno iz primera izveštaja u skeniranoj proceduri; podesivo (`AllowedDeviationPercent`).
 10. **Jedinice železničkog transporta** su u istoj tabeli kao drumske (vrsta Lokomotiva / Vagon cisterna).
 7. **Format poruka prema SAP-u i iz njega** je privremen; dokument „SAP i TMS interfejsi" nije bio dostupan.
 
@@ -92,7 +95,8 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 - Železnica: prijem železničkih naloga iz ERP-a, slanje rasporeda vagona po mestima u sistem automatike, prijava operatera karticom na terminalu kod vage. ARC kod.
 - Dokumenti o kvalitetu vezani za rezervoar (Dodatak A 5.6), automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
 - Izveštaji izvan dokumenata koji prate nalog; visoka dostupnost.
-- Sedam skeniranih „Procedura rada" nije pročitano (nemaju tekst); korišćeno je poglavlje 3.7 Funkcionalnog opisa, koje ih po naslovima pokriva.
+- Iz procedure Aditiviranje: uslužno aditiviranje aditivom kupca i pregled izmena receptura unazad.
+- Skenirane „Procedure rada" su pročitane prepoznavanjem teksta i upoređene sa poglavljem 3.7; nalazi su u `docs/poredjenje-sa-procedurama.md`. Nije svaka strana pregledana ručno.
 
 ## Ograničenja skladišta u memoriji
 

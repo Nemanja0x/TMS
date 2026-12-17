@@ -185,6 +185,23 @@ public static class AdmissionRules
     }
 }
 
+/// <summary>
+/// Poređenje izmerene i deklarisane količine pri prijemu (izveštaj "Obračun zaprimljene količine").
+/// Razlika = deklarisano - izmereno; procenat je apsolutna razlika u odnosu na deklarisano.
+/// </summary>
+public record Deviation(decimal? MeasuredL15, decimal? MeasuredKg, decimal? DiffL15, decimal? DiffKg, decimal? Percent, bool? ExceedsAllowed);
+public static class DeviationCheck
+{
+    public static Deviation Compare(decimal declaredL15, decimal? declaredKg, decimal? measuredL15, decimal? measuredKg, decimal allowedPercent)
+    {
+        decimal? diffL = measuredL15 is null ? null : declaredL15 - measuredL15;
+        decimal? diffKg = measuredKg is null || declaredKg is null ? null : declaredKg - measuredKg;
+        decimal? percent = diffL is null || declaredL15 <= 0 ? null : Math.Round(Math.Abs(diffL.Value) / declaredL15 * 100m, 2);
+        return new Deviation(measuredL15, measuredKg, diffL, diffKg, percent, percent is null ? null : percent > allowedPercent);
+    }
+    public static decimal Allowed(decimal declared, decimal allowedPercent) => Math.Round(declared * allowedPercent / 100m, 3);
+}
+
 /// <summary>Obračun po železničkoj vagi: neto masa i zapremina na 15 °C iz mase i gustine.</summary>
 public static class RailWeighing
 {

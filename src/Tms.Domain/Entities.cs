@@ -381,7 +381,7 @@ public class LogEntry : Entity
     public string? Operator { get; set; }
     public int? ShipmentId { get; set; }
 }
-public enum DocumentType { LoadingPlan, DeliveryNote, AdditiveStatement, MarkingReport, ReceiptReport, ReturnReport, RailReport }
+public enum DocumentType { LoadingPlan, DeliveryNote, AdditiveStatement, MarkingReport, ReceiptReport, ReturnReport, RailReport, AdditiveReceiptReport }
 public class Document : Entity
 {
     public DocumentType Type { get; set; }
@@ -391,6 +391,29 @@ public class Document : Entity
     public string Html { get; set; } = "";
     public DateTime CreatedUtc { get; set; }
     public bool Printed { get; set; }
+    public int? AdditiveReceiptId { get; set; }
+}
+
+// ---------- Prijem aditiva iz IBC kontejnera (procedura Aditiviranje, koraci 01-02) ----------
+public class AdditiveReceipt : Entity
+{
+    public string Number { get; set; } = "";
+    public string? ExternalId { get; set; }
+    public TransferStatus Status { get; set; }
+    public int MaterialId { get; set; }
+    public int TankId { get; set; }
+    public decimal DeclaredVolumeL { get; set; }
+    public decimal? DeclaredMassKg { get; set; }
+    public string? SupplierDocumentNumber { get; set; }
+    public DateTime? SupplierDocumentDate { get; set; }
+    public string? Note { get; set; }
+    public DateTime CreatedUtc { get; set; }
+    public TankMeasurement? Start { get; set; }
+    public TankMeasurement? End { get; set; }
+    public decimal? ReceivedVolumeL { get; set; }
+    public int? CreatedSublotId { get; set; }
+    public int? DocumentId { get; set; }
+    public string? Operator { get; set; }
 }
 public enum ErpPostingStatus { Pending, Sent, Failed }
 public class ErpPosting : Entity

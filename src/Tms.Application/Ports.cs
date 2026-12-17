@@ -113,6 +113,8 @@ public class TmsOptions
     public decimal RailReceiptAllowancePercent { get; set; } = 10m;
     /// <summary>Broj mesta po koloseku na vagon pretakalištu (uputstvo: kolosek 1 ima 5, kolosek 2 ima 7 mesta).</summary>
     public int[] RailTrackPlaces { get; set; } = { 5, 7 };
+    /// <summary>Dozvoljeno odstupanje izmerene od deklarisane količine pri prijemu, u % (primer izveštaja u proceduri istovara VC: 0,15 %).</summary>
+    public decimal AllowedDeviationPercent { get; set; } = 0.15m;
     /// <summary>Koliko sme da nedostaje do zadate količine da bi se stavka smatrala završenom, u litrima.</summary>
     public decimal CompletionToleranceL { get; set; } = 5m;
 }
