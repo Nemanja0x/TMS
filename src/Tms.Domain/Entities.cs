@@ -391,3 +391,22 @@ public class MeterAuthorization : Entity
     public DateTime StartedUtc { get; set; }
     public bool Open { get; set; } = true;
 }
+
+// ---------- Korisnici i role (3.11.4, 3.11.5) ----------
+public class Role : Entity
+{
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    public List<string> Permissions { get; set; } = new();
+}
+public class User : Entity
+{
+    public string Username { get; set; } = "";
+    public string FirstName { get; set; } = "";
+    public string LastName { get; set; } = "";
+    public int RoleId { get; set; }
+    public string PasswordHash { get; set; } = "";
+    public bool Active { get; set; } = true;
+    public DateTime? LastLoginUtc { get; set; }
+    public string FullName => $"{FirstName} {LastName}";
+}

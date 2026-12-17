@@ -11,7 +11,9 @@ dotnet build
 dotnet run --project src/Tms.Api
 ```
 
-Ekrani su na http://localhost:5080. Spisak API ruta: `GET /api/system`.
+Ekrani su na http://localhost:5080. Spisak API ruta sa potrebnim pravima: `GET /api/routes` (posle prijave).
+
+**Prva prijava:** pri prvom pokretanju pravi se korisnik `admin`. Lozinka se zadaje podešavanjem `Security:InitialAdminPassword`; ako je prazno, servis je generiše i jednom ispiše u konzoli.
 
 Testovi: `dotnet run --project tests/Tms.Tests`
 
@@ -40,13 +42,21 @@ Produkcioni adapteri su mesta za priključenje: dok nisu napisani, poziv vraća 
 
 Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistemu automatike. Ovaj servis odobrava i evidentira; ne zamenjuje PLC.
 
+## Korisnici, role i prava
+
+- Prijava je korisničkim imenom i lozinkom (kolačić, 10 sati, produžava se radom). Lozinke se čuvaju kao PBKDF2-SHA256 heš; posle 5 neuspelih pokušaja nalog je zaključan 5 minuta.
+- Čitanje je dozvoljeno svakom prijavljenom korisniku; svaka izmena traži određeno pravo. Role su skup prava i menjaju se na strani „Korisnici i role". Početne role: Administrator, Vođa smene, Dispečer, Operater skladišta, Pregled.
+- Premošćenje blokada (prijem uz otpremu iz istog rezervoara, oslobađanje ostrva pre signala, daljinsko otvaranje rampe) je posebno pravo.
+- Mašinski klijenti (uređaji, ERP) se predstavljaju zaglavljem `X-Api-Key`; ključevi i njihova prava su u `Security:ApiKeys`.
+- U produkciji servis mora iza HTTPS-a; kolačić je vezan za šemu zahteva.
+
 ## Struktura
 
 - `Tms.Domain` – entiteti i čista pravila (bez zavisnosti): sastav proizvoda, statusi naloga, kontrolni segmenti i raspodela količine, izbor sublot-a, dodela ostrva.
 - `Tms.Application` – servisi (nalozi, red čekanja, utovar, prijem, povraćaj, zalihe, dokumenti, ERP) i portovi.
 - `Tms.Infrastructure` – skladište u memoriji, simulirano postrojenje, produkcioni adapteri, početni podaci.
 - `Tms.Api` – HTTP API i web ekrani (`wwwroot`, bez spoljnih biblioteka).
-- `tests/Tms.Tests` – 25 testova: pravila domena i celi tokovi nad simuliranom opremom.
+- `tests/Tms.Tests` – testovi pravila domena, korisnika i celih tokova nad simuliranom opremom.
 
 ## Šta je pokriveno (poglavlja Funkcionalnog opisa)
 
@@ -73,9 +83,8 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 ## Šta nije urađeno
 
 - Baza podataka (EF Core + SQL Server), Swagger i xUnit: NuGet nije bio dostupan pri izradi. `nuget.config` trenutno nema nijedan izvor; vratiti nuget.org kada se paketi dodaju.
-- Prijava korisnika, role i prava (3.11.4–3.11.5). Ime operatera se trenutno šalje u zaglavlju `X-Operator` samo radi dnevnika. **Bez ovoga servis ne sme u produkciju.**
 - Železnica (utovar i istovar vagona), transfer iz rezervoara u rezervoar, ARC kod.
-- Dokumenti o kvalitetu vezani za rezervoar (Dodatak A 5.6), automatski e-mail, prijava operatera karticom (5.5).
+- Dokumenti o kvalitetu vezani za rezervoar (Dodatak A 5.6), automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
 - Izveštaji izvan dokumenata koji prate nalog; visoka dostupnost.
 - Sedam skeniranih „Procedura rada" nije pročitano (nemaju tekst); korišćeno je poglavlje 3.7 Funkcionalnog opisa, koje ih po naslovima pokriva.
 

@@ -75,3 +75,14 @@ form.f label.check input{width:auto;margin:0}
 .tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 pre{background:#f3f5f7;border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto;font-size:12px;max-height:260px}
 @media (max-width:860px){body{flex-direction:column}aside{width:100%;height:auto;position:static}nav{display:flex;flex-wrap:wrap}main{padding:0 14px 30px}}
+.user{margin-top:10px;color:#c9d3dc}.user strong{display:block;color:#fff}.user .row{margin-top:8px}
+.user button{background:#1b2a38;border-color:#2c3e50;color:#c9d3dc;padding:4px 9px;font-size:12px}
+.login{position:fixed;inset:0;background:var(--side);display:flex;align-items:center;justify-content:center;z-index:30;padding:16px}
+.login.hidden{display:none}
+.login-box{background:#fff;border-radius:10px;padding:8px 26px 26px;width:min(380px,100%);display:grid;gap:14px}
+.login-box .brand{color:var(--ink);padding:18px 0 4px}.login-box .brand small{color:var(--muted)}
+.login-box label{font-size:12px;color:var(--muted)}
+.login-box input{width:100%;margin-top:4px;padding:9px 10px;border:1px solid #b8c2cc;border-radius:6px;font:inherit}
+.login-error{color:var(--bad);min-height:20px}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:6px 16px}
+.checks label{display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-size:14px}.checks input{width:auto;margin:3px 0 0}

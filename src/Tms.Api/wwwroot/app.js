@@ -18,12 +18,12 @@ function h(tag, attrs, ...kids) {
 
 // ---------- API ----------
 async function api(method, path, body) {
-  const headers = { 'Content-Type': 'application/json' };
-  const op = localStorage.getItem('operator');
-  if (op) headers['X-Operator'] = encodeURIComponent(op);
-  const res = await fetch('/api' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const headers = { 'Content-Type': 'application/json', 'X-Tms-Client': 'web' };
+  const res = await fetch('/api' + path, { method, headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = { error: `Greška ${res.status}` }; }
+  if (res.status === 401 && !path.startsWith('/auth/login')) showLogin();
   if (!res.ok) { const e = new Error(data?.error || `Greška ${res.status}`); e.details = data?.details || []; throw e; }
   return data;
 }
@@ -40,6 +40,8 @@ async function run(fn, okMessage) {
 // ---------- Pomoćne funkcije ----------
 let L = { companies: [], materials: [], products: [], persons: [], transportUnits: [], vehicles: [], tanks: [], bays: [], arms: [] };
 let SYS = { ports: {}, simulation: true };
+let ME = null;
+const can = p => !!ME?.permissions?.includes(p);
 const loadLookups = async () => { L = await api('GET', '/lookups'); };
 const byId = (list, id) => list.find(x => x.id === id);
 const nm = (list, id) => { const x = byId(list, id); return x ? (x.name ?? x.fullName ?? x.registrationNumber ?? `#${id}`) : (id ? `#${id}` : '–'); };
@@ -94,7 +96,7 @@ function form(fields, initial, onSubmit, submitLabel = 'Sačuvaj') {
     else if (fd.type === 'check') el = h('input', { type: 'checkbox', checked: !!v });
     else if (fd.type === 'json') el = h('textarea', { spellcheck: 'false' }, JSON.stringify(v ?? [], null, 1));
     else if (fd.type === 'date') el = h('input', { type: 'datetime-local', value: v ? new Date(new Date(v).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '' });
-    else el = h('input', { type: fd.type === 'number' ? 'number' : 'text', step: 'any', value: v ?? '' });
+    else el = h('input', { type: fd.type === 'number' ? 'number' : fd.type === 'password' ? 'password' : 'text', step: 'any', value: v ?? '', autocomplete: fd.type === 'password' ? 'new-password' : null });
     inputs[fd.k] = el;
     f.append(fd.type === 'check' ? h('label', { class: 'check' }, el, fd.label) : h('label', { class: fd.type === 'json' || fd.wide ? 'wide' : null }, fd.label, el, fd.hint ? h('span', { class: 'muted' }, ' ' + fd.hint) : null));
   }
@@ -493,6 +495,33 @@ pages.dnevnik = { title: 'Dnevnik događaja', async render() {
     h('div', { class: 'card' }, table([{ t: 'Vreme', v: l => dt(l.atUtc) }, { t: 'Kategorija', v: l => cats.find(c => c[0] === l.category)?.[1] || l.category }, { t: 'Događaj', v: l => l.message }, { t: 'Operater', v: l => l.operator || '–' }], log)));
 } };
 
+// ----- Korisnici i role -----
+pages.korisnici = { title: 'Korisnici i role', async render() {
+  const [users, roles, perms] = await Promise.all([api('GET', '/users'), api('GET', '/roles'), api('GET', '/permissions')]);
+  const editUser = u => modal(h('h2', {}, u.id ? `Korisnik ${u.username}` : 'Novi korisnik'), form([
+    { k: 'username', label: 'Korisničko ime *' }, { k: 'firstName', label: 'Ime *' }, { k: 'lastName', label: 'Prezime *' },
+    { k: 'roleId', label: 'Uloga *', type: 'select', required: true, options: () => roles.map(r => [r.id, r.name]) },
+    { k: 'password', type: 'password', label: u.id ? 'Nova lozinka (prazno = bez promene)' : 'Lozinka * (najmanje 10 znakova)' }, { k: 'active', label: 'Aktivan', type: 'check' }], u,
+    async out => { const ok = await run(() => u.id ? api('PUT', '/users/' + u.id, out) : api('POST', '/users', out), 'Sačuvano.'); if (ok) closeModal(); }));
+  const editRole = r => {
+    const boxes = perms.map(p => ({ p, el: h('input', { type: 'checkbox', checked: r.permissions.includes(p.key) }) }));
+    const name = h('input', { class: 'in', value: r.name || '' }), desc = h('input', { class: 'in', value: r.description || '' });
+    modal(h('h2', {}, r.id ? `Uloga ${r.name}` : 'Nova uloga'), h('div', { class: 'grid g2' }, h('label', {}, 'Naziv *', name), h('label', {}, 'Opis', desc)), h('h3', {}, 'Prava'),
+      h('div', { class: 'checks' }, boxes.map(b => h('label', {}, b.el, b.p.description))),
+      h('div', { class: 'row', style: 'margin-top:16px' }, btn('Sačuvaj', async () => {
+        const body = { name: name.value, description: desc.value || null, permissions: boxes.filter(b => b.el.checked).map(b => b.p.key) };
+        const ok = await run(() => r.id ? api('PUT', '/roles/' + r.id, body) : api('POST', '/roles', body), 'Sačuvano.'); if (ok) closeModal();
+      }, 'primary')));
+  };
+  $('#actions').replaceChildren(btn('+ Korisnik', () => editUser({ active: true, roleId: roles[0]?.id }), 'primary'), btn('+ Uloga', () => editRole({ permissions: [] })));
+  return h('div', {},
+    h('div', { class: 'card' }, h('h2', {}, 'Korisnici'), table([{ t: 'Korisničko ime', v: u => u.username }, { t: 'Ime i prezime', v: u => `${u.firstName} ${u.lastName}` }, { t: 'Uloga', v: u => u.role },
+      { t: 'Stanje', v: u => u.active ? h('span', { class: 'pill ok' }, 'aktivan') : h('span', { class: 'pill' }, 'neaktivan') }, { t: 'Poslednja prijava', v: u => dt(u.lastLoginUtc) }, { t: '', v: u => btn('Izmeni', () => editUser(u), 'small') }], users)),
+    h('div', { class: 'card' }, h('h2', {}, 'Uloge'), table([{ t: 'Naziv', v: r => r.name }, { t: 'Opis', v: r => r.description || '–' },
+      { t: 'Prava', v: r => r.permissions.length === perms.length ? 'sva' : r.permissions.length ? r.permissions.map(k => perms.find(p => p.key === k)?.description || k).join('; ') : 'samo čitanje' },
+      { t: '', v: r => h('div', { class: 'row' }, btn('Izmeni', () => editRole(r), 'small'), btn('Obriši', () => { if (confirm(`Obrisati ulogu ${r.name}?`)) run(() => api('DELETE', '/roles/' + r.id), 'Obrisano.'); }, 'small danger')) }], roles)));
+} };
+
 // ---------- Okvir ----------
 const NAV = [['pregled', 'Pregled'], ['nalozi', 'Nalozi'], ['red', 'Red čekanja'], ['vozac', 'Tok vozila'], ['monitor', 'Monitor za vozače'], ['zalihe', 'Zalihe i poravnanje'], ['porudzbine', 'Porudžbine'], ['maticni', 'Master podaci'], ['simulator', 'Simulator'], ['dnevnik', 'Dnevnik']];
 let rendering = false;
@@ -516,19 +545,39 @@ function go(name) {
   if (pages[current].live) timer = setInterval(() => refresh(true), 2000);
   refresh();
 }
+function showLogin() {
+  clearInterval(timer); closeModal();
+  $('#login').classList.remove('hidden'); $('#login-pass').value = ''; $('#login-user').focus();
+}
+function drawFrame() {
+  const nav = NAV.filter(([k]) => (k !== 'simulator' || SYS.simulation));
+  if (can('users.manage')) nav.push(['korisnici', 'Korisnici i role']);
+  $('#nav').replaceChildren(...nav.map(([k, t]) => h('a', { href: '#' + k, 'data-page': k }, t)));
+  $('#user').replaceChildren(h('strong', {}, `${ME.firstName} ${ME.lastName}`), h('span', {}, ME.role), h('div', { class: 'row' },
+    btn('Lozinka', () => modal(h('h2', {}, 'Promena lozinke'), form([{ k: 'current', type: 'password', label: 'Trenutna lozinka' }, { k: 'new', type: 'password', label: 'Nova lozinka (najmanje 10 znakova)' }], {},
+      async out => { const ok = await run(() => api('POST', '/auth/password', out).then(() => true), 'Lozinka je promenjena.'); if (ok) closeModal(); }, 'Promeni'))),
+    btn('Odjava', async () => { await api('POST', '/auth/logout'); ME = null; showLogin(); })));
+  const prod = Object.entries(SYS.ports).filter(([, m]) => m === 'Production').map(([p]) => p);
+  $('#mode').textContent = prod.length === 0 ? 'Režim: simulacija' : SYS.simulation ? `Mešovito: produkcija za ${prod.join(', ')}` : 'Režim: produkcija';
+  $('#mode').classList.toggle('prod', !SYS.simulation);
+}
+async function enter() {
+  ME = await api('GET', '/auth/me');
+  $('#login').classList.add('hidden');
+  await loadLookups(); drawFrame();
+  go(location.hash.slice(1) || 'pregled');
+}
 async function start() {
-  $('#nav').replaceChildren(...NAV.map(([k, t]) => h('a', { href: '#' + k, 'data-page': k }, t)));
   $('#modal-x').addEventListener('click', closeModal);
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
-  const op = $('#operator'); op.value = localStorage.getItem('operator') || ''; op.addEventListener('change', () => localStorage.setItem('operator', op.value.trim()));
-  window.addEventListener('hashchange', () => go(location.hash.slice(1)));
-  try {
-    SYS = await api('GET', '/system'); await loadLookups();
-    const prod = Object.entries(SYS.ports).filter(([, m]) => m === 'Production').map(([p]) => p);
-    $('#mode').textContent = prod.length === 0 ? 'Režim: simulacija' : SYS.simulation ? `Mešovito: produkcija za ${prod.join(', ')}` : 'Režim: produkcija';
-    $('#mode').classList.toggle('prod', !SYS.simulation);
-  } catch (e) { toast('Servis nije dostupan: ' + e.message, null, true); }
-  go(location.hash.slice(1) || 'pregled');
+  window.addEventListener('hashchange', () => { if (ME) go(location.hash.slice(1)); });
+  $('#login-form').addEventListener('submit', async e => {
+    e.preventDefault(); $('#login-error').textContent = '';
+    try { await api('POST', '/auth/login', { username: $('#login-user').value, password: $('#login-pass').value }); await enter(); }
+    catch (err) { $('#login-error').textContent = err.message; }
+  });
+  try { SYS = await api('GET', '/system'); } catch (e) { toast('Servis nije dostupan: ' + e.message, null, true); return; }
+  try { await enter(); } catch { /* nije prijavljen: prikazana je prijava */ }
 }
 start();

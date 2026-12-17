@@ -78,8 +78,20 @@ public interface IFieldDevices
 public interface IDocumentPrinter { Task PrintAsync(Document document, CancellationToken ct = default); }
 
 /// <summary>Ko izvršava operaciju (za dnevnik). API ga puni iz zaglavlja zahteva.</summary>
-public interface IOperatorContext { string? Name { get; set; } }
-public class OperatorContext : IOperatorContext { public string? Name { get; set; } }
+public interface IOperatorContext
+{
+    string? Name { get; set; }
+    int? UserId { get; set; }
+    ISet<string> Permissions { get; }
+    bool Has(string permission);
+}
+public class OperatorContext : IOperatorContext
+{
+    public string? Name { get; set; }
+    public int? UserId { get; set; }
+    public ISet<string> Permissions { get; } = new HashSet<string>();
+    public bool Has(string permission) => Permissions.Contains(permission);
+}
 
 public class TmsOptions
 {

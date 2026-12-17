@@ -131,6 +131,14 @@ T("prijava: istekao ADR, blokirano vozilo i prepunjena komora se odbijaju", () =
     Eq(4, errors.Count);
 });
 
+Console.WriteLine("Korisnici i prava");
+T("lozinka: heš se proverava, pogrešna lozinka i oštećen heš se odbijaju", () =>
+{
+    var hash = PasswordHasher.Hash("TajnaLozinka-1");
+    True(hash != PasswordHasher.Hash("TajnaLozinka-1"), "dva heša iste lozinke moraju se razlikovati (so)");
+    True(PasswordHasher.Verify("TajnaLozinka-1", hash), "ispravna lozinka nije prošla");
+    True(!PasswordHasher.Verify("tajnalozinka-1", hash) && !PasswordHasher.Verify("x", "nije-heš") && !PasswordHasher.Verify("x", ""), "pogrešna lozinka je prošla");
+});
 Console.WriteLine("Tokovi rada (servisi + simulirana oprema)");
 ServiceProvider Build()
 {
@@ -274,6 +282,27 @@ await Test("ERP: nevažeći nalog se poništava i uklanja iz reda; nepoznati pod
     await erp.ImportLoadingAsync(new ErpLoadingOrder("SAP-90001", true, null, null, null, null, null));
     Eq(ShipmentStatus.Cancelled, created.Status); True(queue.OpenEntryFor(created.Id) is null, "poništen nalog je ostao u redu");
     await ThrowsAsync(() => erp.ImportLoadingAsync(new ErpLoadingOrder("SAP-90002", false, "9999", "XX", null, null, new() { item })), "nije prihvaćen");
+});
+
+await Test("korisnici: prvi administrator, prijava, kratka lozinka, poslednji administrator", () =>
+{
+    using var sp = Build(); var users = sp.GetRequiredService<UserService>(); var store = sp.GetRequiredService<ITmsStore>();
+    var generated = users.EnsureInitialSetup(null);
+    True(generated is { Length: >= 12 }, "početna lozinka nije generisana"); True(users.EnsureInitialSetup(null) is null, "drugi poziv ne sme da pravi novog korisnika");
+    var admin = users.Authenticate("ADMIN", generated);
+    Eq(Permissions.All.Count, admin.Permissions.Count);
+    Throws<TmsException>(() => users.Authenticate("admin", "pogresna"), "nisu ispravni");
+    var viewer = store.Set<Role>().ToList().First(r => r.Permissions.Count == 0);
+    Throws<TmsException>(() => users.Save(0, new UserInput("pera", "Pera", "Perić", viewer.Id, true, "kratka")), "najmanje");
+    var pera = users.Save(0, new UserInput("pera", "Pera", "Perić", viewer.Id, true, "DovoljnoDuga-1"));
+    Eq(0, pera.Permissions.Count);
+    Throws<TmsException>(() => users.Save(0, new UserInput("PERA", "P", "P", viewer.Id, true, "DovoljnoDuga-2")), "već postoji");
+    Throws<TmsException>(() => users.Save(admin.Id, new UserInput("admin", "A", "B", viewer.Id, true, null)), "poslednji");
+    Throws<TmsException>(() => users.Save(admin.Id, new UserInput("admin", "A", "B", admin.RoleId, false, null)), "poslednji");
+    users.Save(pera.Id, new UserInput("pera", "Pera", "Perić", viewer.Id, false, null));
+    Throws<TmsException>(() => users.Authenticate("pera", "DovoljnoDuga-1"), "nisu ispravni");      // neaktivan korisnik ne može da se prijavi
+    Throws<TmsException>(() => users.SaveRole(new Role { Name = "X", Permissions = { "nepostojece.pravo" } }), "Nepoznata prava");
+    return Task.CompletedTask;
 });
 
 await Test("produkcioni režim: port bez adaptera vraća jasnu grešku", async () =>
