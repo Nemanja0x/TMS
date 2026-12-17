@@ -85,8 +85,8 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 6. **Dodatak na deklarisanu količinu pri istovaru** je 10 % za autocisterne, vagone i povraćaj (uputstvo za vagon pretakalište navodi „inicijalno 10 %", procedura povraćaja 10 %); podesivo u `Tms` podešavanjima.
 8. **Železnica – zalihe**: na stanje ide zapremina izračunata iz neto mase po vagi i gustine (laboratorijska ako je uneta, inače deklarisana, odnosno iz master podataka kod utovara). Merilo i rezervoar su kontrolni.
 9. **Železnica – pozicije**: kolosek 1 ima 5 mesta, kolosek 2 ima 7 (korisničko uputstvo iz 2025); Funkcionalni opis navodi 6 + 6. Podesivo (`RailTrackPlaces`).
-11. **Dozvoljeno odstupanje pri prijemu** je 0,15 %, izvedeno iz primera izveštaja u skeniranoj proceduri; podesivo (`AllowedDeviationPercent`).
 10. **Jedinice železničkog transporta** su u istoj tabeli kao drumske (vrsta Lokomotiva / Vagon cisterna).
+11. **Dozvoljeno odstupanje pri prijemu** je 0,15 %, izvedeno iz primera izveštaja u skeniranoj proceduri; podesivo (`AllowedDeviationPercent`).
 7. **Format poruka prema SAP-u i iz njega** je privremen; dokument „SAP i TMS interfejsi" nije bio dostupan.
 
 ## Šta nije urađeno
