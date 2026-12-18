@@ -33,7 +33,7 @@ public class Audit
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Converters = { new JsonStringEnumConverter() } };
     /// <summary>Polja koja se ne prate: tehnička, izvedena ili ih sistem sam menja.</summary>
-    private static readonly HashSet<string> Ignored = new() { nameof(Entity.Id), nameof(Entity.Version), nameof(User.LastLoginUtc), nameof(Shipment.OrderIds) };
+    private static readonly HashSet<string> Ignored = new() { nameof(Entity.Id), nameof(Entity.Version), nameof(Shipment.OrderIds), nameof(User.PasswordHistory) };
     private const string Hidden = "(skriveno)";
 
     private readonly ITmsStore _store; private readonly TimeProvider _clock; private readonly IOperatorContext _operator;
@@ -166,7 +166,8 @@ public class Audit
     }
 
     private static IEnumerable<PropertyInfo> Properties(Type type) =>
-        type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.CanRead && p.CanWrite && p.GetIndexParameters().Length == 0 && !Ignored.Contains(p.Name));
+        type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.CanRead && p.CanWrite && p.GetIndexParameters().Length == 0 && !Ignored.Contains(p.Name)
+            && !p.IsDefined(typeof(SystemMaintainedAttribute), true));          // polja koja sistem sam održava nisu izmene korisnika
     /// <summary>Vrednost koja ništa ne govori u opisu zapisa: prazno, nula ili isključena oznaka.</summary>
     private static bool IsBlank(object? value) => value switch
     {

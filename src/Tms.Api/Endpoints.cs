@@ -49,6 +49,8 @@ public record PersonInput(string? FirstName, string? LastName, int CarrierId, Pe
 public record NeedPermission(string Permission);
 /// <summary>Ruta je dostupna bez prijave.</summary>
 public record AnonymousAccess;
+/// <summary>Ruta koja radi i dok korisnik mora da promeni lozinku (sve ostale su mu do tada zatvorene).</summary>
+public record AllowedBeforePasswordChange;
 public class ApiKeyEntry { public string Name { get; set; } = ""; public string Key { get; set; } = ""; public List<string> Permissions { get; set; } = new(); }
 
 /// <summary>U opisu API-ja (Swagger) ne prikazuje tajna polja, koja API ni ne vraća ni ne prima.</summary>
@@ -117,18 +119,20 @@ public static class Endpoints
         api.MapGet("/auth/password-policy", (UserService users) => new
         {
             minLength = users.Policy.EffectiveMinLength, maxLength = PasswordPolicy.MaxLength, requireUppercase = users.Policy.RequireUppercase, requireLowercase = users.Policy.RequireLowercase,
-            requireDigit = users.Policy.RequireDigit, requireSymbol = users.Policy.RequireSymbol, rejectCommon = users.Policy.RejectCommon, description = users.Policy.Describe()
-        });
+            requireDigit = users.Policy.RequireDigit, requireSymbol = users.Policy.RequireSymbol, rejectCommon = users.Policy.RejectCommon,
+            changeOnFirstLogin = users.Policy.ChangeOnFirstLogin, maxAgeDays = users.Policy.MaxAgeDays, warnDays = users.Policy.WarnDays, history = users.Policy.History, description = users.Policy.Describe()
+        }).WithMetadata(new AllowedBeforePasswordChange());
         // Zapis o prijavama i odjavama: svoje vidi svaki korisnik, sve vidi ko upravlja korisnicima.
         api.MapGet("/auth/sign-ins", (int? take, IOperatorContext op, SignInLog log) => op.UserId is { } id ? log.Query(id, null, null, null, null, take ?? 50) : new List<SignInEvent>());
         api.MapGet("/sign-ins", (int? userId, string? username, SignInEventKind? kind, DateTime? from, DateTime? to, int? take, SignInLog log) =>
             log.Query(userId, username, kind, from, to, take ?? 200)).Need(Permissions.UsersManage);
-        api.MapGet("/auth/me", (IOperatorContext op, UserService users, ITmsStore s) => op.UserId is { } id ? Results.Ok(users.Info(s.Get<User>(id))) : Results.Ok(new { apiClient = op.Name, permissions = op.Permissions }));
+        api.MapGet("/auth/me", (IOperatorContext op, UserService users, ITmsStore s) => op.UserId is { } id ? Results.Ok(users.Info(s.Get<User>(id))) : Results.Ok(new { apiClient = op.Name, permissions = op.Permissions }))
+            .WithMetadata(new AllowedBeforePasswordChange());
         api.MapPost("/auth/password", (PasswordRequest r, IOperatorContext op, UserService users) =>
         {
             users.ChangeOwnPassword(op.UserId ?? throw new TmsException("Lozinku može da menja samo prijavljen korisnik.", 403), r.Current, r.New);
             return Results.NoContent();
-        });
+        }).WithMetadata(new AllowedBeforePasswordChange());
         api.MapGet("/permissions", () => Permissions.All.Select(p => new { key = p.Key, description = p.Description }));
         api.MapGet("/roles", (ITmsStore s) => s.Set<Role>().OrderBy(r => r.Id).ToList());
         api.MapPost("/roles", (Role r, UserService users) => { r.Id = 0; return users.SaveRole(r); }).Need(Permissions.UsersManage);
@@ -152,6 +156,8 @@ public static class Endpoints
 
         // Osobe se unose kroz poseban oblik zahteva, jer se PIN prima, ali se nikada ne vraća.
         ReadAndDelete<Person>("persons");
+        // Blokadu PIN-a zbog pogrešnih unosa u čekaonici skida dispečer.
+        api.MapPost("/persons/{id:int}/pin/unlock", (int id, QueueService q) => q.UnlockPin(id)).Need(Permissions.QueueManage);
         Person FromInput(int id, PersonInput i) => new() { Id = id, Version = i.Version, FirstName = i.FirstName ?? "", LastName = i.LastName ?? "", CarrierId = i.CarrierId, Type = i.Type, AdrValidUntil = i.AdrValidUntil, Blocked = i.Blocked };
         api.MapPost("/persons", (PersonInput i, MasterDataService m) => m.Save(FromInput(0, i), i.Pin, i.ClearPin)).Need(Permissions.MasterEdit);
         api.MapPut("/persons/{id:int}", (int id, PersonInput i, MasterDataService m) => { Concurrency.Require(i.Version); return m.Save(FromInput(id, i), i.Pin, i.ClearPin); }).Need(Permissions.MasterEdit);

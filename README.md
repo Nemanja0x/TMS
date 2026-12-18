@@ -15,7 +15,7 @@ Ekrani su na http://localhost:5080, a opis API-ja (OpenAPI) na http://localhost:
 
 Bez dodatnih podešavanja servis radi sa skladištem u memoriji, što je dovoljno za isprobavanje. Za rad nad bazom videti odeljak „Skladište podataka".
 
-**Prva prijava:** pri prvom pokretanju pravi se korisnik `admin`. Lozinka se zadaje podešavanjem `Security:InitialAdminPassword` i mora da ispuni pravila za lozinke (videti „Korisnici, role i prava"); ako je prazno, servis je generiše i jednom ispiše u konzoli.
+**Prva prijava:** pri prvom pokretanju pravi se korisnik `admin`. Lozinka se zadaje podešavanjem `Security:InitialAdminPassword` i mora da ispuni pravila za lozinke (videti „Korisnici, role i prava"); ako je prazno, servis je generiše i jednom ispiše u konzoli. Pri prvoj prijavi administrator mora da postavi svoju lozinku; do tada mu je sve ostalo zatvoreno.
 
 **Demo vozači i PIN-ovi** (samo u demo podacima; PIN se na ekranima više ne prikazuje): Marko Petrović 1234, Jovan Ilić 4321, Dragan Simić 1111 (istekao ADR).
 
@@ -51,9 +51,16 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 ## Korisnici, role i prava
 
 - Prijava je korisničkim imenom i lozinkom (kolačić, 10 sati, produžava se radom). Lozinke se čuvaju kao PBKDF2-SHA256 heš; posle 5 neuspelih pokušaja nalog je zaključan 5 minuta.
-- **Pravila za lozinke** (`Security:Password`): najmanje 10 znakova (`MinLength`; ne može ispod 8), veliko slovo, malo slovo i cifra (`RequireUppercase`, `RequireLowercase`, `RequireDigit`), po želji i znak koji nije slovo ni cifra (`RequireSymbol`). Lozinka ne sme sadržati korisničko ime, ime ili prezime, ni biti česta lozinka ili njena varijanta (`RejectCommon`; kratka ugrađena lista, ne baza procurelih lozinki). Pri promeni mora biti različita od trenutne. Pravila važe kada se lozinka postavlja ili menja; postojeće lozinke ostaju dok se ne promene. Važeća pravila: `GET /api/auth/password-policy`.
+- **Pravila za lozinke** (`Security:Password`): najmanje 10 znakova (`MinLength`; ne može ispod 8), veliko slovo, malo slovo i cifra (`RequireUppercase`, `RequireLowercase`, `RequireDigit`), po želji i znak koji nije slovo ni cifra (`RequireSymbol`). Lozinka ne sme sadržati korisničko ime, ime ili prezime, ni biti česta lozinka ili njena varijanta (`RejectCommon`; kratka ugrađena lista, ne baza procurelih lozinki). Pravila važe kada se lozinka postavlja ili menja; postojeće lozinke ostaju dok se ne promene. Važeća pravila: `GET /api/auth/password-policy`.
+- **Promena pri prvoj prijavi, istek i istorija lozinki** (isti odeljak podešavanja):
+  - `ChangeOnFirstLogin` (podrazumevano uključeno): korisnik kome je lozinku postavio neko drugi (nov nalog, reset od strane administratora, početni administrator) mora da je promeni pri prvoj prijavi.
+  - `MaxAgeDays` (podrazumevano 90; 0 = ne ističe): posle toliko dana lozinka ističe. `WarnDays` (14) pre isteka korisnik pri prijavi dobija upozorenje.
+  - `History` (podrazumevano 5; 0 = bez istorije): nova lozinka ne sme biti trenutna ni jedna od toliko prethodnih. Pamte se samo heševi.
+  - Dok mora da promeni lozinku, korisnik može da se prijavi, ali su mu sve rute osim promene lozinke zatvorene (HTTP 403 sa oznakom `PASSWORD_CHANGE_REQUIRED`); ekrani tada sami otvaraju promenu lozinke. Isto važi i kada lozinka istekne ili je administrator promeni dok korisnik radi.
+  - Nadogradnja nikoga ne primorava na promenu: postojećim korisnicima rok važenja teče od nadogradnje. Mašinski klijenti sa API ključem nisu obuhvaćeni.
 - **Zapis o prijavama i odjavama:** uspešna prijava, odjava, neuspeo pokušaj (sa razlogom) i zaključavanje, sa vremenom, adresom klijenta i pregledačem. Sve vidi ko ima pravo upravljanja korisnicima (`GET /api/sign-ins?userId=&username=&kind=&from=&to=&take=`), a svako svoje (`GET /api/auth/sign-ins`). Istek sesije bez odjave se ne beleži. Rok čuvanja: `Security:SignInRetentionDays` (podrazumevano 0 = trajno).
-- **PIN vozača** se čuva samo kao heš (isti postupak kao za lozinke) i API ga ne vraća; vidi se samo da li je postavljen (`hasPin`). Može se zameniti ili ukloniti (polja `pin` i `clearPin` pri izmeni osobe), ne i pročitati. PIN ima 4 do 8 cifara. Heš štiti od slučajnog uvida kroz API, bazu i rezervne kopije; kratak PIN se uz pristup bazi i dalje može pogoditi probanjem, a broj pogrešnih unosa u čekaonici nije ograničen.
+- **PIN vozača** se čuva samo kao heš (isti postupak kao za lozinke) i API ga ne vraća; vidi se samo da li je postavljen (`hasPin`). Može se zameniti ili ukloniti (polja `pin` i `clearPin` pri izmeni osobe), ne i pročitati. PIN ima 4 do 8 cifara. Heš štiti od slučajnog uvida kroz API, bazu i rezervne kopije; kratak PIN se uz pristup bazi i dalje može pogoditi probanjem.
+- **Pogrešni PIN-ovi u čekaonici** (`Security:Pin`): posle 5 uzastopnih pogrešnih unosa (`MaxAttempts`; 0 = bez ograničenja) PIN tog vozača je blokiran 5 minuta (`LockMinutes`). Tokom blokade ne prolazi ni ispravan PIN. Blokada ističe sama, a dispečer je može skinuti i ranije (`POST /api/persons/{id}/pin/unlock`, pravo upravljanja redom čekanja; na ekranu dugme „Odblokiraj PIN" u tabeli osoblja). Brojač i blokada se čuvaju uz osobu, pa važe i posle ponovnog pokretanja servisa; nov PIN ih poništava. Ako blokadu sme da skine samo dispečer, `LockMinutes` treba postaviti na veliku vrednost.
 - Čitanje je dozvoljeno svakom prijavljenom korisniku; svaka izmena traži određeno pravo. Role su skup prava i menjaju se na strani „Korisnici i role". Početne role: Administrator, Vođa smene, Dispečer, Operater skladišta, Pregled.
 - Premošćenje blokada (prijem uz otpremu iz istog rezervoara, oslobađanje ostrva pre signala, daljinsko otvaranje rampe) je posebno pravo.
 - Mašinski klijenti (uređaji, ERP) se predstavljaju zaglavljem `X-Api-Key`; ključevi i njihova prava su u `Security:ApiKeys`.
@@ -132,7 +139,7 @@ Ekrani za istoriju izmena i merenja rezervoara nisu napravljeni; podaci su dostu
 
 - Produkcioni adapteri (OPC UA, SAP, štampa, vaga) – videti tabelu portova.
 - Ekrani za istoriju izmena i za merenja rezervoara kroz vreme (podaci postoje i dostupni su preko API-ja).
-- Bezbednost: ograničenje broja pogrešnih PIN-ova u čekaonici; ograničenje broja pokušaja prijave po adresi (sada samo po korisničkom imenu); obavezna promena lozinke pri prvoj prijavi, istek i istorija lozinki; ekran za pregled prijava i odjava (podaci su dostupni preko API-ja).
+- Bezbednost: ograničenje broja pokušaja prijave po adresi (sada samo po korisničkom imenu); ekran za pregled prijava i odjava (podaci su dostupni preko API-ja).
 - Instalacija na Windows Serveru po `docs/postavljanje-windows.md` nije isprobana na stvarnoj mašini.
 - Železnica: prijem železničkih naloga iz ERP-a, slanje rasporeda vagona po mestima u sistem automatike, prijava operatera karticom na terminalu kod vage. ARC kod.
 - Dokumenti o kvalitetu vezani za rezervoar (Dodatak A 5.6), automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
@@ -160,7 +167,7 @@ Nova migracija posle izmene entiteta: `dotnet ef migrations add <Naziv> --projec
 
 Kako se ponaša:
 
-- **Jedna operacija, jedna transakcija.** Svaki API zahtev, svaki merni listić i svaki otkucaj pozadinske petlje je jedna transakcija baze. Ako operacija ne uspe, ništa od nje ne ostaje. Izuzetak su zapisi koji moraju ostati i kada je zahtev odbijen: neuspela prijava i odbijen ulazak na rampi.
+- **Jedna operacija, jedna transakcija.** Svaki API zahtev, svaki merni listić i svaki otkucaj pozadinske petlje je jedna transakcija baze. Ako operacija ne uspe, ništa od nje ne ostaje. Izuzetak su zapisi koji moraju ostati i kada je zahtev odbijen: neuspela prijava i odbijen ulazak na rampi. Potvrda ne zavisi od toga da li je klijent još na vezi: operacija koja je završena se potvrđuje i kada je pregledač u međuvremenu zatvoren, a ona koju je klijent prekinuo usred rada se poništava.
 - **Slanje u ERP ide posle potvrde.** Operacija samo upiše poruku; pozadinska petlja je šalje kada je transakcija potvrđena. Neuspelo slanje se ponavlja sa sve dužim razmakom (10 s, 20 s, … najviše 10 min). Svaka poruka nosi stalnu oznaku `TMS-<broj>`, po kojoj primalac prepoznaje ponovljenu poruku.
 - **Agregat po tabeli.** Nalog sa segmentima, transportna jedinica sa komorama i slično čuvaju se kao jedan red, a ugnježdene liste kao `jsonb`.
 

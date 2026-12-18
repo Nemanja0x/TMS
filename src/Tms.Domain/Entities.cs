@@ -86,6 +86,9 @@ public class Person : Entity
     /// <summary>Heš PIN-a (isti postupak kao za lozinke). Sam PIN se ne čuva i ne može se pročitati, samo zameniti ili ukloniti.</summary>
     [Secret] public string? PinHash { get; set; }
     public bool HasPin => !string.IsNullOrEmpty(PinHash);
+    /// <summary>Uzastopni pogrešni unosi PIN-a u čekaonici; posle dozvoljenog broja unos se blokira do <see cref="PinLockedUntilUtc"/>.</summary>
+    [SystemMaintained] public int PinFailedAttempts { get; set; }
+    [SystemMaintained] public DateTime? PinLockedUntilUtc { get; set; }
     public bool Blocked { get; set; }
     public string FullName => $"{FirstName} {LastName}";
 }
@@ -485,6 +488,12 @@ public class User : Entity
     public string LastName { get; set; } = "";
     public int RoleId { get; set; }
     [Secret] public string PasswordHash { get; set; } = "";
+    /// <summary>Lozinku je postavio neko drugi (nov nalog, reset): korisnik mora da je promeni pre nego što nastavi rad.</summary>
+    public bool MustChangePassword { get; set; }
+    /// <summary>Kada je lozinka poslednji put postavljena; od tada teče rok važenja.</summary>
+    [SystemMaintained] public DateTime? PasswordChangedUtc { get; set; }
+    /// <summary>Heševi prethodnih lozinki, najnovija prva; nova lozinka ne sme biti nijedna od njih.</summary>
+    [Secret] public List<string> PasswordHistory { get; set; } = new();
     public bool Active { get; set; } = true;
     [SystemMaintained] public DateTime? LastLoginUtc { get; set; }
     public string FullName => $"{FirstName} {LastName}";

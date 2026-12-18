@@ -638,6 +638,108 @@ public abstract class WorkflowTests
         True(!store.Set<SignInEvent>().Any(e => e.Username == "stari") && Of().Count == 4, "čišćenje po roku čuvanja");
         log.Tick(); True(clock.NextCleanupUtc > DateTime.UtcNow.AddHours(23), "čišćenje nije zakazano za sutra");
     }
+
+    [SkippableFact(DisplayName = "čekaonica: posle pet pogrešnih PIN-ova unos se blokira; blokada ističe ili je skida dispečer")]
+    public async Task Tok21()
+    {
+        using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var master = sp.GetRequiredService<MasterDataService>(); var queue = sp.GetRequiredService<QueueService>();
+        var audit = sp.GetRequiredService<Audit>(); var pin = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<SecurityOptions>>().Value.Pin;
+        var marko = store.Set<Person>().ToList().First(p => p.FullName == "Marko Petrović"); var version = marko.Version;
+        Person Marko() => store.Get<Person>(marko.Id);
+        var shipmentId = queue.CheckIn("TAG-1001").Single().ShipmentId;
+
+        // Četiri pogrešna unosa: poruka kaže koliko je pokušaja ostalo; brojač se čuva uz osobu i ne menja verziju zapisa.
+        for (var i = 1; i <= 4; i++) await ThrowsAsync(() => queue.ConfirmAsync(shipmentId, "0000"), $"PIN nije ispravan. Preostalo pokušaja: {5 - i}.");
+        await store.SaveChangesAsync(); Eq(4, Marko().PinFailedAttempts); Eq(version, Marko().Version, "pogrešan PIN je promenio verziju osobe");
+        // Peti: blokada. Ni ispravan PIN ne prolazi dok traje.
+        await ThrowsAsync(() => queue.ConfirmAsync(shipmentId, null), "Unos je blokiran na 5 min");
+        True(Marko().PinLockedUntilUtc > DateTime.UtcNow.AddMinutes(4) && Marko().PinLockedUntilUtc <= DateTime.UtcNow.AddMinutes(5) && Marko().PinFailedAttempts == 0, "blokada nije postavljena na 5 minuta");
+        await ThrowsAsync(() => queue.ConfirmAsync(shipmentId, "1234"), "PIN je blokiran zbog previše pogrešnih unosa");
+        True(store.Set<LogEntry>().ToList().Any(l => l.Message.Contains("PIN vozača Marko Petrović je blokiran na 5 min")), "blokada nije u dnevniku");
+
+        // Obična izmena osobe (kako je šalje API: bez podataka o blokadi) ne skida blokadu.
+        master.Save(new Person { Id = marko.Id, Version = Marko().Version, FirstName = "Marko", LastName = "Petrović", CarrierId = marko.CarrierId, Type = marko.Type, AdrValidUntil = marko.AdrValidUntil?.AddDays(1) });
+        True(Marko().PinLockedUntilUtc > DateTime.UtcNow && Marko().HasPin, "izmena osobe je skinula blokadu ili PIN");
+
+        // Dispečer skida blokadu; to ostaje u istoriji izmena. Brojač kreće ispočetka.
+        True(queue.UnlockPin(marko.Id).PinLockedUntilUtc is null, "blokada nije skinuta");
+        var unlocked = audit.Query(nameof(Person), marko.Id, null, null, null, 10, true).First().Changes.Single(); Eq("pinLockedUntilUtc", unlocked.Field); True(unlocked.Old is not null && unlocked.New is null, "skidanje blokade u istoriji");
+        await ThrowsAsync(() => queue.ConfirmAsync(shipmentId, "0000"), "Preostalo pokušaja: 4.");
+        True((await queue.ConfirmAsync(shipmentId, "1234")).QueueNumber > 0, "ispravan PIN posle skidanja blokade"); Eq(0, Marko().PinFailedAttempts, "ispravan PIN nije vratio brojač na nulu");
+
+        // Blokada ističe sama: posle isteka pokušaji se broje ispočetka.
+        for (var i = 0; i < 5; i++) await ThrowsAsync(() => queue.ConfirmAsync(shipmentId, "0000"), "PIN nije ispravan");
+        Marko().PinLockedUntilUtc = DateTime.UtcNow.AddSeconds(-1); await store.SaveChangesAsync();
+        await ThrowsAsync(() => queue.ConfirmAsync(shipmentId, "0000"), "Preostalo pokušaja: 4.");
+        // Nov PIN skida blokadu i brojač.
+        Marko().PinLockedUntilUtc = DateTime.UtcNow.AddMinutes(5); Marko().PinFailedAttempts = 3; await store.SaveChangesAsync();
+        var replaced = master.Save(Audit.Copy(Marko()), "2468"); True(replaced.PinLockedUntilUtc is null && replaced.PinFailedAttempts == 0, "nov PIN nije skinuo blokadu");
+
+        // Podešavanja: drugi broj pokušaja i trajanje; 0 pokušaja isključuje ograničenje.
+        var other = queue.CheckIn("TAG-1002").Single().ShipmentId; var jovan = store.Set<Person>().ToList().First(p => p.FullName == "Jovan Ilić");
+        pin.MaxAttempts = 2; pin.LockMinutes = 30;
+        await ThrowsAsync(() => queue.ConfirmAsync(other, "0000"), "Preostalo pokušaja: 1."); await ThrowsAsync(() => queue.ConfirmAsync(other, "0000"), "Unos je blokiran na 30 min");
+        await ThrowsAsync(() => queue.ConfirmAsync(other, "4321"), "Pokušajte ponovo za 30 min");
+        queue.UnlockPin(jovan.Id); pin.MaxAttempts = 0;
+        for (var i = 0; i < 8; i++) await ThrowsAsync(() => queue.ConfirmAsync(other, "0000"), "PIN nije ispravan.");
+        True(store.Get<Person>(jovan.Id).PinLockedUntilUtc is null && store.Get<Person>(jovan.Id).PinFailedAttempts == 0, "ograničenje je isključeno, a PIN je blokiran");
+        True((await queue.ConfirmAsync(other, "4321")).QueueNumber > 0, "ispravan PIN bez ograničenja");
+    }
+
+    [SkippableFact(DisplayName = "lozinke: promena pri prvoj prijavi, istek sa upozorenjem i istorija prethodnih lozinki")]
+    public async Task Tok22()
+    {
+        using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var users = sp.GetRequiredService<UserService>(); var audit = sp.GetRequiredService<Audit>();
+        var op = sp.GetRequiredService<IOperatorContext>(); var policy = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<SecurityOptions>>().Value.Password;
+        users.EnsureInitialSetup("PocetnaLozinka-1");
+        var admin = store.Set<User>().ToList().Single(u => u.Username == "admin");
+        User Get(int id) => store.Get<User>(id);
+
+        // Početni administrator: lozinku zna onaj ko je podešavao servis, pa je menja pri prvoj prijavi.
+        var first = users.Authenticate("admin", "PocetnaLozinka-1");
+        True(first.MustChangePassword && first.PasswordNotice!.Contains("dodeljena"), "početni administrator ne mora da promeni lozinku");
+        users.ChangeOwnPassword(admin.Id, "PocetnaLozinka-1", "MojaLozinka-2026");
+        var after = users.Info(Get(admin.Id)); True(!after.MustChangePassword && after.PasswordNotice is null && after.PasswordExpiresUtc > DateTime.UtcNow.AddDays(89), "posle promene lozinke");
+        var change = audit.Query(nameof(User), admin.Id, null, null, null, 10, true).First().Changes;
+        True(change.Select(c => c.Field).OrderBy(x => x).SequenceEqual(new[] { "mustChangePassword", "passwordHash" }) && change.All(c => c.Field != "passwordHash" || c.New == "(skriveno)"), "istorija izmena pri promeni lozinke: " + string.Join(",", change.Select(c => c.Field)));
+
+        // Nov nalog i reset od strane administratora: korisnik mora da promeni lozinku. Kada je menja sam, ne mora ponovo.
+        op.UserId = admin.Id; var role = store.Set<Role>().ToList().First(r => r.Permissions.Count == 0); var name = "u" + Guid.NewGuid().ToString("N")[..10];
+        var user = users.Save(0, new UserInput(name, "Mika", "Mikić", role.Id, true, "DugackaLozinka-1")); True(user.MustChangePassword, "nov korisnik ne mora da promeni lozinku");
+        users.ChangeOwnPassword(user.Id, "DugackaLozinka-1", "Druga-Lozinka-22"); True(!users.MustChange(Get(user.Id)), "posle sopstvene promene");
+        users.Save(user.Id, new UserInput(name, "Mika", "Mikić", role.Id, true, "Resetovana-Lozinka-9", Get(user.Id).Version)); True(Get(user.Id).MustChangePassword, "reset od strane administratora");
+        op.UserId = user.Id;
+        users.Save(user.Id, new UserInput(name, "Mika", "Mikić", role.Id, true, "Sopstvena-Lozinka-7", Get(user.Id).Version)); True(!Get(user.Id).MustChangePassword, "sopstvena promena kroz formu korisnika");
+
+        // Istorija: nova lozinka ne sme biti trenutna ni jedna od zapamćenih; dubina se podešava.
+        Throws<TmsException>(() => users.ChangeOwnPassword(user.Id, "Sopstvena-Lozinka-7", "Sopstvena-Lozinka-7"), "različita od trenutne");
+        foreach (var old in new[] { "DugackaLozinka-1", "Druga-Lozinka-22", "Resetovana-Lozinka-9" }) Throws<TmsException>(() => users.ChangeOwnPassword(user.Id, "Sopstvena-Lozinka-7", old), "nijedna od prethodnih 5");
+        Eq(3, Get(user.Id).PasswordHistory.Count, "zapamćenih lozinki");
+        policy.History = 2; users.ChangeOwnPassword(user.Id, "Sopstvena-Lozinka-7", "Peta-Lozinka-2026");
+        Eq(2, Get(user.Id).PasswordHistory.Count, "istorija nije skraćena"); Throws<TmsException>(() => users.ChangeOwnPassword(user.Id, "Peta-Lozinka-2026", "Resetovana-Lozinka-9"), "nijedna od prethodnih 2");
+        users.ChangeOwnPassword(user.Id, "Peta-Lozinka-2026", "DugackaLozinka-1");                      // najstarija je ispala iz istorije, pa je opet dozvoljena
+        policy.History = 0; users.ChangeOwnPassword(user.Id, "DugackaLozinka-1", "Peta-Lozinka-2026"); Eq(0, Get(user.Id).PasswordHistory.Count, "istorija je isključena");
+        var api = new System.Text.Json.JsonSerializerOptions { TypeInfoResolver = System.Text.Json.Serialization.Metadata.JsonTypeInfoResolver.WithAddedModifier(new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(), ApiJson.HideSecrets) };
+        True(!System.Text.Json.JsonSerializer.Serialize(Get(user.Id), api).Contains("History", StringComparison.OrdinalIgnoreCase), "API vraća istoriju lozinki");
+
+        // Istek: upozorenje pred istek, obavezna promena posle isteka.
+        Get(user.Id).PasswordChangedUtc = DateTime.UtcNow.AddDays(-80); await store.SaveChangesAsync();
+        var soon = users.Info(Get(user.Id)); True(!soon.MustChangePassword && soon.PasswordNotice == "Lozinka ističe za 10 dana.", "upozorenje: " + soon.PasswordNotice);
+        Get(user.Id).PasswordChangedUtc = DateTime.UtcNow.AddDays(-89).AddHours(-12); Eq("Lozinka ističe za 1 dan.", users.Info(Get(user.Id)).PasswordNotice);
+        Get(user.Id).PasswordChangedUtc = DateTime.UtcNow.AddDays(-50); True(users.Info(Get(user.Id)).PasswordNotice is null, "upozorenje daleko pre isteka");
+        Get(user.Id).PasswordChangedUtc = DateTime.UtcNow.AddDays(-91); await store.SaveChangesAsync();
+        var expired = users.Authenticate(name, "Peta-Lozinka-2026"); True(expired.MustChangePassword && expired.PasswordNotice!.Contains("Lozinka je istekla (važi 90 dana)"), "istekla lozinka: " + expired.PasswordNotice);
+        users.ChangeOwnPassword(user.Id, "Peta-Lozinka-2026", "Sesta-Lozinka-2027"); True(!users.MustChange(Get(user.Id)), "posle promene istekle lozinke");
+
+        // Podešavanja: bez isteka, bez obavezne promene; nalog bez zabeleženog vremena promene (stari snimak) rok dobija pri prvoj prijavi.
+        Get(user.Id).PasswordChangedUtc = DateTime.UtcNow.AddDays(-500); policy.MaxAgeDays = 0;
+        var never = users.Info(Get(user.Id)); True(!never.MustChangePassword && never.PasswordExpiresUtc is null && never.PasswordNotice is null, "lozinke ne ističu, a ova jeste");
+        policy.MaxAgeDays = 30; True(users.MustChange(Get(user.Id)), "kraći rok važenja");
+        Get(user.Id).PasswordChangedUtc = null; True(!users.MustChange(Get(user.Id)), "nalog bez vremena promene");
+        users.Authenticate(name, "Sesta-Lozinka-2027"); True(Get(user.Id).PasswordChangedUtc > DateTime.UtcNow.AddMinutes(-1), "rok ne teče od prve prijave");
+        policy.ChangeOnFirstLogin = false; op.UserId = admin.Id;
+        True(!users.Save(0, new UserInput("x" + name, "Pera", "Perić", role.Id, true, "DugackaLozinka-1")).MustChangePassword, "obavezna promena je isključena");
+    }
 }
 
 public class MemoryWorkflowTests : WorkflowTests

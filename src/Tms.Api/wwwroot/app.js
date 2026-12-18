@@ -24,11 +24,13 @@ async function api(method, path, body) {
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = { error: `Greška ${res.status}` }; }
   if (res.status === 401 && !path.startsWith('/auth/login')) showLogin();
+  // Lozinka je istekla ili ju je administrator promenio dok je korisnik radio: otvara se obavezna promena.
+  if (res.status === 403 && data?.details?.includes('PASSWORD_CHANGE_REQUIRED') && ME && !ME.mustChangePassword) { ME.mustChangePassword = true; passwordForm(true); }
   if (!res.ok) { const e = new Error(data?.error || `Greška ${res.status}`); e.details = data?.details || []; throw e; }
   return data;
 }
 function toast(message, details, isError) {
-  const t = h('div', { class: 'toast' + (isError ? ' err' : '') }, message, details?.length ? h('ul', {}, details.filter(d => d !== 'OVERRIDE_REQUIRED').map(d => h('li', {}, d))) : null);
+  const t = h('div', { class: 'toast' + (isError ? ' err' : '') }, message, details?.length ? h('ul', {}, details.filter(d => d !== 'OVERRIDE_REQUIRED' && d !== 'PASSWORD_CHANGE_REQUIRED').map(d => h('li', {}, d))) : null);
   $('#toasts').append(t); setTimeout(() => t.remove(), isError ? 9000 : 4000);
 }
 /** Izvršava akciju, prikazuje grešku i osvežava stranu. */
@@ -65,7 +67,8 @@ function table(cols, rows, rowClass) {
 }
 const btn = (label, onclick, cls) => h('button', { class: cls || '', onclick, type: 'button' }, label);
 function modal(...content) { $('#modal-body').replaceChildren(h('div', {}, ...content)); $('#modal').classList.remove('hidden'); }
-function closeModal() { $('#modal').classList.add('hidden'); modalRefresh = null; }
+let onModalClose = null;      // šta sledi ako se dijalog zatvori bez završene radnje (obavezna promena lozinke: nazad na prijavu)
+function closeModal() { $('#modal').classList.add('hidden'); modalRefresh = null; const then = onModalClose; onModalClose = null; then?.(); }
 let modalRefresh = null;
 
 /** Formular iz opisa polja. type: text | number | select | check | date | json | multi */
@@ -535,7 +538,8 @@ const ENT = {
     fields: [{ k: 'name', label: 'Naziv *' }, { k: 'code', label: 'Šifra' }, { k: 'ownerId', label: 'Dobavljač *', type: 'select', options: company('Supplier') }, { k: 'density15', label: 'Gustina *', type: 'number' }, { k: 'uom', label: 'Jedinica mere *' },
       { k: 'recipeNumber', label: 'Broj recepta', type: 'number' }, { k: 'kind', label: 'Tip', type: 'select', raw: true, required: true, options: () => KINDS },
       { k: 'components', label: 'Sastav (JSON: materialId, percent, isAdditive, dosageMlPerM3) – zbir udela 100 %, aditivi se ne računaju', type: 'json' }], blank: { uom: 'L15', kind: 'Liquid', state: 'Valid', components: [] } },
-  persons: { title: 'Osoblje', path: '/persons', cols: [['Ime i prezime', p => `${p.firstName} ${p.lastName}`], ['Prevoznik', p => nm(L.companies, p.carrierId)], ['ADR važi do', p => p.adrValidUntil ? h('span', { class: new Date(p.adrValidUntil) < new Date() ? 'pill bad' : '' }, new Date(p.adrValidUntil).toLocaleDateString('sr-Latn-RS')) : '–'], ['PIN', p => p.hasPin ? 'postavljen' : '–'], ['Blokiran', p => p.blocked ? 'da' : '–']],
+  persons: { title: 'Osoblje', path: '/persons', cols: [['Ime i prezime', p => `${p.firstName} ${p.lastName}`], ['Prevoznik', p => nm(L.companies, p.carrierId)], ['ADR važi do', p => p.adrValidUntil ? h('span', { class: new Date(p.adrValidUntil) < new Date() ? 'pill bad' : '' }, new Date(p.adrValidUntil).toLocaleDateString('sr-Latn-RS')) : '–'], ['PIN', p => !p.hasPin ? '–' : pinLocked(p) ? h('span', { class: 'pill bad' }, `blokiran do ${new Date(p.pinLockedUntilUtc).toLocaleTimeString('sr-Latn-RS', { hour: '2-digit', minute: '2-digit' })}`) : 'postavljen'], ['Blokiran', p => p.blocked ? 'da' : '–']],
+    extra: p => pinLocked(p) ? btn('Odblokiraj PIN', () => run(() => api('POST', `/persons/${p.id}/pin/unlock`), 'Blokada PIN-a je skinuta.'), 'small') : null,
     fields: [{ k: 'firstName', label: 'Ime *' }, { k: 'lastName', label: 'Prezime *' }, { k: 'carrierId', label: 'Prevoznik *', type: 'select', options: company('Carrier') },
       { k: 'type', label: 'Vrsta', type: 'select', raw: true, required: true, options: () => [['TruckDriver', 'Vozač kamiona'], ['TrainOperator', 'Operater voza'], ['ShipOperator', 'Operater broda'], ['TerminalOperator', 'Operater terminala']] },
       { k: 'adrValidUntil', label: 'ADR važi do', type: 'date' }, { k: 'pin', label: 'Novi PIN (prazno = bez promene)' }, { k: 'clearPin', label: 'Ukloni PIN', type: 'check' }, { k: 'blocked', label: 'Blokiran', type: 'check' }], blank: { type: 'TruckDriver' } },
@@ -564,6 +568,7 @@ const ENT = {
       { k: 'active', label: 'Ruka aktivna', type: 'check' }, { k: 'controllerActive', label: 'Kontroler aktivan', type: 'check' }, { k: 'recipeActive', label: 'Recept aktivan', type: 'check' },
       { k: 'tanks', label: 'Dodela rezervoara po komponenti (JSON: materialId, tankId) – bez dodele utovar nije dozvoljen', type: 'json' }], blank: { fill: 'Bottom', active: true, controllerActive: true, recipeActive: true, tanks: [] } }
 };
+const pinLocked = p => p.pinLockedUntilUtc && new Date(p.pinLockedUntilUtc) > new Date();
 let masterTab = 'companies';
 function entityPage(key) {
   const e = ENT[key];
@@ -628,7 +633,7 @@ pages.korisnici = { title: 'Korisnici i role', async render() {
   const editUser = u => modal(h('h2', {}, u.id ? `Korisnik ${u.username}` : 'Novi korisnik'), form([
     { k: 'username', label: 'Korisničko ime *' }, { k: 'firstName', label: 'Ime *' }, { k: 'lastName', label: 'Prezime *' },
     { k: 'roleId', label: 'Uloga *', type: 'select', required: true, options: () => roles.map(r => [r.id, r.name]) },
-    { k: 'password', type: 'password', label: u.id ? 'Nova lozinka (prazno = bez promene)' : 'Lozinka * (najmanje 10 znakova)' }, { k: 'active', label: 'Aktivan', type: 'check' }], u,
+    { k: 'password', type: 'password', label: u.id ? 'Nova lozinka (prazno = bez promene; korisnik je menja pri prvoj prijavi)' : 'Početna lozinka * (korisnik je menja pri prvoj prijavi)' }, { k: 'active', label: 'Aktivan', type: 'check' }], u,
     async out => { const ok = await run(() => u.id ? api('PUT', '/users/' + u.id, out) : api('POST', '/users', out), 'Sačuvano.'); if (ok) closeModal(); }));
   const editRole = r => {
     const boxes = perms.map(p => ({ p, el: h('input', { type: 'checkbox', checked: r.permissions.includes(p.key) }) }));
@@ -643,7 +648,9 @@ pages.korisnici = { title: 'Korisnici i role', async render() {
   $('#actions').replaceChildren(btn('+ Korisnik', () => editUser({ active: true, roleId: roles[0]?.id }), 'primary'), btn('+ Uloga', () => editRole({ permissions: [] })));
   return h('div', {},
     h('div', { class: 'card' }, h('h2', {}, 'Korisnici'), table([{ t: 'Korisničko ime', v: u => u.username }, { t: 'Ime i prezime', v: u => `${u.firstName} ${u.lastName}` }, { t: 'Uloga', v: u => u.role },
-      { t: 'Stanje', v: u => u.active ? h('span', { class: 'pill ok' }, 'aktivan') : h('span', { class: 'pill' }, 'neaktivan') }, { t: 'Poslednja prijava', v: u => dt(u.lastLoginUtc) }, { t: '', v: u => btn('Izmeni', () => editUser(u), 'small') }], users)),
+      { t: 'Stanje', v: u => u.active ? h('span', { class: 'pill ok' }, 'aktivan') : h('span', { class: 'pill' }, 'neaktivan') }, { t: 'Poslednja prijava', v: u => dt(u.lastLoginUtc) },
+      { t: 'Lozinka', v: u => u.mustChangePassword ? h('span', { class: 'pill bad' }, 'mora da je promeni') : u.passwordExpiresUtc ? `važi do ${new Date(u.passwordExpiresUtc).toLocaleDateString('sr-Latn-RS')}` : '–' },
+      { t: '', v: u => btn('Izmeni', () => editUser(u), 'small') }], users)),
     h('div', { class: 'card' }, h('h2', {}, 'Uloge'), table([{ t: 'Naziv', v: r => r.name }, { t: 'Opis', v: r => r.description || '–' },
       { t: 'Prava', v: r => r.permissions.length === perms.length ? 'sva' : r.permissions.length ? r.permissions.map(k => perms.find(p => p.key === k)?.description || k).join('; ') : 'samo čitanje' },
       { t: '', v: r => h('div', { class: 'row' }, btn('Izmeni', () => editRole(r), 'small'), btn('Obriši', () => { if (confirm(`Obrisati ulogu ${r.name}?`)) run(() => api('DELETE', '/roles/' + r.id), 'Obrisano.'); }, 'small danger')) }], roles)));
@@ -681,17 +688,34 @@ function drawFrame() {
   if (can('users.manage')) nav.push(['korisnici', 'Korisnici i role']);
   $('#nav').replaceChildren(...nav.map(([k, t]) => h('a', { href: '#' + k, 'data-page': k }, t)));
   $('#user').replaceChildren(h('strong', {}, `${ME.firstName} ${ME.lastName}`), h('span', {}, ME.role), h('div', { class: 'row' },
-    btn('Lozinka', () => modal(h('h2', {}, 'Promena lozinke'), form([{ k: 'current', type: 'password', label: 'Trenutna lozinka' }, { k: 'new', type: 'password', label: 'Nova lozinka (najmanje 10 znakova)' }], {},
-      async out => { const ok = await run(() => api('POST', '/auth/password', out).then(() => true), 'Lozinka je promenjena.'); if (ok) closeModal(); }, 'Promeni'))),
+    btn('Lozinka', () => passwordForm(false)),
     btn('Odjava', async () => { await api('POST', '/auth/logout'); ME = null; showLogin(); })));
   const prod = Object.entries(SYS.ports).filter(([, m]) => m === 'Production').map(([p]) => p);
   $('#mode').textContent = prod.length === 0 ? 'Režim: simulacija' : SYS.simulation ? `Mešovito: produkcija za ${prod.join(', ')}` : 'Režim: produkcija';
   $('#mode').classList.toggle('prod', !SYS.simulation);
 }
+/** Promena lozinke. Obavezna (forced): korisnik ne može dalje dok je ne promeni, jer su mu ostale rute zatvorene. */
+async function passwordForm(forced) {
+  if (forced) { clearInterval(timer); try { ME = await api('GET', '/auth/me'); } catch { return; } }
+  let policy = null;
+  try { policy = await api('GET', '/auth/password-policy'); } catch { /* pravila će stići u poruci o grešci */ }
+  modal(h('h2', {}, forced ? 'Lozinka mora biti promenjena' : 'Promena lozinke'),
+    forced ? h('p', {}, ME.passwordNotice || 'Pre nastavka rada postavite novu lozinku.') : null,
+    policy ? h('p', { class: 'muted' }, `Pravila: ${policy.description}.`) : null,
+    form([{ k: 'current', type: 'password', label: 'Trenutna lozinka' }, { k: 'new', type: 'password', label: 'Nova lozinka' }], {}, async out => {
+      try { await api('POST', '/auth/password', out); } catch (e) { toast(e.message, e.details, true); return; }
+      onModalClose = null; toast('Lozinka je promenjena.'); closeModal();
+      if (forced) await enter();
+    }, 'Promeni'));
+  // Prijava stoji iznad svega, pa se sklanja dok je dijalog otvoren; ako se dijalog zatvori bez promene, korisnik se vraća na prijavu.
+  if (forced) { $('#login').classList.add('hidden'); onModalClose = showLogin; }
+}
 async function enter() {
   ME = await api('GET', '/auth/me');
+  if (ME.mustChangePassword) { await passwordForm(true); return; }
   $('#login').classList.add('hidden');
   await loadLookups(); drawFrame();
+  if (ME.passwordNotice) toast(ME.passwordNotice);
   go(location.hash.slice(1) || 'pregled');
 }
 async function start() {

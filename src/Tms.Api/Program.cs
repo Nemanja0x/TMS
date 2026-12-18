@@ -10,6 +10,7 @@ using Tms.Domain;
 using Tms.Infrastructure;
 using Tms.Infrastructure.Production;
 
+const string PasswordChangeRequired = "PASSWORD_CHANGE_REQUIRED";       // oznaka po kojoj klijent zna da treba da otvori promenu lozinke
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseWindowsService(o => o.ServiceName = "TMS");      // bez dejstva kada se ne pokreće kao Windows servis
 builder.Services.AddEndpointsApiExplorer();
@@ -92,6 +93,13 @@ app.Use(async (ctx, next) =>
     {
         op.Name = user.FullName; op.UserId = user.Id; viaCookie = true;
         foreach (var p in store.Find<Role>(user.RoleId)?.Permissions ?? new()) op.Permissions.Add(p);
+        // Dok ne promeni lozinku koju mu je postavio neko drugi ili koja je istekla, korisniku su otvorene samo rute za to.
+        if (endpoint?.Metadata.GetMetadata<AnonymousAccess>() is null && endpoint?.Metadata.GetMetadata<AllowedBeforePasswordChange>() is null
+            && ctx.RequestServices.GetRequiredService<UserService>().MustChange(user))
+        {
+            await Fail(ctx, 403, "Lozinka mora biti promenjena pre nastavka rada.", new[] { PasswordChangeRequired });
+            return;
+        }
     }
     else if (ctx.Request.Headers["X-Api-Key"].FirstOrDefault() is { Length: > 0 } presented && apiKeys.FirstOrDefault(k => k.Key.Length > 0 && SameKey(k.Key, presented)) is { } key)
     {
@@ -108,11 +116,19 @@ app.Use(async (ctx, next) =>
         await Fail(ctx, 403, $"Nemate pravo za ovu radnju: {description}.", Array.Empty<string>());
         return;
     }
-    await store.BeginAsync(ctx.RequestAborted);
+    // Otvaranje i potvrda transakcije ne zavise od toga da li je klijent još na vezi: operacija koja je završena se potvrđuje
+    // i kada je klijent u međuvremenu otišao (zatvoren pregledač, osvežena strana), a ona koja nije ni počela se preskače.
+    if (ctx.RequestAborted.IsCancellationRequested) return;
+    await store.BeginAsync(CancellationToken.None);
     try
     {
         await next();
-        await store.CommitAsync(ctx.RequestAborted);
+        await store.CommitAsync(CancellationToken.None);
+    }
+    catch (OperationCanceledException)
+    {
+        // Klijent je prekinuo vezu usred operacije: sve njene izmene se poništavaju, bez upisa greške.
+        try { await store.RollbackAsync(CancellationToken.None); } catch (Exception inner) { app.Logger.LogError(inner, "Greška pri zatvaranju transakcije"); }
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {

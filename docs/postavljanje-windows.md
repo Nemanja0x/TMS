@@ -51,6 +51,9 @@ U `C:\TMS` napraviti `appsettings.Production.json`:
 - `Seed:Demo` na `false` znači praznu bazu, bez demo podataka. Tada se ne učitava ni konfiguracija terminala Niš (rezervoari, ostrva, ruke); unosi se kroz ekrane ili API. Ako je potrebna gotova konfiguracija bez demo naloga, to treba posebno napraviti.
 - Početna lozinka administratora mora da ispuni pravila za lozinke: najmanje 10 znakova, veliko i malo slovo i cifra, bez reči „admin" i bez čestih lozinki. Ako ih ne ispunjava, servis se ne pokreće i u dnevniku piše zašto. Pravila se menjaju u `Security:Password` (videti README).
 - Lozinke ne treba držati u fajlu duže nego što mora: posle prve prijave promeniti lozinku korisnika `admin` i obrisati `InitialAdminPassword`.
+- Pri prvoj prijavi administrator mora da postavi svoju lozinku; početna iz podešavanja posle toga više ne važi, pa je treba obrisati iz fajla.
+- Lozinke korisnika ističu posle 90 dana, a nova ne sme biti jedna od 5 prethodnih; oba se menjaju u `Security:Password` (`MaxAgeDays`, `History`), po pravilima IT službe naručioca.
+- PIN vozača se u čekaonici blokira na 5 minuta posle 5 pogrešnih unosa (`Security:Pin`).
 - Zapis o prijavama i odjavama se čuva trajno; rok se zadaje u `Security:SignInRetentionDays`.
 
 ## 5. Registracija servisa
@@ -76,4 +79,4 @@ Sve stanje je u bazi `tms`. Redovno praviti kopiju alatom `pg_dump` i povremeno 
 
 ## 8. Nadogradnja
 
-Zaustaviti servis, zameniti sadržaj `C:\TMS` novom objavom (sačuvati `appsettings.Production.json`), pokrenuti servis. Nove migracije se primenjuju pri pokretanju. Pre nadogradnje napraviti rezervnu kopiju baze. Nadogradnja baze iz faze 3 na fazu 4 (verzije zapisa, istorija izmena, merenja rezervoara) je isprobana nad bazom sa podacima, na Linux-u; isto važi za nadogradnju kojom se PIN-ovi vozača prevode u heš. Ta nadogradnja ima dva koraka: migracija sklanja čitljive PIN-ove u privremenu kolonu, a servis ih pri prvom pokretanju prevodi u heš i kolonu briše (i kada je `AutoMigrate` isključen). Rezervne kopije napravljene pre toga i dalje sadrže čitljive PIN-ove, pa ih treba čuvati kao poverljive ili posle provere obrisati.
+Zaustaviti servis, zameniti sadržaj `C:\TMS` novom objavom (sačuvati `appsettings.Production.json`), pokrenuti servis. Nove migracije se primenjuju pri pokretanju. Pre nadogradnje napraviti rezervnu kopiju baze. Nadogradnja baze iz faze 3 na fazu 4 (verzije zapisa, istorija izmena, merenja rezervoara) je isprobana nad bazom sa podacima, na Linux-u; isto važi za nadogradnju kojom se PIN-ovi vozača prevode u heš i za onu koja uvodi rok važenja lozinki (postojeći korisnici se njome ne primoravaju na promenu lozinke; rok im teče od nadogradnje). Ta nadogradnja ima dva koraka: migracija sklanja čitljive PIN-ove u privremenu kolonu, a servis ih pri prvom pokretanju prevodi u heš i kolonu briše (i kada je `AutoMigrate` isključen). Rezervne kopije napravljene pre toga i dalje sadrže čitljive PIN-ove, pa ih treba čuvati kao poverljive ili posle provere obrisati.
