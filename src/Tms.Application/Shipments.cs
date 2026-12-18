@@ -7,9 +7,9 @@ namespace Tms.Application;
 public class ShipmentService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir;
-    private readonly OrderService _orders; private readonly StockService _stock; private readonly ErpOutbox _erp;
-    public ShipmentService(ITmsStore store, Journal journal, Directory dir, OrderService orders, StockService stock, ErpOutbox erp)
-    { _store = store; _journal = journal; _dir = dir; _orders = orders; _stock = stock; _erp = erp; }
+    private readonly OrderService _orders; private readonly StockService _stock; private readonly ErpOutbox _erp; private readonly Audit _audit;
+    public ShipmentService(ITmsStore store, Journal journal, Directory dir, OrderService orders, StockService stock, ErpOutbox erp, Audit audit)
+    { _store = store; _journal = journal; _dir = dir; _orders = orders; _stock = stock; _erp = erp; _audit = audit; }
 
     public int TransactionCount(int shipmentId) => _store.Set<Transaction>().Count(t => t.ShipmentId == shipmentId && !t.Reversed);
     public bool InOpenQueue(int shipmentId) => _store.Set<QueueEntry>().Any(e => e.ShipmentId == shipmentId && e.Status != QueueStatus.Completed && e.Status != QueueStatus.Removed && e.Status != QueueStatus.TimedOut);
@@ -21,7 +21,7 @@ public class ShipmentService
         var prefix = s.Type switch { ShipmentType.TruckLoading => "U", ShipmentType.TruckReceipt => "P", ShipmentType.RailLoading => "VU", ShipmentType.RailReceipt => "VP", _ => "PV" };
         var seq = _store.Set<Shipment>().Count(x => x.Type == s.Type) + 1;
         s.Number = $"{prefix}-{seq:000000}";
-        _store.Add(s);
+        _store.Add(s); _audit.Created(s);
         _journal.Write(LogCategory.Operator, $"Kreiran nalog {s.Number}.", s.Id);
         return s;
     }
@@ -29,13 +29,17 @@ public class ShipmentService
     public Shipment Update(Shipment s)
     {
         var old = _store.Get<Shipment>(s.Id);
+        Concurrency.Check(old, s.Version);
         if (!ShipmentStateMachine.IsEditable(old)) throw TmsException.Conflict("Nalog se može menjati samo u statusu Kreirano.");
         if (InOpenQueue(old.Id)) throw TmsException.Conflict("Nalog je u redu čekanja; prvo ga uklonite iz reda.");
         s.Type = old.Type; s.Number = old.Number; s.Status = old.Status; s.CreatedUtc = old.CreatedUtc; s.ExternalId ??= old.ExternalId;
         Normalize(s); Validate(s, old.Id);
+        var changes = Audit.Diff(old, s);
         _store.Update(s);
-        _journal.Write(LogCategory.Operator, $"Izmenjen nalog {s.Number}.", s.Id);
-        return s;
+        var saved = _store.Get<Shipment>(s.Id);
+        _audit.Updated(saved, changes);
+        _journal.Write(LogCategory.Operator, $"Izmenjen nalog {saved.Number}.", saved.Id);
+        return saved;
     }
 
     public void Delete(int id)
@@ -43,6 +47,7 @@ public class ShipmentService
         var s = _store.Get<Shipment>(id);
         if (s.Status is not (ShipmentStatus.Created or ShipmentStatus.Cancelled)) throw TmsException.Conflict("Nalog se može obrisati samo u statusu Kreirano.");
         if (InOpenQueue(id)) throw TmsException.Conflict("Nalog je u redu čekanja; prvo ga uklonite iz reda.");
+        _audit.Deleted(s);
         _store.Remove(s);
         _journal.Write(LogCategory.Operator, $"Obrisan nalog {s.Number}.");
     }
@@ -192,6 +197,7 @@ public class ShipmentService
             if (from == ShipmentStatus.Error) s.ErrorText = null;
             if (target == ShipmentStatus.Loaded) foreach (var seg in s.Segments.Where(x => x.Status != SegmentStatus.Done)) seg.Status = SegmentStatus.Done;
         }
+        _audit.Updated(s, new List<AuditChange> { new() { Field = "status", Old = from.ToString(), New = s.Status.ToString() } });
         _journal.Write(LogCategory.Operator, $"Nalog {s.Number}: ručna promena statusa {from} -> {s.Status}.", s.Id);
         return s;
     }

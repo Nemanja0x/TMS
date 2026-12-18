@@ -141,10 +141,10 @@ public class ReceiptService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IPresetController _controller;
     private readonly ITankGauging _gauging; private readonly ShipmentService _shipments; private readonly StockService _stock; private readonly DocumentService _documents;
-    private readonly ErpOutbox _erp; private readonly QueueService _queue; private readonly OrderService _orders; private readonly TmsOptions _options;
+    private readonly ErpOutbox _erp; private readonly QueueService _queue; private readonly OrderService _orders; private readonly TmsOptions _options; private readonly TankHistoryService _history;
     public ReceiptService(ITmsStore store, Journal journal, Directory dir, IPresetController controller, ITankGauging gauging, ShipmentService shipments, StockService stock,
-        DocumentService documents, ErpOutbox erp, QueueService queue, OrderService orders, IOptions<TmsOptions> options)
-    { _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _queue = queue; _orders = orders; _options = options.Value; }
+        DocumentService documents, ErpOutbox erp, QueueService queue, OrderService orders, IOptions<TmsOptions> options, TankHistoryService history)
+    { _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _queue = queue; _orders = orders; _options = options.Value; _history = history; }
 
     private static TankMeasurement ToMeasurement(TankReading r) => new() { AtUtc = r.AtUtc, LevelMm = r.LevelMm, TemperatureC = r.TemperatureC, Density15 = r.Density15, VolumeL = r.VolumeL };
 
@@ -173,7 +173,7 @@ public class ReceiptService
             if (string.IsNullOrWhiteSpace(overrideReason)) throw new TmsException($"Iz rezervoara {tank.Name} je u toku otprema; istovremeni prijem je blokiran. Operater može premostiti blokadu uz navođenje razloga.", 409, new[] { "OVERRIDE_REQUIRED" });
             _journal.Write(LogCategory.Override, $"Premošćena blokada istovremenog prijema i otpreme za rezervoar {tank.Name}. Razlog: {overrideReason}", s.Id);
         }
-        var startReading = s.StartMeasurement ?? ToMeasurement(await _gauging.ReadAsync(tank, ct));
+        var startReading = s.StartMeasurement ?? ToMeasurement(await _history.MeasureAsync(tank, $"Početne mere, nalog {s.Number}", ct));
         var allowance = s.Type == ShipmentType.Return ? _options.ReturnAllowancePercent : _options.ReceiptAllowancePercent;
         var preset = Math.Round(seg.OrderedQuantity * (1 + allowance / 100m), 0);
         var material = _store.Get<Material>(seg.MaterialId!.Value);
@@ -221,7 +221,7 @@ public class ReceiptService
         var s = _store.Get<Shipment>(shipmentId);
         if (s.Status is not (ShipmentStatus.Loaded or ShipmentStatus.PartiallyLoaded)) throw TmsException.Conflict("Završne mere se uzimaju posle završenog istovara.");
         var tank = _store.Find<Tank>(s.Segments.First().TankId) ?? throw new TmsException("Nalog nema prijemni rezervoar.");
-        s.EndMeasurement = ToMeasurement(await _gauging.ReadAsync(tank, ct));
+        s.EndMeasurement = ToMeasurement(await _history.MeasureAsync(tank, $"Završne mere, nalog {s.Number}", ct));
         _journal.Write(LogCategory.Workflow, $"Nalog {s.Number}: preuzete završne mere rezervoara {tank.Name}.", s.Id);
         return s;
     }
@@ -311,9 +311,9 @@ public class ReceiptService
 public class FieldEventService : IFieldEvents
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IFieldDevices _devices;
-    private readonly QueueService _queue; private readonly LoadingService _loading; private readonly ReceiptService _receipts; private readonly ShipmentService _shipments; private readonly DocumentService _documents; private readonly RailService _rail; private readonly ErpOutbox _erp;
-    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents, RailService rail, ErpOutbox erp)
-    { _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; _rail = rail; _erp = erp; }
+    private readonly QueueService _queue; private readonly LoadingService _loading; private readonly ReceiptService _receipts; private readonly ShipmentService _shipments; private readonly DocumentService _documents; private readonly RailService _rail; private readonly ErpOutbox _erp; private readonly TankHistoryService _tankHistory;
+    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents, RailService rail, ErpOutbox erp, TankHistoryService tankHistory)
+    { _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; _rail = rail; _erp = erp; _tankHistory = tankHistory; }
 
     public async Task OnMeterTicketAsync(MeterTicket ticket, CancellationToken ct = default)
     {
@@ -325,7 +325,7 @@ public class FieldEventService : IFieldEvents
         else await _receipts.CompleteAsync(auth, ticket, ct);
     }
 
-    public async Task OnTickAsync(CancellationToken ct = default) { await _queue.TickAsync(ct); await _erp.SendPendingAsync(ct); }
+    public async Task OnTickAsync(CancellationToken ct = default) { await _queue.TickAsync(ct); await _erp.SendPendingAsync(ct); await _tankHistory.TickAsync(ct); }
 
     /// <summary>LPR kamera na ulaznoj rampi očitala registraciju.</summary>
     public Task<string> OnPlateReadAsync(string registration, CancellationToken ct = default)

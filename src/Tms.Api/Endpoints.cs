@@ -41,6 +41,7 @@ public record RailStartRequest(int SegmentNumber, int ArmId, string? OverrideRea
 public record ClaimRequest(int SegmentNumber, ClaimKind Claim, decimal? MassKg, decimal? VolumeL15, string? Comment);
 public record LoginRequest(string? Username, string? Password);
 public record PasswordRequest(string? Current, string? New);
+public record NoteRequest(string? Note);
 
 /// <summary>Ruta traži navedeno pravo. Bez ove oznake dovoljna je prijava.</summary>
 public record NeedPermission(string Permission);
@@ -58,6 +59,15 @@ public static class Endpoints
     public static void MapTmsEndpoints(this WebApplication app, IntegrationModes modes)
     {
         var api = app.MapGroup("/api");
+        // Pre nego što se odgovor na izmenu ispiše, izmene se šalju skladištu: zapisi u odgovoru tada nose konačnu verziju,
+        // koju klijent vraća uz sledeću izmenu. Čitanje (GET) ništa ne menja, pa se tu ne radi ništa.
+        api.AddEndpointFilter(async (context, next) =>
+        {
+            var result = await next(context);
+            if (!HttpMethods.IsGet(context.HttpContext.Request.Method))
+                await context.HttpContext.RequestServices.GetRequiredService<ITmsStore>().SaveChangesAsync(context.HttpContext.RequestAborted);
+            return result;
+        });
 
         // ---------- Sistem ----------
         api.MapGet("/system", () => new
@@ -68,10 +78,12 @@ public static class Endpoints
         api.MapGet("/routes", (IEnumerable<EndpointDataSource> sources) => sources.SelectMany(x => x.Endpoints).OfType<RouteEndpoint>().Where(e => e.RoutePattern.RawText?.StartsWith("/api") == true)
             .Select(e => new { method = string.Join(",", e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? new[] { "GET" }), route = e.RoutePattern.RawText, permission = e.Metadata.GetMetadata<NeedPermission>()?.Permission })
             .OrderBy(x => x.route).ToList());
+        // Redosled je uvek po Id: baza bez zadatog redosleda vraća redove kako su fizički zapisani, pa bi se posle svake izmene lista ispremeštala.
+        List<T> All<T>(ITmsStore s) where T : Entity => s.Set<T>().OrderBy(x => x.Id).ToList();
         api.MapGet("/lookups", (ITmsStore s) => new
         {
-            companies = s.Set<Company>().ToList(), materials = s.Set<Material>().ToList(), products = s.Set<Product>().ToList(), persons = s.Set<Person>().ToList(),
-            transportUnits = s.Set<TransportUnit>().ToList(), vehicles = s.Set<Vehicle>().ToList(), consists = s.Set<Consist>().ToList(), tanks = s.Set<Tank>().ToList(), bays = s.Set<Bay>().ToList(), arms = s.Set<Arm>().ToList()
+            companies = All<Company>(s), materials = All<Material>(s), products = All<Product>(s), persons = All<Person>(s),
+            transportUnits = All<TransportUnit>(s), vehicles = All<Vehicle>(s), consists = All<Consist>(s), tanks = All<Tank>(s), bays = All<Bay>(s), arms = All<Arm>(s)
         });
 
 
@@ -93,11 +105,17 @@ public static class Endpoints
         api.MapGet("/permissions", () => Permissions.All.Select(p => new { key = p.Key, description = p.Description }));
         api.MapGet("/roles", (ITmsStore s) => s.Set<Role>().OrderBy(r => r.Id).ToList());
         api.MapPost("/roles", (Role r, UserService users) => { r.Id = 0; return users.SaveRole(r); }).Need(Permissions.UsersManage);
-        api.MapPut("/roles/{id:int}", (int id, Role r, UserService users) => { r.Id = id; return users.SaveRole(r); }).Need(Permissions.UsersManage);
+        api.MapPut("/roles/{id:int}", (int id, Role r, UserService users) => { r.Id = id; Concurrency.Require(r.Version); return users.SaveRole(r); }).Need(Permissions.UsersManage);
         api.MapDelete("/roles/{id:int}", (int id, UserService users) => { users.DeleteRole(id); return Results.NoContent(); }).Need(Permissions.UsersManage);
         api.MapGet("/users", (UserService users) => users.List()).Need(Permissions.UsersManage);
         api.MapPost("/users", (UserInput input, UserService users) => users.Save(0, input)).Need(Permissions.UsersManage);
-        api.MapPut("/users/{id:int}", (int id, UserInput input, UserService users) => users.Save(id, input)).Need(Permissions.UsersManage);
+        api.MapPut("/users/{id:int}", async (int id, UserInput input, UserService users, ITmsStore s, CancellationToken ct) =>
+        {
+            Concurrency.Require(input.Version);
+            users.Save(id, input);
+            await s.SaveChangesAsync(ct);           // da odgovor nosi verziju posle izmene
+            return users.Info(s.Get<User>(id));
+        }).Need(Permissions.UsersManage);
 
         // ---------- Master podaci i oprema ----------
         Crud<Company>("companies", (m, e) => m.Save(e)); Crud<Material>("materials", (m, e) => m.Save(e)); Crud<Product>("products", (m, e) => m.Save(e));
@@ -107,17 +125,17 @@ public static class Endpoints
 
         void Crud<T>(string route, Func<MasterDataService, T, T> save) where T : Entity
         {
-            api.MapGet($"/{route}", (ITmsStore s) => s.Set<T>().ToList());
+            api.MapGet($"/{route}", (ITmsStore s) => All<T>(s));
             api.MapGet($"/{route}/{{id:int}}", (int id, ITmsStore s) => s.Get<T>(id));
             api.MapPost($"/{route}", (T e, MasterDataService m) => { e.Id = 0; return save(m, e); }).Need(Permissions.MasterEdit);
-            api.MapPut($"/{route}/{{id:int}}", (int id, T e, MasterDataService m) => { e.Id = id; return save(m, e); }).Need(Permissions.MasterEdit);
+            api.MapPut($"/{route}/{{id:int}}", (int id, T e, MasterDataService m) => { e.Id = id; Concurrency.Require(e.Version); return save(m, e); }).Need(Permissions.MasterEdit);
             api.MapDelete($"/{route}/{{id:int}}", (int id, MasterDataService m) => { m.Delete<T>(id); return Results.NoContent(); }).Need(Permissions.MasterEdit);
         }
 
         // ---------- Porudžbine ----------
         api.MapGet("/orders", (OrderType? type, int? take, ITmsStore s) => s.Set<Order>().Where(o => type == null || o.Type == type).OrderByDescending(o => o.Id).Take(Math.Clamp(take ?? 500, 1, 5000)).ToList());
         api.MapPost("/orders", (Order o, OrderService svc) => { o.Id = 0; return svc.Save(o); }).Need(Permissions.OrdersEdit);
-        api.MapPut("/orders/{id:int}", (int id, Order o, OrderService svc) => { o.Id = id; return svc.Save(o); }).Need(Permissions.OrdersEdit);
+        api.MapPut("/orders/{id:int}", (int id, Order o, OrderService svc) => { o.Id = id; Concurrency.Require(o.Version); return svc.Save(o); }).Need(Permissions.OrdersEdit);
         api.MapDelete("/orders/{id:int}", (int id, OrderService svc) => { svc.Delete(id); return Results.NoContent(); }).Need(Permissions.OrdersEdit);
         api.MapPost("/orders/{id:int}/loaded", (int id, OrderService svc) => svc.SetLoaded(id)).Need(Permissions.OrdersEdit);
 
@@ -140,13 +158,13 @@ public static class Endpoints
                     declaredL15 = declaredL, declaredKg, allowedL15 = Tms.Domain.Rules.DeviationCheck.Allowed(declaredL, options.Value.AllowedDeviationPercent), allowedPercent = options.Value.AllowedDeviationPercent,
                     meter = Tms.Domain.Rules.DeviationCheck.Compare(declaredL, declaredKg, loadedL, x.Originals().Sum(o => o.LoadedMassKg), options.Value.AllowedDeviationPercent)
                 },
-                queue = q.OpenEntryFor(id), erp = s.Set<ErpPosting>().Where(p => p.ShipmentId == id).ToList(),
+                queue = q.OpenEntryFor(id), erp = s.Set<ErpPosting>().Where(p => p.ShipmentId == id).OrderBy(p => p.Id).ToList(),
                 controlQuantityL = x.StartMeasurement is not null && x.EndMeasurement is not null ? x.EndMeasurement.VolumeL - x.StartMeasurement.VolumeL : (decimal?)null,
                 log = s.Set<LogEntry>().Where(l => l.ShipmentId == id).OrderByDescending(l => l.Id).Take(60).ToList()
             };
         });
         api.MapPost("/shipments", (Shipment x, ShipmentService svc, RailService rail) => x.Type is ShipmentType.RailLoading or ShipmentType.RailReceipt ? rail.Create(x) : svc.Create(x)).Need(Permissions.ShipmentsEdit);
-        api.MapPut("/shipments/{id:int}", (int id, Shipment x, ShipmentService svc) => { x.Id = id; return svc.Update(x); }).Need(Permissions.ShipmentsEdit);
+        api.MapPut("/shipments/{id:int}", (int id, Shipment x, ShipmentService svc) => { x.Id = id; Concurrency.Require(x.Version); return svc.Update(x); }).Need(Permissions.ShipmentsEdit);
         api.MapDelete("/shipments/{id:int}", (int id, ShipmentService svc) => { svc.Delete(id); return Results.NoContent(); }).Need(Permissions.ShipmentsEdit);
         api.MapPost("/shipments/{id:int}/status", (int id, StatusRequest r, ShipmentService svc, CancellationToken ct) => svc.SetStatusAsync(id, r.Status, ct)).Need(Permissions.ShipmentsStatus);
         api.MapPost("/shipments/{id:int}/enqueue", (int id, EnqueueRequest r, QueueService q, CancellationToken ct) => q.EnqueueAsync(id, r.Priority, ct)).Need(Permissions.ShipmentsEdit);
@@ -172,7 +190,7 @@ public static class Endpoints
             };
         });
         api.MapGet("/queue/monitor", (QueueService q, CancellationToken ct) => q.DisplayAsync(ct));
-        api.MapPut("/queue/settings", (QueueSettings input, QueueService q) => q.SaveSettings(input)).Need(Permissions.QueueManage);
+        api.MapPut("/queue/settings", (QueueSettings input, QueueService q) => { Concurrency.Require(input.Version); return q.SaveSettings(input); }).Need(Permissions.QueueManage);
         api.MapDelete("/queue/{id:int}", async (int id, string? reason, QueueService q, CancellationToken ct) => { await q.RemoveAsync(id, reason, ct); return Results.NoContent(); }).Need(Permissions.QueueManage);
         api.MapPost("/queue/{id:int}/move", async (int id, MoveRequest r, QueueService q, CancellationToken ct) => { await q.MoveAsync(id, r.Position, ct); return Results.NoContent(); }).Need(Permissions.QueueManage);
         api.MapPost("/queue/{id:int}/release", async (int id, QueueService q, CancellationToken ct) => { await q.ReleaseSlotAsync(id, ct); return Results.NoContent(); }).Need(Permissions.Override);
@@ -228,7 +246,7 @@ public static class Endpoints
         // ---------- Transfer iz rezervoara u rezervoar ----------
         api.MapGet("/transfers", (ITmsStore s) => s.Set<TankTransfer>().OrderByDescending(t => t.Id).Take(200).ToList());
         api.MapPost("/transfers", (TankTransfer t, TransferService svc) => { t.Id = 0; return svc.Save(t); }).Need(Permissions.ReceiptsOperate);
-        api.MapPut("/transfers/{id:int}", (int id, TankTransfer t, TransferService svc) => { t.Id = id; return svc.Save(t); }).Need(Permissions.ReceiptsOperate);
+        api.MapPut("/transfers/{id:int}", (int id, TankTransfer t, TransferService svc) => { t.Id = id; Concurrency.Require(t.Version); return svc.Save(t); }).Need(Permissions.ReceiptsOperate);
         api.MapDelete("/transfers/{id:int}", (int id, TransferService svc) => { svc.Delete(id); return Results.NoContent(); }).Need(Permissions.ReceiptsOperate);
         api.MapPost("/transfers/{id:int}/start", async (int id, OverrideRequest r, TransferService svc, IOperatorContext op, IServiceProvider sp, CancellationToken ct) =>
         {
@@ -279,6 +297,17 @@ public static class Endpoints
         api.MapPost("/stock/reconcile/gain", (GainRequest r, StockService svc) => svc.ReconcileGain(r.TankId, r.Quantity, r.Note)).Need(Permissions.StockManage);
         api.MapGet("/stock/adjustments", (ITmsStore s) => s.Set<StockAdjustment>().OrderByDescending(a => a.Id).Take(200).ToList());
 
+        // ---------- Merenja rezervoara kroz vreme ----------
+        api.MapGet("/tanks/{id:int}/snapshots", (int id, DateTime? from, DateTime? to, TankSnapshotSource? source, int? take, TankHistoryService h) => h.Query(id, from, to, source, take ?? 500));
+        api.MapPost("/tanks/{id:int}/snapshots", (int id, NoteRequest? r, TankHistoryService h, CancellationToken ct) => h.RecordAsync(id, TankSnapshotSource.Manual, r?.Note, ct)).Need(Permissions.StockManage);
+        // Stanje svih rezervoara u zadatom trenutku (bez parametra: poslednje snimljeno).
+        api.MapGet("/stock/snapshots", (DateTime? at, TankHistoryService h, TimeProvider clock) => h.At(at ?? clock.GetUtcNow().UtcDateTime));
+        api.MapPost("/stock/snapshots", (NoteRequest? r, TankHistoryService h, CancellationToken ct) => h.RecordAllAsync(TankSnapshotSource.Manual, r?.Note, ct)).Need(Permissions.StockManage);
+
+        // ---------- Istorija izmena (ko je šta i kada promenio) ----------
+        api.MapGet("/audit", (string? entityType, int? entityId, int? userId, DateTime? from, DateTime? to, int? take, Audit audit, IOperatorContext op) =>
+            audit.Query(entityType, entityId, userId, from, to, take ?? 200, op.Has(Permissions.UsersManage)));
+
         // ---------- Dokumenti, dnevnik, ERP ----------
         api.MapGet("/documents/{id:int}/html", (int id, ITmsStore s) =>
         {
@@ -299,7 +328,7 @@ public static class Endpoints
         sim.MapGet("", (SimulatedPlant p, ITmsStore s) => new
         {
             settings = p.Settings, events = p.Events.AsEnumerable().Reverse().Take(80), erpMessages = p.ErpMessages.AsEnumerable().Reverse().Take(30),
-            lights = s.Set<Bay>().ToList().Select(b => new { bayId = b.Id, bay = b.Name, entry = p.Lights.GetValueOrDefault(b.Id, ("Red", "Red")).Item1, exit = p.Lights.GetValueOrDefault(b.Id, ("Red", "Red")).Item2 }),
+            lights = s.Set<Bay>().OrderBy(b => b.Id).ToList().Select(b => new { bayId = b.Id, bay = b.Name, entry = p.Lights.GetValueOrDefault(b.Id, ("Red", "Red")).Item1, exit = p.Lights.GetValueOrDefault(b.Id, ("Red", "Red")).Item2 }),
             runs = p.Runs.Select(r => new { armId = r.Key, r.Value.Authorization.ArmName, r.Value.Authorization.Reference, target = r.Value.Target(p.Settings), loaded = r.Value.Loaded })
         });
         sim.MapPut("/settings", (SimulationSettings input, SimulatedPlant p) =>

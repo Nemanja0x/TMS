@@ -11,8 +11,9 @@ public record ErpReceiptOrder(string DeliveryNumber, bool Invalid, string? Suppl
 /// <summary>Ulazni interfejs iz ERP-a (SAP): nalozi za utovar i prijem. Nevažeći nalog stiže sa oznakom Invalid.</summary>
 public class ErpInboundService
 {
-    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly ShipmentService _shipments; private readonly QueueService _queue;
-    public ErpInboundService(ITmsStore store, Journal journal, Directory dir, ShipmentService shipments, QueueService queue) { _store = store; _journal = journal; _dir = dir; _shipments = shipments; _queue = queue; }
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly ShipmentService _shipments; private readonly QueueService _queue; private readonly Audit _audit;
+    public ErpInboundService(ITmsStore store, Journal journal, Directory dir, ShipmentService shipments, QueueService queue, Audit audit)
+    { _store = store; _journal = journal; _dir = dir; _shipments = shipments; _queue = queue; _audit = audit; }
 
     private Company? Company(string? code) => string.IsNullOrWhiteSpace(code) ? null : _store.Set<Company>().FirstOrDefault(c => c.ExternalId == code || c.Name == code);
 
@@ -53,9 +54,17 @@ public class ErpInboundService
             if (customer is null || product is null) continue;
             var order = _store.Set<Order>().FirstOrDefault(o => o.ExternalId == item.OrderNumber && o.Type == OrderType.Sales);
             if (order is null)
+            {
                 order = _store.Add(new Order { Type = OrderType.Sales, ExternalId = item.OrderNumber, PartnerId = customer.Id, ReceiverId = Company(item.ReceiverCode)?.Id, DeliveryAddress = item.Address,
                     ProductId = product.Id, Quantity = item.QuantityL15, ExactQuantity = item.ExactQuantity, ValidTo = dto.ValidTo, Status = OrderStatus.Created });
-            else if (order.Status == OrderStatus.Created) { order.Quantity = item.QuantityL15; order.ExactQuantity = item.ExactQuantity; order.DeliveryAddress = item.Address ?? order.DeliveryAddress; }
+                _audit.Created(order);
+            }
+            else if (order.Status == OrderStatus.Created)
+            {
+                var before = Audit.Copy(order);
+                order.Quantity = item.QuantityL15; order.ExactQuantity = item.ExactQuantity; order.DeliveryAddress = item.Address ?? order.DeliveryAddress;
+                _audit.Updated(before, order);
+            }
             segments.Add(new Segment { ExternalId = item.OrderNumber, CompartmentNo = item.Compartment, OrderId = order.Id, OrderedQuantity = item.QuantityL15 });
         }
         if (errors.Count > 0) throw new TmsException("Nalog iz ERP-a nije prihvaćen.", 422, errors);
@@ -77,6 +86,7 @@ public class ErpInboundService
         if (errors.Count > 0) throw new TmsException("Nalog iz ERP-a nije prihvaćen.", 422, errors);
         var driver = _store.Set<Person>().ToList().FirstOrDefault(p => string.Equals(p.FullName, dto.DriverName, StringComparison.OrdinalIgnoreCase));
         var order = _store.Add(new Order { Type = OrderType.Purchase, ExternalId = dto.DeliveryNumber, PartnerId = supplier!.Id, MaterialId = material!.Id, Quantity = dto.QuantityL15, InternalProcurement = dto.InternalProcurement });
+        _audit.Created(order);
         var compartment = _dir.UnitsOf(vehicle!.Id).SelectMany(u => u.Compartments).Select(c => c.Number).DefaultIfEmpty(1).First();
         var s = _shipments.Create(new Shipment
         {
@@ -98,6 +108,7 @@ public static class ApplicationRegistration
         services.AddScoped<MasterDataService>().AddScoped<OrderService>().AddScoped<StockService>().AddScoped<DocumentService>().AddScoped<ErpOutbox>();
         services.AddScoped<ShipmentService>().AddScoped<QueueService>().AddScoped<LoadingService>().AddScoped<ReceiptService>().AddScoped<ErpInboundService>();
         services.AddScoped<UserService>();
+        services.AddScoped<Audit>().AddScoped<TankHistoryService>().AddSingleton<TankHistoryClock>();
         services.AddScoped<TransferService>().AddScoped<RailService>().AddScoped<AdditiveReceiptService>();
         services.AddScoped<FieldEventService>().AddScoped<IFieldEvents>(sp => sp.GetRequiredService<FieldEventService>());
         return services;

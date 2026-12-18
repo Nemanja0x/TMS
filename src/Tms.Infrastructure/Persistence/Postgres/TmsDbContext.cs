@@ -29,6 +29,8 @@ public class TmsDbContext : DbContext
         {
             var e = model.Entity<T>();
             e.ToTable(table); e.HasKey(x => x.Id);
+            // Verzija je i uslov izmene u bazi: red koji je u međuvremenu promenio neko drugi se ne prepisuje.
+            e.Property(x => x.Version).IsConcurrencyToken();
             configure?.Invoke(e);
         }
 
@@ -71,6 +73,55 @@ public class TmsDbContext : DbContext
             e.OwnsOne(x => x.DestinationStart, o => o.ToJson()); e.OwnsOne(x => x.DestinationEnd, o => o.ToJson());
         });
         Map<AdditiveReceipt>("additive_receipts", e => { e.OwnsOne(x => x.Start, o => o.ToJson()); e.OwnsOne(x => x.End, o => o.ToJson()); });
+        Map<AuditEntry>("audit_entries", e => { e.OwnsMany(x => x.Changes, o => o.ToJson()); e.HasIndex(x => new { x.EntityType, x.EntityId }); e.HasIndex(x => x.AtUtc); e.HasIndex(x => x.UserId); });
+        Map<TankSnapshot>("tank_snapshots", e => { e.HasIndex(x => new { x.TankId, x.AtUtc }); e.HasIndex(x => new { x.Source, x.AtUtc }); });
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        try { StampVersions(); return base.SaveChanges(acceptAllChangesOnSuccess); }
+        finally { ChangeTracker.AutoDetectChangesEnabled = true; }
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        try { StampVersions(); return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken); }
+        finally { ChangeTracker.AutoDetectChangesEnabled = true; }
+    }
+
+    /// <summary>
+    /// Pre svakog upisa: novi zapis dobija verziju 1, a izmenjenom se verzija uvećava. Izmena ugnežđene liste ili vrednosnog objekta
+    /// (jsonb) računa se kao izmena zapisa kome pripada. Izmene se traže najviše jednom; osnovni SaveChanges ih ne traži ponovo.
+    /// </summary>
+    private void StampVersions()
+    {
+        if (ChangeTracker.AutoDetectChangesEnabled) ChangeTracker.DetectChanges();      // pozivalac ih je možda već potražio
+        ChangeTracker.AutoDetectChangesEnabled = false;
+        var changed = new HashSet<Entity>(ReferenceEqualityComparer.Instance);
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is EntityState.Unchanged or EntityState.Detached) continue;
+            if (entry.Entity is Entity root)
+            {
+                // Promena samo polja koja sistem sam održava (brojač, poslednja prijava) ne menja verziju.
+                var systemOnly = entry.State == EntityState.Modified && entry.Properties.Where(p => p.IsModified)
+                    .All(p => p.Metadata.PropertyInfo?.IsDefined(typeof(SystemMaintainedAttribute), true) == true);
+                if (!systemOnly) changed.Add(root);
+                continue;
+            }
+            // Ugnežđeni objekat: nosi ključ zapisa kome pripada.
+            var ownership = entry.Metadata.FindOwnership();
+            if (ownership is null) continue;
+            var key = entry.Property(ownership.Properties[0].Name);
+            var ownerId = entry.State == EntityState.Deleted ? key.OriginalValue : key.CurrentValue;
+            if (ownerId is not null && Find(ownership.PrincipalEntityType.ClrType, ownerId) is Entity owner) changed.Add(owner);
+        }
+        foreach (var entity in changed)
+        {
+            var entry = Entry(entity); var version = entry.Property(x => x.Version);
+            if (entry.State == EntityState.Added) version.CurrentValue = 1;
+            else if (entry.State != EntityState.Deleted) version.CurrentValue = version.OriginalValue + 1;
+        }
     }
 }
 

@@ -14,6 +14,8 @@ namespace Tms.Application;
 ///  - učitan zapis je "živ": izmena njegovih polja se čuva bez posebnog poziva;
 ///  - Set vidi i ono što je u istoj operaciji dodato ili izmenjeno;
 ///  - Update prepisuje sačuvani zapis vrednostima iz prosleđenog; prosleđeni objekat posle toga više ne treba menjati.
+///    Ako prosleđeni nosi verziju (Version) različitu od sačuvane, izmena se odbija (409); verzija 0 se ne proverava;
+///  - svaki zapis ima Version: 1 pri dodavanju, a skladište ga uvećava kad god se zapis promeni, najkasnije u SaveChangesAsync.
 /// </summary>
 public interface ITmsStore
 {
@@ -22,6 +24,8 @@ public interface ITmsStore
     T Add<T>(T entity) where T : Entity;
     void Update<T>(T entity) where T : Entity;
     void Remove<T>(T entity) where T : Entity;
+    /// <summary>Briše sve zapise koji zadovoljavaju uslov, bez učitavanja; vraća broj obrisanih. Za čišćenje starih podataka.</summary>
+    int RemoveWhere<T>(System.Linq.Expressions.Expression<Func<T, bool>> predicate) where T : Entity;
     Task SaveChangesAsync(CancellationToken ct = default);
 
     /// <summary>Početak poslovne operacije. Nad bazom otvara transakciju.</summary>
@@ -140,4 +144,8 @@ public class TmsOptions
     public decimal AllowedDeviationPercent { get; set; } = 0.15m;
     /// <summary>Koliko sme da nedostaje do zadate količine da bi se stavka smatrala završenom, u litrima.</summary>
     public decimal CompletionToleranceL { get; set; } = 5m;
+    /// <summary>Na koliko minuta se snimaju merenja svih rezervoara; 0 = bez periodičnog snimanja.</summary>
+    public int TankSnapshotIntervalMinutes { get; set; } = 15;
+    /// <summary>Koliko dana se čuvaju periodična merenja rezervoara; 0 = trajno. Merenja uz operacije i ručna se ne brišu.</summary>
+    public int TankSnapshotRetentionDays { get; set; } = 0;
 }

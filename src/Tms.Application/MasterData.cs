@@ -6,14 +6,25 @@ namespace Tms.Application;
 /// <summary>Master podaci i oprema (3.2, 3.5).</summary>
 public class MasterDataService
 {
-    private readonly ITmsStore _store; private readonly Journal _journal;
-    public MasterDataService(ITmsStore store, Journal journal) { _store = store; _journal = journal; }
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit;
+    public MasterDataService(ITmsStore store, Journal journal, Audit audit) { _store = store; _journal = journal; _audit = audit; }
 
     private T Upsert<T>(T entity, string label) where T : Entity
     {
-        if (entity.Id == 0) { _store.Add(entity); _journal.Write(LogCategory.Operator, $"Dodato: {Names.Of<T>()} '{label}'."); }
-        else { _store.Get<T>(entity.Id); _store.Update(entity); _journal.Write(LogCategory.Operator, $"Izmenjeno: {Names.Of<T>()} '{label}'."); }
-        return entity;
+        if (entity.Id == 0)
+        {
+            _store.Add(entity); _audit.Created(entity);
+            _journal.Write(LogCategory.Operator, $"Dodato: {Names.Of<T>()} '{label}'.");
+            return entity;
+        }
+        var stored = _store.Get<T>(entity.Id);
+        Concurrency.Check(stored, entity.Version);
+        var changes = Audit.Diff(stored, entity);          // pre Update: skladište posle toga prepisuje stari zapis novim
+        _store.Update(entity);
+        var saved = _store.Get<T>(entity.Id);
+        _audit.Updated(saved, changes);
+        _journal.Write(LogCategory.Operator, $"Izmenjeno: {Names.Of<T>()} '{label}'.");
+        return saved;
     }
     private Company CompanyOfType(int id, CompanyType type, string field)
     {
@@ -113,8 +124,9 @@ public class MasterDataService
 
     public TransportUnit SetBlocked(int id, bool blocked, string? reason)
     {
-        var u = _store.Get<TransportUnit>(id);
+        var u = _store.Get<TransportUnit>(id); var before = Audit.Copy(u);
         u.Blocked = blocked; u.BlockReason = blocked ? reason : null;
+        _audit.Updated(before, u);
         _journal.Write(LogCategory.Operator, $"Vozilo {u.RegistrationNumber} {(blocked ? "blokirano" : "odblokirano")}{(blocked && reason is not null ? $": {reason}" : "")}.");
         return u;
     }
@@ -138,6 +150,7 @@ public class MasterDataService
             _ => false
         };
         if (used) throw TmsException.Conflict($"{Names.Of<T>()} se koristi u drugim zapisima i ne može se obrisati.");
+        _audit.Deleted(e);
         _store.Remove(e);
         _journal.Write(LogCategory.Operator, $"Obrisano: {Names.Of<T>()} #{id}.");
     }
@@ -146,8 +159,8 @@ public class MasterDataService
 /// <summary>Prodajne porudžbine i porudžbenice (3.3.1, 3.3.2).</summary>
 public class OrderService
 {
-    private readonly ITmsStore _store; private readonly Journal _journal;
-    public OrderService(ITmsStore store, Journal journal) { _store = store; _journal = journal; }
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit;
+    public OrderService(ITmsStore store, Journal journal, Audit audit) { _store = store; _journal = journal; _audit = audit; }
 
     public Order Save(Order o)
     {
@@ -172,22 +185,25 @@ public class OrderService
         if (o.Id == 0)
         {
             o.Status = OrderStatus.Created; o.ProcessedQuantity = 0;
-            _store.Add(o);
+            _store.Add(o); _audit.Created(o);
             _journal.Write(LogCategory.Operator, $"Kreirana {(o.Type == OrderType.Sales ? "prodajna porudžbina" : "porudžbenica")} #{o.Id}.");
+            return o;
         }
-        else
-        {
-            var old = _store.Get<Order>(o.Id);
-            if (old.Status != OrderStatus.Created) throw TmsException.Conflict("Porudžbina se može menjati samo u statusu Kreirana.");
-            o.Type = old.Type; o.Status = old.Status; o.ProcessedQuantity = old.ProcessedQuantity;
-            _store.Update(o);
-        }
-        return o;
+        var old = _store.Get<Order>(o.Id);
+        Concurrency.Check(old, o.Version);
+        if (old.Status != OrderStatus.Created) throw TmsException.Conflict("Porudžbina se može menjati samo u statusu Kreirana.");
+        o.Type = old.Type; o.Status = old.Status; o.ProcessedQuantity = old.ProcessedQuantity;
+        var changes = Audit.Diff(old, o);
+        _store.Update(o);
+        var saved = _store.Get<Order>(o.Id);
+        _audit.Updated(saved, changes);
+        return saved;
     }
     public Order SetLoaded(int id)
     {
-        var o = _store.Get<Order>(id);
+        var o = _store.Get<Order>(id); var before = Audit.Copy(o);
         o.Status = OrderStatus.Loaded;
+        _audit.Updated(before, o);
         _journal.Write(LogCategory.Operator, $"Porudžbina #{id} ručno postavljena u status Učitana.");
         return o;
     }
@@ -197,6 +213,7 @@ public class OrderService
         if (o.Status != OrderStatus.Created) throw TmsException.Conflict("Porudžbina se može obrisati samo u statusu Kreirana.");
         if (_store.Set<Shipment>().Any(s => s.Status != ShipmentStatus.Cancelled && s.OrderIds.Contains(id)))
             throw TmsException.Conflict("Porudžbina je vezana za nalog i ne može se obrisati.");
+        _audit.Deleted(o);
         _store.Remove(o);
     }
 

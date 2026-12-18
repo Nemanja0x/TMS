@@ -54,6 +54,34 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 - Mašinski klijenti (uređaji, ERP) se predstavljaju zaglavljem `X-Api-Key`; ključevi i njihova prava su u `Security:ApiKeys`.
 - U produkciji servis mora iza HTTPS-a; kolačić je vezan za šemu zahteva.
 
+## Istorija izmena, verzije zapisa i merenja rezervoara
+
+**Istorija izmena** (3.11.1). Svaka izmena koju napravi korisnik ostavlja zapis: ko, kada, koji zapis i, za svako promenjeno polje, stara i nova vrednost.
+
+- Obuhvaćeno: master podaci i oprema, porudžbine, nalozi (kreiranje, izmena, brisanje, ručna promena statusa), korisnici i uloge, podešavanja reda, sublot-ovi (aktivan, zatvaranje) i transferi. Izmena recepture proizvoda se vidi kao promena njegovih komponenti.
+- Nije obuhvaćeno: promene koje sistem pravi u toku rada (točenje, statusi, zalihe). Njih prate dnevnik i transakcije.
+- Pregled: `GET /api/audit?entityType=Product&entityId=3&userId=&from=&to=&take=`, najnovije prvo. `entityType` je naziv vrste zapisa: Company, Material, Product, Person, TransportUnit, Vehicle, Consist, Tank, Bay, Arm, Order, Shipment, Sublot, TankTransfer, QueueSettings, User, Role.
+- Izmene korisnika i uloga vidi samo ko ima pravo upravljanja korisnicima. PIN vozača i lozinka se ne upisuju; beleži se samo da su promenjeni.
+- Kada se u listi (komponente, komore, segmenti) promeni broj stavki, beleži se cela lista pre i posle; inače polje po polje.
+
+**Verzije zapisa** (zaštita od istovremene izmene). Svaki zapis nosi `version`: 1 pri dodavanju, uvećava se pri svakoj izmeni, bilo kroz formu, bilo kroz radnju (blokada vozila, promena statusa).
+
+- Uz izmenu (`PUT`) klijent vraća verziju koju je pročitao. Ako je zapis u međuvremenu promenjen, izmena se odbija (HTTP 409) i ništa se ne menja; korisnik učita zapis ponovo i ponovi izmenu. Bez verzije se izmena odbija (HTTP 400).
+- Odgovor na svaku izmenu nosi novu verziju, pa se ista forma može sačuvati više puta zaredom.
+- Polja koja sistem sam održava (brojač reda čekanja, vreme poslednje prijave) ne menjaju verziju, da ne obaraju formu koju korisnik upravo popunjava.
+- Nad PostgreSQL-om je verzija i uslov izmene u samoj bazi: red koji je promenio drugi proces ili ručna izmena u bazi se ne prepisuje, nego se operacija prekida.
+
+**Merenja rezervoara kroz vreme.** Uz izmereno stanje (nivo, temperatura, gustina, zapremina) čuva se i knjiženo, pa se razlika može pratiti unazad.
+
+- Periodično: svi rezervoari na okrugla vremena, podrazumevano na 15 minuta (`Tms:TankSnapshotIntervalMinutes`; 0 isključuje). Po pokretanju se snima odmah ako je poslednje merenje starije od jednog razmaka.
+- Uz operacije: početne i završne mere istovara, transfera i prijema aditiva, sa oznakom naloga.
+- Ručno: `POST /api/stock/snapshots` (svi rezervoari, npr. na kraju smene) i `POST /api/tanks/{id}/snapshots`.
+- Pregled: `GET /api/tanks/{id}/snapshots?from=&to=&source=&take=`; stanje svih rezervoara u zadatom trenutku: `GET /api/stock/snapshots?at=`.
+- Rok čuvanja: `Tms:TankSnapshotRetentionDays` (podrazumevano 0 = trajno). Brišu se samo periodična merenja; merenja uz operacije i ručna ostaju.
+- Ako merni sistem ne odgovara, periodično snimanje se preskače, a greška se u dnevnik upisuje jednom, ne na svaki razmak.
+
+Ekrani za istoriju izmena i merenja rezervoara nisu napravljeni; podaci su dostupni preko API-ja (i strane `/swagger`).
+
 ## Struktura
 
 - `Tms.Domain` – entiteti i čista pravila (bez zavisnosti): sastav proizvoda, statusi naloga, kontrolni segmenti i raspodela količine, izbor sublot-a, dodela ostrva.
@@ -75,6 +103,7 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 - **3.7.2 Tok rada vagon cisterni i Dodatak A 5.2**: kompozicije i vagoni; utovar vagon po vagon (tara, pozicija, točenje, bruto); istovar cele kompozicije preko zbirnog segmenta (bruto, istovar, tara); obračun po železničkoj vagi uz kontrolno merilo i mere rezervoara; reklamacija po vagonu; zapisnik sa sva tri merenja; svaki vagon je zaseban sublot.
 - **3.8 Zalihe**: sublot-ovi, knjiženje otpreme po najstarijem aktivnom sublot-u, transakcije bez sublot-a i ručna dodela, zatvaranje, poravnanje gubitka i dobitka.
 - **3.9 Red čekanja**: automatska dodela ostrva i ruku, prioritet kompanija, prag, rok za javljanje, ručno upravljanje, monitor za vozače.
+- **3.11.1 Evidencija aktivnosti**: istorija izmena po vrsti zapisa, zapisu, korisniku i vremenu (preko API-ja; bez ekrana i bez uporednog izveštaja).
 - **Dodatak A**: 5.1 kontrolni segment za više naloga u istoj komori, 5.3 izbor signala za poziv sledećeg vozila, 5.4 raspodela segmenata na više ruku.
 - **Prijem aditiva iz IBC kontejnera** (procedura Aditiviranje, koraci 01–02) i utrošak aditiva u poruci o otpremi.
 - **Poređenje sa deklarisanim** pri prijemu (izveštaj „Obračun zaprimljene količine"): merni skid i vaga u odnosu na deklarisano, dozvoljeno odstupanje.
@@ -97,12 +126,13 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 ## Šta nije urađeno
 
 - Produkcioni adapteri (OPC UA, SAP, štampa, vaga) – videti tabelu portova.
-- Istorija izmena master podataka (ko je šta promenio), zaštita od istovremene izmene istog zapisa sa dva radna mesta, čuvanje merenja rezervoara kroz vreme.
+- Ekrani za istoriju izmena i za merenja rezervoara kroz vreme (podaci postoje i dostupni su preko API-ja).
+- Bezbednost: PIN vozača se čuva i vraća kroz API master podataka kao običan tekst, vidljiv svakom prijavljenom korisniku; pravila za složenost lozinke osim dužine; zapis o prijavama i odjavama po korisniku.
 - Instalacija na Windows Serveru po `docs/postavljanje-windows.md` nije isprobana na stvarnoj mašini.
 - Železnica: prijem železničkih naloga iz ERP-a, slanje rasporeda vagona po mestima u sistem automatike, prijava operatera karticom na terminalu kod vage. ARC kod.
 - Dokumenti o kvalitetu vezani za rezervoar (Dodatak A 5.6), automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
 - Izveštaji izvan dokumenata koji prate nalog; visoka dostupnost.
-- Iz procedure Aditiviranje: uslužno aditiviranje aditivom kupca i pregled izmena receptura unazad.
+- Iz procedure Aditiviranje: uslužno aditiviranje aditivom kupca. (Pregled izmena receptura unazad postoji kao istorija izmena proizvoda, bez posebnog ekrana.)
 - Skenirane „Procedure rada" su pročitane prepoznavanjem teksta i upoređene sa poglavljem 3.7; nalazi su u `docs/poredjenje-sa-procedurama.md`. Nije svaka strana pregledana ručno.
 
 ## Skladište podataka
@@ -134,6 +164,6 @@ Poznata ograničenja:
 - Poruka u ERP može stići više puta (nikada nijednom); primalac mora da odbaci duplikat po oznaci poruke.
 - Odobrenje se šalje računaru protoka pre potvrde transakcije. Ako potvrda ne uspe, na uređaju ostaje odobrenje bez zapisa u bazi. Merni listić za takvo točenje se ne knjiži, samo se upisuje u dnevnik („merni listić bez otvorenog odobrenja"), a količinu operater unosi ručnom transakcijom. Obrnut slučaj (servis ugašen tokom točenja) se pri pokretanju prepoznaje i odobrenje se zatvara.
 - Odgovor klijentu se piše pre potvrde transakcije, pa se greška pri samoj potvrdi vidi u dnevniku servisa, ne u odgovoru.
-- Operacije se i dalje izvršavaju jedna po jedna, pa sme da radi samo jedan primerak servisa nad istom bazom.
+- Operacije se i dalje izvršavaju jedna po jedna, pa sme da radi samo jedan primerak servisa nad istom bazom. Verzija zapisa sprečava da drugi proces neprimetno prepiše red, ali ne čini rad sa dva primerka podržanim.
 
 **Memorija** (za isprobavanje i testove). Izmene važe odmah i ne vraćaju se unazad ako operacija pukne na pola. Snimak u fajl se uključuje podešavanjem `Persistence:SnapshotFile`.

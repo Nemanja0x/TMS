@@ -9,8 +9,8 @@ public record TankOverview(int TankId, string Name, int MaterialId, string Mater
 /// <summary>Upravljanje zalihama: sublot-ovi, knjiženje, poravnanje (3.8).</summary>
 public class StockService
 {
-    private readonly ITmsStore _store; private readonly Journal _journal; private readonly ITankGauging _gauging;
-    public StockService(ITmsStore store, Journal journal, ITankGauging gauging) { _store = store; _journal = journal; _gauging = gauging; }
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly ITankGauging _gauging; private readonly Audit _audit;
+    public StockService(ITmsStore store, Journal journal, ITankGauging gauging, Audit audit) { _store = store; _journal = journal; _gauging = gauging; _audit = audit; }
 
     public Sublot CreateSublot(Tank tank, decimal quantity, string origin, int? sourceTransactionId = null)
     {
@@ -82,7 +82,9 @@ public class StockService
     {
         var s = _store.Get<Sublot>(id);
         if (s.Closed) throw TmsException.Conflict("Sublot je zatvoren.");
+        var before = Audit.Copy(s);
         s.Active = active;
+        _audit.Updated(before, s);
         _journal.Write(LogCategory.Stock, $"Sublot {s.Number} postavljen kao {(active ? "aktivan" : "neaktivan")}.");
         return s;
     }
@@ -96,7 +98,9 @@ public class StockService
         var adj = _store.Add(new StockAdjustment { Kind = AdjustmentKind.SublotClosing, AtUtc = _journal.Now, TankId = s.TankId, MaterialId = s.MaterialId, SublotId = s.Id,
             PartnerId = partnerId, ProductId = productId, Quantity = s.RemainingQuantity, Note = note, Operator = _journal.Operator });
         _journal.Write(LogCategory.Stock, $"Zatvoren sublot {s.Number}; ostatak {s.RemainingQuantity:0.#} L15.");
+        var before = Audit.Copy(s);
         s.RemainingQuantity = 0; s.Closed = true; s.Active = false;
+        _audit.Updated(before, s);
         return adj;
     }
 
