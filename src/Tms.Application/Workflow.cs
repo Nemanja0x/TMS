@@ -44,7 +44,7 @@ public class LoadingService
             var tank = _store.Get<Tank>(assignment.TankId);
             if (tank.MaterialId != c.MaterialId) throw TmsException.Conflict($"Rezervoar {tank.Name} sadrži robu koja nije ista kao na nalogu.");
             if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu.");
-            if (_store.Set<MeterAuthorization>().ToList().Any(a => a.Open && a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id))
+            if (_store.Set<MeterAuthorization>().Any(a => a.Open && a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id))
                 throw TmsException.Conflict($"U rezervoar {tank.Name} je u toku prijem; istovremena otprema nije dozvoljena.");
             shares.Add(new TankShare(tank.Id, c.IsAdditive ? c.DosageMlPerM3 / 1_000_000m : c.Percent / 100m));
         }

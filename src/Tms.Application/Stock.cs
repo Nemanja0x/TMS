@@ -47,13 +47,14 @@ public class StockService
                 tx.Draws.Add(new SublotDraw { SublotId = sublot.Id, MaterialId = c.MaterialId, TankId = tankId.Value, Quantity = qty });
             }
         }
+        tx.PendingAssignment = tx.Unassigned.Count > 0;
     }
 
     /// <summary>Poništava efekat transakcije na zalihe.</summary>
     public void Reverse(Transaction tx)
     {
         foreach (var d in tx.Draws) { var s = _store.Find<Sublot>(d.SublotId); if (s is not null) s.RemainingQuantity += d.Quantity; }
-        tx.Draws.Clear(); tx.Unassigned.Clear();
+        tx.Draws.Clear(); tx.Unassigned.Clear(); tx.PendingAssignment = false;
         if (tx.CreatedSublotId is { } id && _store.Find<Sublot>(id) is { } created)
         {
             if (created.RemainingQuantity != created.ReceivedQuantity) throw TmsException.Conflict($"Sublot {created.Number} je već korišćen; transakcija se ne može poništiti.");
@@ -71,7 +72,7 @@ public class StockService
         var sublot = _store.Get<Sublot>(sublotId);
         if (sublot.MaterialId != materialId) throw new TmsException("Sublot sadrži drugi materijal.");
         Guard.Run(() => SublotAllocator.Draw(sublot, pending.Quantity));
-        tx.Unassigned.Remove(pending);
+        tx.Unassigned.Remove(pending); tx.PendingAssignment = tx.Unassigned.Count > 0;
         tx.Draws.Add(new SublotDraw { SublotId = sublot.Id, MaterialId = materialId, TankId = sublot.TankId, Quantity = pending.Quantity });
         _journal.Write(LogCategory.Stock, $"Transakciji {tx.Reference} ručno dodeljen sublot {sublot.Number}.", tx.ShipmentId);
         return tx;
@@ -99,8 +100,9 @@ public class StockService
         return adj;
     }
 
-    public decimal Booked(int tankId) => _store.Set<Sublot>().Where(s => s.TankId == tankId && !s.Closed).ToList().Sum(s => s.RemainingQuantity);
-    public decimal Unassigned(int tankId) => _store.Set<Transaction>().ToList().Where(t => !t.Reversed).SelectMany(t => t.Unassigned).Where(u => u.TankId == tankId).Sum(u => u.Quantity);
+    public decimal Booked(int tankId) => _store.Set<Sublot>().Where(s => s.TankId == tankId && !s.Closed).Sum(s => s.RemainingQuantity);
+    public List<Transaction> PendingAssignment() => _store.Set<Transaction>().Where(t => !t.Reversed && t.PendingAssignment).ToList();
+    public decimal Unassigned(int tankId) => PendingAssignment().SelectMany(t => t.Unassigned).Where(u => u.TankId == tankId).Sum(u => u.Quantity);
 
     public async Task<List<TankOverview>> OverviewAsync(CancellationToken ct = default)
     {

@@ -940,6 +940,11 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         .HasColumnType("text")
                         .HasColumnName("number");
 
+                    b.Property<List<int>>("OrderIds")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("order_ids");
+
                     b.Property<int?>("OriginalShipmentId")
                         .HasColumnType("integer")
                         .HasColumnName("original_shipment_id");
@@ -1014,6 +1019,11 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
 
                     b.HasIndex("ExternalId")
                         .HasDatabaseName("ix_shipments_external_id");
+
+                    b.HasIndex("OrderIds")
+                        .HasDatabaseName("ix_shipments_order_ids");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("OrderIds"), "gin");
 
                     b.HasIndex("VehicleId")
                         .HasDatabaseName("ix_shipments_vehicle_id");
@@ -1337,6 +1347,10 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         .HasColumnType("numeric(18,3)")
                         .HasColumnName("net_volume_l15");
 
+                    b.Property<bool>("PendingAssignment")
+                        .HasColumnType("boolean")
+                        .HasColumnName("pending_assignment");
+
                     b.Property<decimal>("PresetQuantity")
                         .HasPrecision(18, 3)
                         .HasColumnType("numeric(18,3)")
@@ -1378,6 +1392,9 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_transactions");
+
+                    b.HasIndex("PendingAssignment")
+                        .HasDatabaseName("ix_transactions_pending_assignment");
 
                     b.HasIndex("Reference")
                         .HasDatabaseName("ix_transactions_reference");

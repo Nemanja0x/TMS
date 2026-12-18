@@ -254,6 +254,8 @@ public class Shipment : Entity
     public DateTime? ValidTo { get; set; }
     public string? ErrorText { get; set; }
     public List<Segment> Segments { get; set; } = new();
+    /// <summary>Porudžbine na koje se nalog odnosi (izvedeno iz segmenata, da se nalozi jedne porudžbine nađu bez čitanja svih naloga).</summary>
+    public List<int> OrderIds { get; set; } = new();
 
     // Prijem i povraćaj
     public string? InternalNumber { get; set; }
@@ -306,6 +308,8 @@ public class Transaction : Entity
     public List<SublotDraw> Draws { get; set; } = new();
     /// <summary>Komponente za koje nije nađen sublot sa dovoljnom količinom (čeka ručnu dodelu).</summary>
     public List<SublotDraw> Unassigned { get; set; } = new();
+    /// <summary>Ima količinu koja čeka ručnu dodelu sublot-a (izvedeno iz liste iznad, radi brzog upita).</summary>
+    public bool PendingAssignment { get; set; }
     public int? CreatedSublotId { get; set; }
 }
 

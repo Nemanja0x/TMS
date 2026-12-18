@@ -48,11 +48,12 @@ public class TmsDbContext : DbContext
             e.OwnsMany(x => x.Segments, o => o.ToJson());
             e.OwnsOne(x => x.StartMeasurement, o => o.ToJson()); e.OwnsOne(x => x.EndMeasurement, o => o.ToJson());
             e.HasIndex(x => new { x.Type, x.Status }); e.HasIndex(x => x.ExternalId); e.HasIndex(x => x.VehicleId);
+            e.HasIndex(x => x.OrderIds).HasMethod("gin");
         });
         Map<Transaction>("transactions", e =>
         {
             e.OwnsMany(x => x.Draws, o => o.ToJson()); e.OwnsMany(x => x.Unassigned, o => o.ToJson());
-            e.HasIndex(x => x.ShipmentId); e.HasIndex(x => x.Reference);
+            e.HasIndex(x => x.ShipmentId); e.HasIndex(x => x.Reference); e.HasIndex(x => x.PendingAssignment);
         });
         Map<Sublot>("sublots", e => e.HasIndex(x => x.TankId));
         Map<StockAdjustment>("stock_adjustments");

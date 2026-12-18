@@ -366,6 +366,7 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                     valid_from = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     valid_to = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
                     error_text = table.Column<string>(type: "text", nullable: true),
+                    order_ids = table.Column<List<int>>(type: "integer[]", nullable: false),
                     internal_number = table.Column<string>(type: "text", nullable: true),
                     supplier_document_number = table.Column<string>(type: "text", nullable: true),
                     supplier_document_date = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
@@ -509,6 +510,7 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                     manual = table.Column<bool>(type: "boolean", nullable: false),
                     reversed = table.Column<bool>(type: "boolean", nullable: false),
                     fault_text = table.Column<string>(type: "text", nullable: true),
+                    pending_assignment = table.Column<bool>(type: "boolean", nullable: false),
                     created_sublot_id = table.Column<int>(type: "integer", nullable: true),
                     draws = table.Column<string>(type: "jsonb", nullable: true),
                     unassigned = table.Column<string>(type: "jsonb", nullable: true)
@@ -646,6 +648,12 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                 column: "external_id");
 
             migrationBuilder.CreateIndex(
+                name: "ix_shipments_order_ids",
+                table: "shipments",
+                column: "order_ids")
+                .Annotation("Npgsql:IndexMethod", "gin");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_shipments_type_status",
                 table: "shipments",
                 columns: new[] { "type", "status" });
@@ -659,6 +667,11 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                 name: "ix_sublots_tank_id",
                 table: "sublots",
                 column: "tank_id");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_transactions_pending_assignment",
+                table: "transactions",
+                column: "pending_assignment");
 
             migrationBuilder.CreateIndex(
                 name: "ix_transactions_reference",

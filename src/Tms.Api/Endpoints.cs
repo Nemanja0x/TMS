@@ -115,14 +115,14 @@ public static class Endpoints
         }
 
         // ---------- Porudžbine ----------
-        api.MapGet("/orders", (OrderType? type, ITmsStore s) => s.Set<Order>().Where(o => type == null || o.Type == type).OrderByDescending(o => o.Id).ToList());
+        api.MapGet("/orders", (OrderType? type, int? take, ITmsStore s) => s.Set<Order>().Where(o => type == null || o.Type == type).OrderByDescending(o => o.Id).Take(Math.Clamp(take ?? 500, 1, 5000)).ToList());
         api.MapPost("/orders", (Order o, OrderService svc) => { o.Id = 0; return svc.Save(o); }).Need(Permissions.OrdersEdit);
         api.MapPut("/orders/{id:int}", (int id, Order o, OrderService svc) => { o.Id = id; return svc.Save(o); }).Need(Permissions.OrdersEdit);
         api.MapDelete("/orders/{id:int}", (int id, OrderService svc) => { svc.Delete(id); return Results.NoContent(); }).Need(Permissions.OrdersEdit);
         api.MapPost("/orders/{id:int}/loaded", (int id, OrderService svc) => svc.SetLoaded(id)).Need(Permissions.OrdersEdit);
 
         // ---------- Nalozi ----------
-        api.MapGet("/shipments", (ShipmentType? type, ITmsStore s, Tms.Application.Directory d) => s.Set<Shipment>().Where(x => type == null || x.Type == type).OrderByDescending(x => x.Id).ToList()
+        api.MapGet("/shipments", (ShipmentType? type, int? take, ITmsStore s, Tms.Application.Directory d) => s.Set<Shipment>().Where(x => type == null || x.Type == type).OrderByDescending(x => x.Id).Take(Math.Clamp(take ?? 200, 1, 2000)).ToList()
             .Select(x => new { shipment = x, registration = d.Registration(x), driver = d.Name<Person>(x.DriverId), carrier = d.Name<Company>(x.CarrierId) }));
         api.MapGet("/shipments/{id:int}", (int id, ITmsStore s, Tms.Application.Directory d, QueueService q, Microsoft.Extensions.Options.IOptions<TmsOptions> options) =>
         {
@@ -226,7 +226,7 @@ public static class Endpoints
         api.MapPost("/rail/{id:int}/finalize", (int id, RailService rail, CancellationToken ct) => rail.FinalizeAsync(id, ct)).Need(Permissions.ReceiptsOperate);
 
         // ---------- Transfer iz rezervoara u rezervoar ----------
-        api.MapGet("/transfers", (ITmsStore s) => s.Set<TankTransfer>().OrderByDescending(t => t.Id).ToList());
+        api.MapGet("/transfers", (ITmsStore s) => s.Set<TankTransfer>().OrderByDescending(t => t.Id).Take(200).ToList());
         api.MapPost("/transfers", (TankTransfer t, TransferService svc) => { t.Id = 0; return svc.Save(t); }).Need(Permissions.ReceiptsOperate);
         api.MapPut("/transfers/{id:int}", (int id, TankTransfer t, TransferService svc) => { t.Id = id; return svc.Save(t); }).Need(Permissions.ReceiptsOperate);
         api.MapDelete("/transfers/{id:int}", (int id, TransferService svc) => { svc.Delete(id); return Results.NoContent(); }).Need(Permissions.ReceiptsOperate);
@@ -245,7 +245,7 @@ public static class Endpoints
         api.MapPost("/transfers/{id:int}/cancel", (int id, TransferService svc, IServiceProvider sp) => StopPump(svc.Cancel(id), sp)).Need(Permissions.ReceiptsOperate);
 
         // ---------- Prijem aditiva iz IBC kontejnera ----------
-        api.MapGet("/additive-receipts", (ITmsStore s) => s.Set<AdditiveReceipt>().OrderByDescending(r => r.Id).ToList());
+        api.MapGet("/additive-receipts", (ITmsStore s) => s.Set<AdditiveReceipt>().OrderByDescending(r => r.Id).Take(200).ToList());
         api.MapPost("/additive-receipts", (AdditiveReceipt r, AdditiveReceiptService svc, CancellationToken ct) => svc.CreateAsync(r, ct)).Need(Permissions.ReceiptsOperate);
         api.MapPost("/additive-receipts/{id:int}/start", async (int id, AdditiveReceiptService svc, IServiceProvider sp, CancellationToken ct) =>
         {
@@ -273,11 +273,11 @@ public static class Endpoints
         api.MapGet("/stock/sublots", (int? tankId, ITmsStore s) => s.Set<Sublot>().Where(x => tankId == null || x.TankId == tankId).OrderBy(x => x.TankId).ThenBy(x => x.CreatedUtc).ToList());
         api.MapPost("/stock/sublots/{id:int}/active", (int id, ActiveRequest r, StockService svc) => svc.SetActive(id, r.Active)).Need(Permissions.StockManage);
         api.MapPost("/stock/sublots/{id:int}/close", (int id, CloseSublotRequest r, StockService svc) => svc.Close(id, r.PartnerId, r.ProductId, r.Note)).Need(Permissions.StockManage);
-        api.MapGet("/stock/unassigned", (ITmsStore s) => s.Set<Transaction>().ToList().Where(t => !t.Reversed && t.Unassigned.Count > 0));
+        api.MapGet("/stock/unassigned", (StockService svc) => svc.PendingAssignment());
         api.MapPost("/stock/transactions/{id:int}/assign", (int id, AssignSublotRequest r, StockService svc) => svc.AssignSublot(id, r.MaterialId, r.SublotId)).Need(Permissions.StockManage);
         api.MapPost("/stock/reconcile/loss", (LossRequest r, StockService svc) => svc.ReconcileLoss(r.SublotId, r.Quantity, r.PartnerId, r.ProductId, r.Note)).Need(Permissions.StockManage);
         api.MapPost("/stock/reconcile/gain", (GainRequest r, StockService svc) => svc.ReconcileGain(r.TankId, r.Quantity, r.Note)).Need(Permissions.StockManage);
-        api.MapGet("/stock/adjustments", (ITmsStore s) => s.Set<StockAdjustment>().OrderByDescending(a => a.Id).ToList());
+        api.MapGet("/stock/adjustments", (ITmsStore s) => s.Set<StockAdjustment>().OrderByDescending(a => a.Id).Take(200).ToList());
 
         // ---------- Dokumenti, dnevnik, ERP ----------
         api.MapGet("/documents/{id:int}/html", (int id, ITmsStore s) =>
@@ -290,7 +290,7 @@ public static class Endpoints
         api.MapGet("/log", (LogCategory? category, int? take, ITmsStore s) => s.Set<LogEntry>().Where(l => category == null || l.Category == category).OrderByDescending(l => l.Id).Take(Math.Clamp(take ?? 200, 1, 1000)).ToList());
         api.MapPost("/erp/loading-orders", (ErpLoadingOrder dto, ErpInboundService svc, CancellationToken ct) => svc.ImportLoadingAsync(dto, ct)).Need(Permissions.Erp);
         api.MapPost("/erp/receipt-orders", (ErpReceiptOrder dto, ErpInboundService svc, CancellationToken ct) => svc.ImportReceiptAsync(dto, ct)).Need(Permissions.Erp);
-        api.MapGet("/erp/postings", (ITmsStore s) => s.Set<ErpPosting>().OrderByDescending(p => p.Id).ToList());
+        api.MapGet("/erp/postings", (ITmsStore s) => s.Set<ErpPosting>().OrderByDescending(p => p.Id).Take(200).ToList());
         api.MapPost("/erp/postings/{id:int}/retry", (int id, ErpOutbox outbox) => outbox.Retry(id)).Need(Permissions.Erp);
 
         // ---------- Simulator (samo kada je bar jedan port u simulaciji) ----------
