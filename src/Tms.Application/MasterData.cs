@@ -67,6 +67,9 @@ public class MasterDataService
         var stored = p.Id == 0 ? null : _store.Get<Person>(p.Id);
         if (stored is not null) Concurrency.Check(stored, p.Version);    // pre računanja heša
         p.PinHash = clearPin ? null : pin is not null ? PasswordHasher.Hash(pin) : stored?.PinHash;
+        // Blokada zbog pogrešnih unosa ostaje pri običnoj izmeni osobe; nov ili uklonjen PIN je skida.
+        var keepLock = stored is not null && !clearPin && pin is null;
+        p.PinFailedAttempts = keepLock ? stored!.PinFailedAttempts : 0; p.PinLockedUntilUtc = keepLock ? stored!.PinLockedUntilUtc : null;
         return Upsert(p, p.FullName);
     }
     public TransportUnit Save(TransportUnit u)

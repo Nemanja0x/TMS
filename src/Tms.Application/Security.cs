@@ -53,8 +53,18 @@ public static class PasswordHasher
 public class SecurityOptions
 {
     public PasswordPolicy Password { get; set; } = new();
+    public PinPolicy Pin { get; set; } = new();
     /// <summary>Koliko dana se čuva zapis o prijavama i odjavama; 0 = trajno.</summary>
     public int SignInRetentionDays { get; set; } = 0;
+}
+
+/// <summary>Ograničenje pogrešnih unosa PIN-a u čekaonici.</summary>
+public class PinPolicy
+{
+    /// <summary>Posle koliko uzastopnih pogrešnih unosa se PIN blokira; 0 = bez ograničenja.</summary>
+    public int MaxAttempts { get; set; } = 5;
+    /// <summary>Koliko minuta traje blokada (najmanje 1). Dispečer je može skinuti i ranije.</summary>
+    public int LockMinutes { get; set; } = 5;
 }
 
 /// <summary>
@@ -71,6 +81,14 @@ public class PasswordPolicy
     public bool RequireSymbol { get; set; } = false;
     /// <summary>Odbija najčešće lozinke i njihove očigledne varijante (kratka ugrađena lista, ne baza procurelih lozinki).</summary>
     public bool RejectCommon { get; set; } = true;
+    /// <summary>Korisnik kome je lozinku postavio neko drugi (nov nalog, reset) mora da je promeni pri prvoj prijavi.</summary>
+    public bool ChangeOnFirstLogin { get; set; } = true;
+    /// <summary>Posle koliko dana lozinka ističe i mora se promeniti; 0 = ne ističe.</summary>
+    public int MaxAgeDays { get; set; } = 90;
+    /// <summary>Koliko dana pre isteka se korisnik upozorava pri prijavi.</summary>
+    public int WarnDays { get; set; } = 14;
+    /// <summary>Koliko prethodnih lozinki se pamti i ne sme ponoviti; 0 = bez istorije.</summary>
+    public int History { get; set; } = 5;
 
     public int EffectiveMinLength => Math.Max(LowestMinLength, MinLength);
 
@@ -93,6 +111,7 @@ public class PasswordPolicy
         if (RequireSymbol) parts.Add("znak koji nije slovo ni cifra");
         parts.Add("bez korisničkog imena, imena i prezimena");
         if (RejectCommon) parts.Add("ne sme biti česta lozinka");
+        if (History > 0) parts.Add($"ne sme biti nijedna od prethodnih {History}");
         return string.Join(", ", parts);
     }
 
@@ -203,7 +222,11 @@ public static class ApiJson
     }
 }
 
-public record UserInfo(int Id, string Username, string FirstName, string LastName, int RoleId, string Role, bool Active, DateTime? LastLoginUtc, IReadOnlyList<string> Permissions, int Version);
+/// <param name="MustChangePassword">Korisnik ne može da nastavi rad dok ne promeni lozinku (postavio ju je neko drugi ili je istekla).</param>
+/// <param name="PasswordExpiresUtc">Kada lozinka ističe; prazno ako lozinke ne ističu.</param>
+/// <param name="PasswordNotice">Poruka za korisnika o lozinci (mora se promeniti, ističe uskoro); prazno ako nema šta da se kaže.</param>
+public record UserInfo(int Id, string Username, string FirstName, string LastName, int RoleId, string Role, bool Active, DateTime? LastLoginUtc, IReadOnlyList<string> Permissions, int Version,
+    bool MustChangePassword = false, DateTime? PasswordExpiresUtc = null, string? PasswordNotice = null);
 public record UserInput(string Username, string FirstName, string LastName, int RoleId, bool Active, string? Password, int Version = 0);
 
 /// <summary>Korisnici, role i prijava (3.11.4, 3.11.5).</summary>
@@ -212,16 +235,50 @@ public class UserService
     public const int MaxFailedAttempts = 5;
     private static readonly TimeSpan LockTime = TimeSpan.FromMinutes(5);
     private static readonly ConcurrentDictionary<string, (int Count, DateTime Until)> Failures = new();
-    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit; private readonly SignInLog _signIns; private readonly PasswordPolicy _policy;
-    public UserService(ITmsStore store, Journal journal, Audit audit, SignInLog signIns, IOptions<SecurityOptions> options)
-    { _store = store; _journal = journal; _audit = audit; _signIns = signIns; _policy = options.Value.Password; }
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit; private readonly SignInLog _signIns; private readonly PasswordPolicy _policy; private readonly IOperatorContext _operator;
+    public UserService(ITmsStore store, Journal journal, Audit audit, SignInLog signIns, IOptions<SecurityOptions> options, IOperatorContext op)
+    { _store = store; _journal = journal; _audit = audit; _signIns = signIns; _policy = options.Value.Password; _operator = op; }
 
     public PasswordPolicy Policy => _policy;
 
     public UserInfo Info(User u)
     {
         var role = _store.Find<Role>(u.RoleId);
-        return new UserInfo(u.Id, u.Username, u.FirstName, u.LastName, u.RoleId, role?.Name ?? "-", u.Active, u.LastLoginUtc, role?.Permissions.ToList() ?? new List<string>(), u.Version);
+        return new UserInfo(u.Id, u.Username, u.FirstName, u.LastName, u.RoleId, role?.Name ?? "-", u.Active, u.LastLoginUtc, role?.Permissions.ToList() ?? new List<string>(), u.Version,
+            MustChange(u), PasswordExpiresUtc(u), PasswordNotice(u));
+    }
+
+    // ----- Lozinka: obavezna promena, istek, istorija -----
+    public DateTime? PasswordExpiresUtc(User u) => _policy.MaxAgeDays > 0 && u.PasswordChangedUtc is { } changed ? changed.AddDays(_policy.MaxAgeDays) : null;
+    public bool PasswordExpired(User u) => PasswordExpiresUtc(u) is { } expires && expires <= _journal.Now;
+    /// <summary>Korisnik ne može da radi ništa osim promene lozinke: postavio mu ju je neko drugi ili je istekla.</summary>
+    public bool MustChange(User u) => u.MustChangePassword || PasswordExpired(u);
+    public string? PasswordNotice(User u)
+    {
+        if (u.MustChangePassword) return "Ova lozinka vam je dodeljena. Pre nastavka rada postavite svoju.";
+        if (PasswordExpiresUtc(u) is not { } expires) return null;
+        var days = (int)Math.Ceiling((expires - _journal.Now).TotalDays);
+        return days <= 0 ? $"Lozinka je istekla (važi {_policy.MaxAgeDays} dana). Pre nastavka rada postavite novu."
+            : days <= _policy.WarnDays ? $"Lozinka ističe za {days} {(days == 1 ? "dan" : "dana")}." : null;
+    }
+
+    /// <summary>
+    /// Postavlja lozinku po pravilima: ne sme biti trenutna ni jedna od zapamćenih prethodnih. Kada je postavlja neko drugi
+    /// (<paramref name="own"/> = false), korisnik mora da je promeni pri prvoj prijavi.
+    /// </summary>
+    private void SetPassword(User user, string? password, bool own)
+    {
+        _policy.Check(password, user.Username, user.FirstName, user.LastName);
+        var history = Math.Max(0, _policy.History);
+        if (user.PasswordHash.Length > 0)
+        {
+            if (PasswordHasher.Verify(password!, user.PasswordHash)) throw new TmsException("Nova lozinka mora biti različita od trenutne.");
+            if (user.PasswordHistory.Take(history).Any(old => PasswordHasher.Verify(password!, old))) throw new TmsException($"Nova lozinka ne sme biti nijedna od prethodnih {history}.");
+            user.PasswordHistory = user.PasswordHistory.Prepend(user.PasswordHash).Take(history).ToList();       // nova lista, da skladište vidi izmenu
+        }
+        user.PasswordHash = PasswordHasher.Hash(password!);
+        user.PasswordChangedUtc = _journal.Now;
+        user.MustChangePassword = !own && _policy.ChangeOnFirstLogin;
     }
     public List<UserInfo> List() => _store.Set<User>().OrderBy(u => u.Username).ToList().Select(Info).ToList();
 
@@ -244,6 +301,7 @@ public class UserService
         }
         Failures.TryRemove(key, out _);
         user.LastLoginUtc = _journal.Now;
+        user.PasswordChangedUtc ??= _journal.Now;              // nalog iz vremena pre roka važenja: rok teče od prve prijave
         _signIns.Record(SignInEventKind.SignedIn, user.Id, user.Username);
         _journal.Write(LogCategory.System, $"Prijavljen korisnik {user.Username}.");
         return Info(user);
@@ -268,8 +326,9 @@ public class UserService
         User user;
         if (id == 0)
         {
-            _policy.Check(input.Password, username, input.FirstName, input.LastName);
-            user = _store.Add(new User { Username = username, FirstName = input.FirstName, LastName = input.LastName, RoleId = role.Id, Active = true, PasswordHash = PasswordHasher.Hash(input.Password!) });
+            user = new User { Username = username, FirstName = input.FirstName, LastName = input.LastName, RoleId = role.Id, Active = true };
+            SetPassword(user, input.Password, own: false);
+            _store.Add(user);
             _audit.Created(user);
             _journal.Write(LogCategory.Operator, $"Dodat korisnik {user.Username} (uloga {role.Name}).");
         }
@@ -281,7 +340,7 @@ public class UserService
             var losesAdmin = (!input.Active || !role.Permissions.Contains(Permissions.UsersManage)) && IsLastAdmin(user);
             if (losesAdmin) throw TmsException.Conflict("Ovo je poslednji aktivan korisnik sa pravom upravljanja korisnicima.");
             user.Username = username; user.FirstName = input.FirstName; user.LastName = input.LastName; user.RoleId = role.Id; user.Active = input.Active;
-            if (!string.IsNullOrEmpty(input.Password)) { _policy.Check(input.Password, username, input.FirstName, input.LastName); user.PasswordHash = PasswordHasher.Hash(input.Password); _journal.Write(LogCategory.Operator, $"Promenjena lozinka korisniku {user.Username}."); }
+            if (!string.IsNullOrEmpty(input.Password)) { SetPassword(user, input.Password, own: _operator.UserId == user.Id); _journal.Write(LogCategory.Operator, $"Promenjena lozinka korisniku {user.Username}."); }
             _audit.Updated(before, user);
             _journal.Write(LogCategory.Operator, $"Izmenjen korisnik {user.Username}.");
         }
@@ -297,10 +356,8 @@ public class UserService
     {
         var user = _store.Get<User>(userId);
         if (!PasswordHasher.Verify(current ?? "", user.PasswordHash)) throw new TmsException("Trenutna lozinka nije ispravna.", 403);
-        _policy.Check(next, user.Username, user.FirstName, user.LastName);
-        if (PasswordHasher.Verify(next!, user.PasswordHash)) throw new TmsException("Nova lozinka mora biti različita od trenutne.");
         var before = Audit.Copy(user);
-        user.PasswordHash = PasswordHasher.Hash(next!);
+        SetPassword(user, next, own: true);
         _audit.Updated(before, user);
         _journal.Write(LogCategory.Operator, $"Korisnik {user.Username} je promenio svoju lozinku.");
     }
@@ -357,7 +414,10 @@ public class UserService
         try { _policy.Check(password, "admin"); }
         catch (TmsException ex) { throw new TmsException("Početna lozinka administratora (Security:InitialAdminPassword) nije prihvaćena. " + ex.Message, 400, ex.Details); }
         var adminRole = _store.Set<Role>().ToList().First(r => r.Permissions.Contains(Permissions.UsersManage));
-        _store.Add(new User { Username = "admin", FirstName = "Administrator", LastName = "sistema", RoleId = adminRole.Id, PasswordHash = PasswordHasher.Hash(password) });
+        // Početnu lozinku zna onaj ko je podešavao servis (stoji u podešavanjima ili u konzoli), pa je administrator menja pri prvoj prijavi.
+        var admin = new User { Username = "admin", FirstName = "Administrator", LastName = "sistema", RoleId = adminRole.Id };
+        SetPassword(admin, password, own: false);
+        _store.Add(admin);
         _journal.Write(LogCategory.System, "Kreiran početni korisnik 'admin'.");
         return generated ? password : null;
     }

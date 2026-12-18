@@ -11,9 +11,9 @@ public record KioskSegment(int Compartment, string Product, decimal QuantityL15,
 public class QueueService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir;
-    private readonly IFieldDevices _devices; private readonly IPresetController _controller; private readonly DocumentService _documents; private readonly Audit _audit;
-    public QueueService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, IPresetController controller, DocumentService documents, Audit audit)
-    { _store = store; _journal = journal; _dir = dir; _devices = devices; _controller = controller; _documents = documents; _audit = audit; }
+    private readonly IFieldDevices _devices; private readonly IPresetController _controller; private readonly DocumentService _documents; private readonly Audit _audit; private readonly PinPolicy _pinPolicy;
+    public QueueService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, IPresetController controller, DocumentService documents, Audit audit, Microsoft.Extensions.Options.IOptions<SecurityOptions> security)
+    { _store = store; _journal = journal; _dir = dir; _devices = devices; _controller = controller; _documents = documents; _audit = audit; _pinPolicy = security.Value.Pin; }
 
     public QueueSettings Settings() => _store.Set<QueueSettings>().FirstOrDefault() ?? _store.Add(new QueueSettings());
     // Uslov "otvorena stavka" je napisan nad statusom da ga baza može izvršiti; završene stavke se ne čitaju.
@@ -64,8 +64,41 @@ public class QueueService
     {
         var s = _store.Get<Shipment>(shipmentId);
         var driver = _store.Find<Person>(s.DriverId);
-        if (driver is { HasPin: true } && !PasswordHasher.Verify((pin ?? "").Trim(), driver.PinHash!)) throw new TmsException("PIN nije ispravan.", 403);
+        if (driver is { HasPin: true }) CheckPin(driver, pin);
         return await EnqueueAsync(shipmentId, false, ct);
+    }
+
+    /// <summary>
+    /// Provera PIN-a sa ograničenjem pokušaja: posle dozvoljenog broja uzastopnih pogrešnih unosa PIN se blokira na zadato vreme.
+    /// Brojač i blokada se čuvaju uz osobu, pa važe i posle ponovnog pokretanja servisa i ostaju i kada se zahtev odbije.
+    /// </summary>
+    private void CheckPin(Person driver, string? pin)
+    {
+        var now = _journal.Now;
+        if (driver.PinLockedUntilUtc is { } until && until > now)
+            throw new TmsException($"PIN je blokiran zbog previše pogrešnih unosa. Pokušajte ponovo za {Math.Max(1, (int)Math.Ceiling((until - now).TotalMinutes))} min ili se obratite dispečeru.", 429);
+        if (PasswordHasher.Verify((pin ?? "").Trim(), driver.PinHash!)) { driver.PinFailedAttempts = 0; driver.PinLockedUntilUtc = null; return; }
+        if (_pinPolicy.MaxAttempts <= 0) throw new TmsException("PIN nije ispravan.", 403);
+        driver.PinFailedAttempts++; driver.PinLockedUntilUtc = null;
+        var left = _pinPolicy.MaxAttempts - driver.PinFailedAttempts;
+        if (left > 0) throw new TmsException($"PIN nije ispravan. Preostalo pokušaja: {left}.", 403) { KeepChanges = true };
+        var minutes = Math.Max(1, _pinPolicy.LockMinutes);
+        driver.PinFailedAttempts = 0; driver.PinLockedUntilUtc = now.AddMinutes(minutes);
+        _journal.Write(LogCategory.System, $"PIN vozača {driver.FullName} je blokiran na {minutes} min posle {_pinPolicy.MaxAttempts} pogrešnih unosa.");
+        throw new TmsException($"PIN nije ispravan. Unos je blokiran na {minutes} min; dispečer ga može odblokirati ranije.", 403) { KeepChanges = true };
+    }
+
+    /// <summary>Dispečer skida blokadu PIN-a pre isteka (vozač se javio i potvrđen je njegov identitet).</summary>
+    public Person UnlockPin(int personId)
+    {
+        var person = _store.Get<Person>(personId); var until = person.PinLockedUntilUtc;
+        person.PinFailedAttempts = 0; person.PinLockedUntilUtc = null;
+        if (until is not null && until > _journal.Now)
+        {
+            _audit.Updated(person, new List<AuditChange> { new() { Field = "pinLockedUntilUtc", Old = until.Value.ToString("yyyy-MM-dd HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture), New = null } });
+            _journal.Write(LogCategory.Operator, $"Skinuta blokada PIN-a vozača {person.FullName}.");
+        }
+        return person;
     }
 
     /// <summary>Dodavanje naloga u red (iz čekaonice ili ručno od strane operatera, opciono sa prioritetom).</summary>

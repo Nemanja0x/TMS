@@ -782,9 +782,17 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         .HasColumnType("text")
                         .HasColumnName("last_name");
 
+                    b.Property<int>("PinFailedAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("pin_failed_attempts");
+
                     b.Property<string>("PinHash")
                         .HasColumnType("text")
                         .HasColumnName("pin_hash");
+
+                    b.Property<DateTime?>("PinLockedUntilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pin_locked_until_utc");
 
                     b.Property<string>("Type")
                         .IsRequired()
@@ -1827,10 +1835,23 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         .HasColumnType("text")
                         .HasColumnName("last_name");
 
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("boolean")
+                        .HasColumnName("must_change_password");
+
+                    b.Property<DateTime?>("PasswordChangedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("password_changed_utc");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("password_hash");
+
+                    b.Property<List<string>>("PasswordHistory")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("password_history");
 
                     b.Property<int>("RoleId")
                         .HasColumnType("integer")
