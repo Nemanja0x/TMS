@@ -28,6 +28,7 @@ public static class InfrastructureRegistration
     public static IServiceCollection AddTmsInfrastructure(this IServiceCollection services, IConfiguration config)
     {
         services.Configure<TmsOptions>(config.GetSection("Tms"));
+        services.Configure<SecurityOptions>(config.GetSection("Security"));
         // Skladište: "Memory" (podrazumevano, za simulaciju i razvoj) ili "Postgres".
         if (string.Equals(config["Persistence:Provider"], "Postgres", StringComparison.OrdinalIgnoreCase))
         {

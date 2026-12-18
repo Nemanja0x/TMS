@@ -41,7 +41,7 @@ U `C:\TMS` napraviti `appsettings.Production.json`:
   "ConnectionStrings": { "Tms": "Host=localhost;Database=tms;Username=tms;Password=ovde-jaka-lozinka" },
   "Integration": { "Mode": "Simulation" },
   "Seed": { "Demo": false },
-  "Security": { "InitialAdminPassword": "ovde-pocetna-lozinka-za-admin" },
+  "Security": { "InitialAdminPassword": "<početna lozinka administratora, po pravilima ispod>" },
   "Swagger": { "Enabled": false }
 }
 ```
@@ -49,7 +49,9 @@ U `C:\TMS` napraviti `appsettings.Production.json`:
 - `Integration:Mode` ostaje `Simulation` dok se ne napišu produkcioni adapteri; portovi se u produkciju prebacuju jedan po jedan.
 - Periodično snimanje merenja rezervoara je uključeno na 15 minuta (`Tms:TankSnapshotIntervalMinutes`), a merenja se čuvaju trajno (`Tms:TankSnapshotRetentionDays` = 0). Dok port `TankGauging` nema produkcioni adapter, a nije u simulaciji, merenja se ne snimaju i to se jednom upisuje u dnevnik.
 - `Seed:Demo` na `false` znači praznu bazu, bez demo podataka. Tada se ne učitava ni konfiguracija terminala Niš (rezervoari, ostrva, ruke); unosi se kroz ekrane ili API. Ako je potrebna gotova konfiguracija bez demo naloga, to treba posebno napraviti.
+- Početna lozinka administratora mora da ispuni pravila za lozinke: najmanje 10 znakova, veliko i malo slovo i cifra, bez reči „admin" i bez čestih lozinki. Ako ih ne ispunjava, servis se ne pokreće i u dnevniku piše zašto. Pravila se menjaju u `Security:Password` (videti README).
 - Lozinke ne treba držati u fajlu duže nego što mora: posle prve prijave promeniti lozinku korisnika `admin` i obrisati `InitialAdminPassword`.
+- Zapis o prijavama i odjavama se čuva trajno; rok se zadaje u `Security:SignInRetentionDays`.
 
 ## 5. Registracija servisa
 
@@ -65,7 +67,7 @@ Skripta registruje servis `TMS`, podešava automatsko pokretanje i ponovno pokre
 
 Servis ne sme biti dostupan operaterima preko običnog HTTP-a, jer kolačić prijave putuje nezaštićen. Dve mogućnosti:
 
-- ispred servisa postaviti IIS ili drugi posrednik koji prima HTTPS i prosleđuje na `http://localhost:5080`;
+- ispred servisa postaviti IIS ili drugi posrednik koji prima HTTPS i prosleđuje na `http://localhost:5080`. Posrednik treba da šalje zaglavlja `X-Forwarded-For` i `X-Forwarded-Proto`; servis ih prihvata samo od posrednika na istoj mašini i iz njih uzima adresu klijenta za zapis o prijavama. Ako je posrednik na drugoj mašini, u zapisu će stajati njegova adresa;
 - ili servisu dati sertifikat i adresu `https://...` kroz podešavanja Kestrel-a.
 
 ## 7. Rezervne kopije
@@ -74,4 +76,4 @@ Sve stanje je u bazi `tms`. Redovno praviti kopiju alatom `pg_dump` i povremeno 
 
 ## 8. Nadogradnja
 
-Zaustaviti servis, zameniti sadržaj `C:\TMS` novom objavom (sačuvati `appsettings.Production.json`), pokrenuti servis. Nove migracije se primenjuju pri pokretanju. Pre nadogradnje napraviti rezervnu kopiju baze. Nadogradnja baze iz faze 3 na fazu 4 (verzije zapisa, istorija izmena, merenja rezervoara) je isprobana nad bazom sa podacima, na Linux-u.
+Zaustaviti servis, zameniti sadržaj `C:\TMS` novom objavom (sačuvati `appsettings.Production.json`), pokrenuti servis. Nove migracije se primenjuju pri pokretanju. Pre nadogradnje napraviti rezervnu kopiju baze. Nadogradnja baze iz faze 3 na fazu 4 (verzije zapisa, istorija izmena, merenja rezervoara) je isprobana nad bazom sa podacima, na Linux-u; isto važi za nadogradnju kojom se PIN-ovi vozača prevode u heš. Ta nadogradnja ima dva koraka: migracija sklanja čitljive PIN-ove u privremenu kolonu, a servis ih pri prvom pokretanju prevodi u heš i kolonu briše (i kada je `AutoMigrate` isključen). Rezervne kopije napravljene pre toga i dalje sadrže čitljive PIN-ove, pa ih treba čuvati kao poverljive ili posle provere obrisati.

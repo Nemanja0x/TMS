@@ -22,7 +22,7 @@ public class InMemoryStore : ITmsStore, IStoreBootstrap
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false, Converters = { new JsonStringEnumConverter() } };
     private static readonly Type[] EntityTypes = typeof(Entity).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(Entity)) && !t.IsAbstract).ToArray();
     /// <summary>Zapisi koji se samo dodaju ili ih menja jedino sistem; za njih se verzija ne prati (štedi poređenje velikih skupova).</summary>
-    private static readonly HashSet<Type> Unversioned = new() { typeof(LogEntry), typeof(Document), typeof(AuditEntry), typeof(TankSnapshot) };
+    private static readonly HashSet<Type> Unversioned = new() { typeof(LogEntry), typeof(Document), typeof(AuditEntry), typeof(TankSnapshot), typeof(SignInEvent) };
     private readonly Dictionary<Entity, string> _baseline = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<Type> _touched = new();
 
@@ -116,6 +116,17 @@ public class InMemoryStore : ITmsStore, IStoreBootstrap
         _lastWrite = DateTime.UtcNow;
     }
 
+    /// <summary>Snimak napravljen dok se PIN čuvao čitljiv: pri učitavanju se prevodi u heš, a čitljiva vrednost se više ne upisuje.</summary>
+    private static void HashLegacyPins(JsonElement persons, IList loaded)
+    {
+        foreach (var item in persons.EnumerateArray())
+        {
+            if (!item.TryGetProperty("Pin", out var pin) || pin.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(pin.GetString())) continue;
+            var id = item.GetProperty("Id").GetInt32();
+            if (loaded.Cast<Person>().FirstOrDefault(p => p.Id == id) is { HasPin: false } person) person.PinHash = PasswordHasher.Hash(pin.GetString()!.Trim());
+        }
+    }
+
     private void Load()
     {
         var data = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllText(_snapshotPath!), Json) ?? new();
@@ -123,6 +134,7 @@ public class InMemoryStore : ITmsStore, IStoreBootstrap
         {
             if (!data.TryGetValue(t.Name, out var element)) continue;
             var list = (IList)element.Deserialize(typeof(List<>).MakeGenericType(t), Json)!;
+            if (t == typeof(Person)) HashLegacyPins(element, list);
             _sets[t] = list;
             _nextId[t] = list.Cast<Entity>().Select(e => e.Id).DefaultIfEmpty(0).Max();
             foreach (Entity e in list)

@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using System.Text.Json.Serialization.Metadata;
+using Microsoft.Extensions.Options;
 using Tms.Domain;
 
 namespace Tms.Application;
@@ -47,17 +49,174 @@ public static class PasswordHasher
     }
 }
 
+/// <summary>Podešavanja bezbednosti (odeljak Security u podešavanjima).</summary>
+public class SecurityOptions
+{
+    public PasswordPolicy Password { get; set; } = new();
+    /// <summary>Koliko dana se čuva zapis o prijavama i odjavama; 0 = trajno.</summary>
+    public int SignInRetentionDays { get; set; } = 0;
+}
+
+/// <summary>
+/// Pravila za lozinke korisnika. Važe pri postavljanju i promeni lozinke; postojeće lozinke ostaju dok se ne promene.
+/// Dužina nosi najviše, pa je najmanja dozvoljena vrednost 8 bez obzira na podešavanje.
+/// </summary>
+public class PasswordPolicy
+{
+    public const int MaxLength = 128, LowestMinLength = 8, MinDistinct = 5;
+    public int MinLength { get; set; } = 10;
+    public bool RequireUppercase { get; set; } = true;
+    public bool RequireLowercase { get; set; } = true;
+    public bool RequireDigit { get; set; } = true;
+    public bool RequireSymbol { get; set; } = false;
+    /// <summary>Odbija najčešće lozinke i njihove očigledne varijante (kratka ugrađena lista, ne baza procurelih lozinki).</summary>
+    public bool RejectCommon { get; set; } = true;
+
+    public int EffectiveMinLength => Math.Max(LowestMinLength, MinLength);
+
+    private static readonly HashSet<string> Common = new(StringComparer.Ordinal)
+    {
+        "password", "passw0rd", "lozinka", "sifra", "qwerty", "qwertz", "qwertyuiop", "qwertzuiop", "asdfgh", "asdfghjkl", "zxcvbnm", "admin", "administrator",
+        "welcome", "dobrodosli", "letmein", "iloveyou", "volimte", "monkey", "dragon", "master", "superman", "football", "fudbal", "partizan", "zvezda", "crvenazvezda",
+        "beograd", "srbija", "terminal", "siterminal", "changeme", "promeni", "promenime", "korisnik", "operater", "dispecer", "test", "testtest", "abc", "abcd", "abcdef",
+        "1q2w3e", "1q2w3e4r", "1q2w3e4r5t", "1qaz2wsx", "zaq12wsx", "q1w2e3r4", "aa", "aaa",
+        "123456", "1234567", "12345678", "123456789", "1234567890", "0123456789", "987654321", "111111", "000000", "123123", "112233"
+    };
+
+    /// <summary>Opis pravila za prikaz korisniku.</summary>
+    public string Describe()
+    {
+        var parts = new List<string> { $"najmanje {EffectiveMinLength} znakova" };
+        if (RequireUppercase) parts.Add("veliko slovo");
+        if (RequireLowercase) parts.Add("malo slovo");
+        if (RequireDigit) parts.Add("cifra");
+        if (RequireSymbol) parts.Add("znak koji nije slovo ni cifra");
+        parts.Add("bez korisničkog imena, imena i prezimena");
+        if (RejectCommon) parts.Add("ne sme biti česta lozinka");
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>Šta lozinka ne ispunjava; prazna lista znači da je u redu. <paramref name="personal"/> su korisničko ime, ime i prezime.</summary>
+    public List<string> Problems(string? password, params string?[] personal)
+    {
+        var problems = new List<string>(); password ??= "";
+        if (password.Length < EffectiveMinLength) problems.Add($"mora imati najmanje {EffectiveMinLength} znakova");
+        if (password.Length > MaxLength) problems.Add($"sme imati najviše {MaxLength} znakova");
+        if (RequireUppercase && !password.Any(char.IsUpper)) problems.Add("mora sadržati veliko slovo");
+        if (RequireLowercase && !password.Any(char.IsLower)) problems.Add("mora sadržati malo slovo");
+        if (RequireDigit && !password.Any(char.IsDigit)) problems.Add("mora sadržati cifru");
+        if (RequireSymbol && !password.Any(c => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c))) problems.Add("mora sadržati znak koji nije slovo ni cifra");
+        if (password.Length > 0 && password.Distinct().Count() < MinDistinct) problems.Add($"mora imati bar {MinDistinct} različitih znakova");
+        var lower = password.ToLowerInvariant();
+        if (personal.Any(x => x?.Trim() is { Length: >= 4 } part && lower.Contains(part.ToLowerInvariant()))) problems.Add("ne sme sadržati korisničko ime, ime ili prezime");
+        if (RejectCommon && IsCommon(lower)) problems.Add("ne sme biti česta lozinka ili njena varijanta");
+        return problems;
+    }
+
+    /// <summary>Česta lozinka ili njena varijanta: poredi se bez znakova i bez cifara na početku i kraju ("Lozinka123!" je "lozinka").</summary>
+    private static bool IsCommon(string lower)
+    {
+        var plain = new string(lower.Where(char.IsLetterOrDigit).Select(c => c switch { 'š' => 's', 'đ' => 'd', 'č' or 'ć' => 'c', 'ž' => 'z', _ => c }).ToArray());
+        var core = plain.Trim("0123456789".ToCharArray());
+        return Common.Contains(plain) || Common.Contains(core);
+    }
+
+    public void Check(string? password, params string?[] personal)
+    {
+        var problems = Problems(password, personal);
+        if (problems.Count > 0) throw new TmsException("Lozinka ne ispunjava pravila: " + string.Join("; ", problems) + ".", 400, problems);
+    }
+
+    /// <summary>Nasumična lozinka koja ispunjava pravila (za početnog administratora).</summary>
+    public string Generate(params string?[] personal)
+    {
+        const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-_#";      // bez znakova koji se lako pomešaju (0/O, 1/l/I)
+        var length = Math.Max(16, EffectiveMinLength);
+        while (true)
+        {
+            var candidate = new string(Enumerable.Range(0, length).Select(_ => alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)]).ToArray());
+            if (Problems(candidate, personal).Count == 0) return candidate;
+        }
+    }
+}
+
+/// <summary>PIN osobe (vozača): 4 do 8 cifara. Čuva se samo heš.</summary>
+public static class PinRules
+{
+    public static string Check(string? pin)
+    {
+        var value = (pin ?? "").Trim();
+        if (value.Length is < 4 or > 8 || !value.All(c => c is >= '0' and <= '9')) throw new TmsException("PIN mora imati 4 do 8 cifara.");
+        return value;
+    }
+}
+
+/// <summary>Kada je sledeće čišćenje zapisa o prijavama na redu (jedno stanje za ceo servis).</summary>
+public class SignInLogClock { public DateTime? NextCleanupUtc { get; set; } }
+
+/// <summary>Zapis o prijavama i odjavama: uspešne prijave, odjave, neuspeli pokušaji i zaključavanja, sa adresom klijenta.</summary>
+public class SignInLog
+{
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly IOperatorContext _operator; private readonly SecurityOptions _options; private readonly SignInLogClock _clock;
+    public SignInLog(ITmsStore store, Journal journal, IOperatorContext op, IOptions<SecurityOptions> options, SignInLogClock clock)
+    { _store = store; _journal = journal; _operator = op; _options = options.Value; _clock = clock; }
+
+    private static string? Cut(string? value, int max) => string.IsNullOrWhiteSpace(value) ? null : value.Trim().Length > max ? value.Trim()[..max] : value.Trim();
+
+    /// <summary>Korisničko ime se čuva malim slovima i skraćeno, da se pokušaji za isto ime mogu naći bez obzira na to kako je uneto.</summary>
+    public SignInEvent Record(SignInEventKind kind, int? userId, string? username, string? reason = null) => _store.Add(new SignInEvent
+    {
+        AtUtc = _journal.Now, Kind = kind, UserId = userId, Username = Cut(username, 64)?.ToLowerInvariant() ?? "", ClientAddress = Cut(_operator.ClientAddress, 64), ClientAgent = Cut(_operator.ClientAgent, 200), Reason = reason
+    });
+
+    public List<SignInEvent> Query(int? userId, string? username, SignInEventKind? kind, DateTime? from, DateTime? to, int take)
+    {
+        var q = _store.Set<SignInEvent>().AsQueryable();
+        if (userId is not null) q = q.Where(e => e.UserId == userId);
+        if (!string.IsNullOrWhiteSpace(username)) { var name = username.Trim().ToLowerInvariant(); q = q.Where(e => e.Username == name); }
+        if (kind is not null) q = q.Where(e => e.Kind == kind);
+        if (from is not null) { var f = Audit.Utc(from.Value); q = q.Where(e => e.AtUtc >= f); }
+        if (to is not null) { var t = Audit.Utc(to.Value); q = q.Where(e => e.AtUtc <= t); }
+        return q.OrderByDescending(e => e.Id).Take(Math.Clamp(take, 1, 1000)).ToList();
+    }
+
+    /// <summary>Poziva se iz takta servisa: jednom dnevno briše zapise starije od roka čuvanja (ako je rok zadat).</summary>
+    public void Tick()
+    {
+        if (_options.SignInRetentionDays <= 0) return;
+        var now = _journal.Now;
+        if (now < (_clock.NextCleanupUtc ?? now)) return;
+        _clock.NextCleanupUtc = now.AddDays(1);
+        var cutoff = now.AddDays(-_options.SignInRetentionDays);
+        var removed = _store.RemoveWhere<SignInEvent>(e => e.AtUtc < cutoff);
+        if (removed > 0) _journal.Write(LogCategory.System, $"Obrisano {removed} zapisa o prijavama starijih od {_options.SignInRetentionDays} dana.");
+    }
+}
+
+/// <summary>Pravila za JSON koji API šalje i prima.</summary>
+public static class ApiJson
+{
+    /// <summary>Tajna polja (heš lozinke, heš PIN-a) API ne vraća i ne prima.</summary>
+    public static void HideSecrets(JsonTypeInfo info)
+    {
+        foreach (var property in info.Properties.Where(p => p.AttributeProvider?.IsDefined(typeof(SecretAttribute), true) == true).ToList()) info.Properties.Remove(property);
+    }
+}
+
 public record UserInfo(int Id, string Username, string FirstName, string LastName, int RoleId, string Role, bool Active, DateTime? LastLoginUtc, IReadOnlyList<string> Permissions, int Version);
 public record UserInput(string Username, string FirstName, string LastName, int RoleId, bool Active, string? Password, int Version = 0);
 
 /// <summary>Korisnici, role i prijava (3.11.4, 3.11.5).</summary>
 public class UserService
 {
-    public const int MinPasswordLength = 10, MaxFailedAttempts = 5;
+    public const int MaxFailedAttempts = 5;
     private static readonly TimeSpan LockTime = TimeSpan.FromMinutes(5);
     private static readonly ConcurrentDictionary<string, (int Count, DateTime Until)> Failures = new();
-    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit;
-    public UserService(ITmsStore store, Journal journal, Audit audit) { _store = store; _journal = journal; _audit = audit; }
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit; private readonly SignInLog _signIns; private readonly PasswordPolicy _policy;
+    public UserService(ITmsStore store, Journal journal, Audit audit, SignInLog signIns, IOptions<SecurityOptions> options)
+    { _store = store; _journal = journal; _audit = audit; _signIns = signIns; _policy = options.Value.Password; }
+
+    public PasswordPolicy Policy => _policy;
 
     public UserInfo Info(User u)
     {
@@ -73,24 +232,32 @@ public class UserService
             throw new TmsException("Previše neuspelih pokušaja prijave. Pokušajte ponovo za nekoliko minuta.", 429);
         var user = _store.Set<User>().ToList().FirstOrDefault(u => u.Username.ToLowerInvariant() == key);
         // Heš se proverava i kada korisnik ne postoji, da vreme odgovora ne otkriva koja imena postoje.
-        var ok = PasswordHasher.Verify(password ?? "", user?.PasswordHash ?? DummyHash) && user is { Active: true };
-        if (!ok)
+        var passwordOk = PasswordHasher.Verify(password ?? "", user?.PasswordHash ?? DummyHash);
+        if (!passwordOk || user is not { Active: true })
         {
-            Failures.AddOrUpdate(key, _ => (1, _journal.Now + LockTime), (_, old) => (old.Until < _journal.Now ? 1 : old.Count + 1, _journal.Now + LockTime));
-            _journal.Write(LogCategory.System, $"Neuspela prijava za korisničko ime '{key}'.");
+            var failures = Failures.AddOrUpdate(key, _ => (1, _journal.Now + LockTime), (_, old) => (old.Until < _journal.Now ? 1 : old.Count + 1, _journal.Now + LockTime)).Count;
+            // Razlog ostaje u zapisu (vidi ga samo ko upravlja korisnicima); onome ko se prijavljuje se ne otkriva.
+            _signIns.Record(SignInEventKind.Failed, user?.Id, key, user is null ? "nepoznato korisničko ime" : !passwordOk ? "pogrešna lozinka" : "nalog nije aktivan");
+            if (failures == MaxFailedAttempts) _signIns.Record(SignInEventKind.LockedOut, user?.Id, key, $"{MaxFailedAttempts} neuspelih pokušaja; prijava je blokirana {LockTime.TotalMinutes:0} min");
+            _journal.Write(LogCategory.System, $"Neuspela prijava za korisničko ime '{(key.Length > 64 ? key[..64] : key)}'.");
             throw new TmsException("Korisničko ime ili lozinka nisu ispravni.", 401) { KeepChanges = true };
         }
         Failures.TryRemove(key, out _);
-        user!.LastLoginUtc = _journal.Now;
+        user.LastLoginUtc = _journal.Now;
+        _signIns.Record(SignInEventKind.SignedIn, user.Id, user.Username);
         _journal.Write(LogCategory.System, $"Prijavljen korisnik {user.Username}.");
         return Info(user);
     }
+
+    /// <summary>Odjava: beleži se u zapis o prijavama. Istek sesije bez odjave se ne može zabeležiti (sesija je u kolačiću).</summary>
+    public void SignOut(int userId)
+    {
+        if (_store.Find<User>(userId) is not { } user) return;
+        _signIns.Record(SignInEventKind.SignedOut, user.Id, user.Username);
+        _journal.Write(LogCategory.System, $"Odjavljen korisnik {user.Username}.");
+    }
     private static readonly string DummyHash = PasswordHasher.Hash(Guid.NewGuid().ToString());
 
-    private static void CheckPassword(string? password)
-    {
-        if (string.IsNullOrEmpty(password) || password.Length < MinPasswordLength) throw new TmsException($"Lozinka mora imati najmanje {MinPasswordLength} znakova.");
-    }
 
     public UserInfo Save(int id, UserInput input)
     {
@@ -101,7 +268,7 @@ public class UserService
         User user;
         if (id == 0)
         {
-            CheckPassword(input.Password);
+            _policy.Check(input.Password, username, input.FirstName, input.LastName);
             user = _store.Add(new User { Username = username, FirstName = input.FirstName, LastName = input.LastName, RoleId = role.Id, Active = true, PasswordHash = PasswordHasher.Hash(input.Password!) });
             _audit.Created(user);
             _journal.Write(LogCategory.Operator, $"Dodat korisnik {user.Username} (uloga {role.Name}).");
@@ -114,7 +281,7 @@ public class UserService
             var losesAdmin = (!input.Active || !role.Permissions.Contains(Permissions.UsersManage)) && IsLastAdmin(user);
             if (losesAdmin) throw TmsException.Conflict("Ovo je poslednji aktivan korisnik sa pravom upravljanja korisnicima.");
             user.Username = username; user.FirstName = input.FirstName; user.LastName = input.LastName; user.RoleId = role.Id; user.Active = input.Active;
-            if (!string.IsNullOrEmpty(input.Password)) { CheckPassword(input.Password); user.PasswordHash = PasswordHasher.Hash(input.Password); _journal.Write(LogCategory.Operator, $"Promenjena lozinka korisniku {user.Username}."); }
+            if (!string.IsNullOrEmpty(input.Password)) { _policy.Check(input.Password, username, input.FirstName, input.LastName); user.PasswordHash = PasswordHasher.Hash(input.Password); _journal.Write(LogCategory.Operator, $"Promenjena lozinka korisniku {user.Username}."); }
             _audit.Updated(before, user);
             _journal.Write(LogCategory.Operator, $"Izmenjen korisnik {user.Username}.");
         }
@@ -130,7 +297,8 @@ public class UserService
     {
         var user = _store.Get<User>(userId);
         if (!PasswordHasher.Verify(current ?? "", user.PasswordHash)) throw new TmsException("Trenutna lozinka nije ispravna.", 403);
-        CheckPassword(next);
+        _policy.Check(next, user.Username, user.FirstName, user.LastName);
+        if (PasswordHasher.Verify(next!, user.PasswordHash)) throw new TmsException("Nova lozinka mora biti različita od trenutne.");
         var before = Audit.Copy(user);
         user.PasswordHash = PasswordHasher.Hash(next!);
         _audit.Updated(before, user);
@@ -185,8 +353,9 @@ public class UserService
         }
         if (_store.Set<User>().Any()) return null;
         var generated = string.IsNullOrWhiteSpace(configuredAdminPassword);
-        var password = generated ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(12)).Replace('+', 'x').Replace('/', 'y') : configuredAdminPassword!;
-        CheckPassword(password);
+        var password = generated ? _policy.Generate("admin") : configuredAdminPassword!;
+        try { _policy.Check(password, "admin"); }
+        catch (TmsException ex) { throw new TmsException("Početna lozinka administratora (Security:InitialAdminPassword) nije prihvaćena. " + ex.Message, 400, ex.Details); }
         var adminRole = _store.Set<Role>().ToList().First(r => r.Permissions.Contains(Permissions.UsersManage));
         _store.Add(new User { Username = "admin", FirstName = "Administrator", LastName = "sistema", RoleId = adminRole.Id, PasswordHash = PasswordHasher.Hash(password) });
         _journal.Write(LogCategory.System, "Kreiran početni korisnik 'admin'.");

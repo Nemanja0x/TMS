@@ -119,6 +119,28 @@ public class EfBootstrap : IStoreBootstrap
             await db.Database.MigrateAsync(ct);
         }
         else if (!await db.Database.CanConnectAsync(ct)) throw new InvalidOperationException("Baza nije dostupna. Proverite ConnectionStrings:Tms.");
+        await HashLegacyPinsAsync(db, ct);
+    }
+
+    private sealed class LegacyPin { public int Id { get; set; } public string Pin { get; set; } = ""; }
+
+    /// <summary>
+    /// Baza napravljena dok se PIN čuvao čitljiv: migracija je kolonu samo preimenovala u pin_legacy, jer se heš ne može izračunati u SQL-u.
+    /// Ovde se svaki takav PIN prevodi u heš, a kolona sa čitljivim vrednostima se briše. Sve u jednoj transakciji; posle toga ovaj korak ne radi ništa.
+    /// </summary>
+    private async Task HashLegacyPinsAsync(TmsDbContext db, CancellationToken ct)
+    {
+        var present = await db.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'persons' AND column_name = 'pin_legacy'").SingleAsync(ct);
+        if (present == 0) return;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var legacy = await db.Database.SqlQueryRaw<LegacyPin>("SELECT id AS \"Id\", pin_legacy AS \"Pin\" FROM persons WHERE pin_legacy IS NOT NULL AND btrim(pin_legacy) <> ''").ToListAsync(ct);
+        foreach (var row in legacy)
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE persons SET pin_hash = {PasswordHasher.Hash(row.Pin.Trim())}, version = version + 1 WHERE id = {row.Id}", ct);
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE persons DROP COLUMN pin_legacy", ct);
+        await transaction.CommitAsync(ct);
+        // Na novoj bazi nema šta da se prevede (kolona je bila prazna), pa nema ni upozorenja.
+        if (legacy.Count > 0)
+            _log.LogWarning("PIN-ovi osoba se više ne čuvaju čitljivi: {Count} postojećih je prevedeno u heš, a kolona sa čitljivim vrednostima je obrisana. Starije rezervne kopije baze ih i dalje sadrže.", legacy.Count);
     }
     public void Flush() { }
 }

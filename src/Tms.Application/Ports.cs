@@ -119,6 +119,9 @@ public interface IOperatorContext
 {
     string? Name { get; set; }
     int? UserId { get; set; }
+    /// <summary>Adresa i program sa kog je zahtev stigao (za zapis o prijavama); prazno za unutrašnje operacije.</summary>
+    string? ClientAddress { get; set; }
+    string? ClientAgent { get; set; }
     ISet<string> Permissions { get; }
     bool Has(string permission);
 }
@@ -126,6 +129,8 @@ public class OperatorContext : IOperatorContext
 {
     public string? Name { get; set; }
     public int? UserId { get; set; }
+    public string? ClientAddress { get; set; }
+    public string? ClientAgent { get; set; }
     public ISet<string> Permissions { get; } = new HashSet<string>();
     public bool Has(string permission) => Permissions.Contains(permission);
 }

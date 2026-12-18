@@ -782,9 +782,9 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         .HasColumnType("text")
                         .HasColumnName("last_name");
 
-                    b.Property<string>("Pin")
+                    b.Property<string>("PinHash")
                         .HasColumnType("text")
-                        .HasColumnName("pin");
+                        .HasColumnName("pin_hash");
 
                     b.Property<string>("Type")
                         .IsRequired()
@@ -1176,6 +1176,65 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         .HasDatabaseName("ix_shipments_type_status");
 
                     b.ToTable("shipments", (string)null);
+                });
+
+            modelBuilder.Entity("Tms.Domain.SignInEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at_utc");
+
+                    b.Property<string>("ClientAddress")
+                        .HasColumnType("text")
+                        .HasColumnName("client_address");
+
+                    b.Property<string>("ClientAgent")
+                        .HasColumnType("text")
+                        .HasColumnName("client_agent");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("username");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sign_in_events");
+
+                    b.HasIndex("AtUtc")
+                        .HasDatabaseName("ix_sign_in_events_at_utc");
+
+                    b.HasIndex("Username")
+                        .HasDatabaseName("ix_sign_in_events_username");
+
+                    b.HasIndex("UserId", "AtUtc")
+                        .HasDatabaseName("ix_sign_in_events_user_id_at_utc");
+
+                    b.ToTable("sign_in_events", (string)null);
                 });
 
             modelBuilder.Entity("Tms.Domain.StockAdjustment", b =>
