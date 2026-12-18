@@ -7,6 +7,8 @@ public class TmsException : Exception
 {
     public int StatusCode { get; }
     public IReadOnlyList<string> Details { get; }
+    /// <summary>Izmene napravljene pre greške treba sačuvati (npr. zapis o odbijenoj prijavi ili odbijenom ulazu).</summary>
+    public bool KeepChanges { get; init; }
     public TmsException(string message, int statusCode = 400, IEnumerable<string>? details = null) : base(message)
     { StatusCode = statusCode; Details = details?.ToList() ?? new List<string>(); }
     public static TmsException NotFound(string what) => new($"{what} ne postoji.", 404);

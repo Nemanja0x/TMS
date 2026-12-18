@@ -1,0 +1,76 @@
+# Postavljanje na Windows Server
+
+Servis je .NET 8 aplikacija koja radi kao Windows servis, a podatke čuva u PostgreSQL-u instaliranom na istoj ili drugoj mašini. Docker nije potreban.
+
+**Šta je provereno, a šta nije.** Izgradnja, testovi i pravljenje paketa za Windows proveravaju se automatski na GitHub-u (posao „Windows" u `.github/workflows/ci.yml`). Sama instalacija na Windows Serveru po ovom uputstvu **nije isprobana**; prvi put je treba proći na probnoj mašini.
+
+## 1. Preduslovi
+
+- Windows Server 2019 ili noviji.
+- **ASP.NET Core Runtime 8** („Hosting Bundle" nije neophodan jer se ne koristi IIS).
+- **PostgreSQL 16** (instalacija za Windows). Zabeležiti lozinku korisnika `postgres`.
+
+## 2. Baza
+
+U `psql` ili pgAdmin-u napraviti korisnika i bazu:
+
+```sql
+CREATE USER tms WITH PASSWORD 'ovde-jaka-lozinka';
+CREATE DATABASE tms OWNER tms;
+```
+
+Tabele pravi sam servis pri prvom pokretanju (migracije). Ako baza ne sme da se menja automatski, postaviti `Persistence:AutoMigrate` na `false` i migracije primeniti ručno alatom `dotnet ef database update`.
+
+## 3. Objava
+
+Na mašini za izgradnju:
+
+```
+dotnet publish src/Tms.Api -c Release -r win-x64 --self-contained false -o C:\TMS
+```
+
+Folder `C:\TMS` prebaciti na server (ako se gradi na drugoj mašini).
+
+## 4. Podešavanja
+
+U `C:\TMS` napraviti `appsettings.Production.json`:
+
+```json
+{
+  "Persistence": { "Provider": "Postgres", "AutoMigrate": true },
+  "ConnectionStrings": { "Tms": "Host=localhost;Database=tms;Username=tms;Password=ovde-jaka-lozinka" },
+  "Integration": { "Mode": "Simulation" },
+  "Seed": { "Demo": false },
+  "Security": { "InitialAdminPassword": "ovde-pocetna-lozinka-za-admin" },
+  "Swagger": { "Enabled": false }
+}
+```
+
+- `Integration:Mode` ostaje `Simulation` dok se ne napišu produkcioni adapteri; portovi se u produkciju prebacuju jedan po jedan.
+- `Seed:Demo` na `false` znači praznu bazu, bez demo podataka. Tada se ne učitava ni konfiguracija terminala Niš (rezervoari, ostrva, ruke); unosi se kroz ekrane ili API. Ako je potrebna gotova konfiguracija bez demo naloga, to treba posebno napraviti.
+- Lozinke ne treba držati u fajlu duže nego što mora: posle prve prijave promeniti lozinku korisnika `admin` i obrisati `InitialAdminPassword`.
+
+## 5. Registracija servisa
+
+U PowerShell-u pokrenutom kao administrator:
+
+```
+.\scripts\Install-TmsService.ps1 -InstallPath C:\TMS -Url http://localhost:5080
+```
+
+Skripta registruje servis `TMS`, podešava automatsko pokretanje i ponovno pokretanje posle pada.
+
+## 6. HTTPS
+
+Servis ne sme biti dostupan operaterima preko običnog HTTP-a, jer kolačić prijave putuje nezaštićen. Dve mogućnosti:
+
+- ispred servisa postaviti IIS ili drugi posrednik koji prima HTTPS i prosleđuje na `http://localhost:5080`;
+- ili servisu dati sertifikat i adresu `https://...` kroz podešavanja Kestrel-a.
+
+## 7. Rezervne kopije
+
+Sve stanje je u bazi `tms`. Redovno praviti kopiju alatom `pg_dump` i povremeno proveriti da se iz kopije baza može vratiti.
+
+## 8. Nadogradnja
+
+Zaustaviti servis, zameniti sadržaj `C:\TMS` novom objavom (sačuvati `appsettings.Production.json`), pokrenuti servis. Nove migracije se primenjuju pri pokretanju.

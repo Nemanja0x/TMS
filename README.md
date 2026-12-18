@@ -11,11 +11,13 @@ dotnet build
 dotnet run --project src/Tms.Api
 ```
 
-Ekrani su na http://localhost:5080. Spisak API ruta sa potrebnim pravima: `GET /api/routes` (posle prijave).
+Ekrani su na http://localhost:5080, a opis API-ja (OpenAPI) na http://localhost:5080/swagger. Spisak ruta sa potrebnim pravima: `GET /api/routes` (posle prijave).
+
+Bez dodatnih podešavanja servis radi sa skladištem u memoriji, što je dovoljno za isprobavanje. Za rad nad bazom videti odeljak „Skladište podataka".
 
 **Prva prijava:** pri prvom pokretanju pravi se korisnik `admin`. Lozinka se zadaje podešavanjem `Security:InitialAdminPassword`; ako je prazno, servis je generiše i jednom ispiše u konzoli.
 
-Testovi: `dotnet run --project tests/Tms.Tests`
+Testovi: `dotnet test`. Tokovi se izvršavaju nad skladištem u memoriji, a nad PostgreSQL-om samo ako je zadata promenljiva okruženja `TMS_TEST_POSTGRES` (npr. `Host=localhost;Username=postgres;Password=...`); bez nje se ti testovi preskaču. Svaki test nad bazom pravi i briše svoju bazu, pa nalog mora imati pravo `CREATEDB`.
 
 Pri prvom pokretanju učitavaju se konfiguracija terminala Niš i demo podaci (tri naloga za utovar, jedan prijem FAME). Strana **Tok vozila** zamenjuje kiosk i čitače kartica, pa se ceo tok može proći bez opreme.
 
@@ -37,7 +39,8 @@ Svaka tačka na kojoj servis dodiruje spoljni svet je interfejs (port) u `src/Tm
 | `IFieldDevices` | rampe, semafori, displej | `SimulatedFieldDevices` | `OpcUaFieldDevices` – **nije napisan** |
 | `IDocumentPrinter` | štampa | `SimulatedDocumentPrinter` | `NetworkDocumentPrinter` – **nije napisan** |
 | `IRailScale` | železnička vaga | `SimulatedRailScale` | `OpcUaRailScale` – **nije napisan** (masa se može uneti ručno) |
-| `ITmsStore` | skladište podataka | `InMemoryStore` (+ JSON snimak) | baza – **nije napisana** |
+
+Skladište (`ITmsStore`) se bira nezavisno od režima integracije, podešavanjem `Persistence:Provider`: `Memory` (`InMemoryStore`) ili `Postgres` (`EfStore`).
 
 Produkcioni adapteri su mesta za priključenje: dok nisu napisani, poziv vraća jasnu grešku (HTTP 501), a ne lažni uspeh. Događaji sa opreme (kartice, LPR, merni listići) ulaze kroz `FieldEventService` / `IFieldEvents`, isto u oba režima.
 
@@ -55,9 +58,11 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 
 - `Tms.Domain` – entiteti i čista pravila (bez zavisnosti): sastav proizvoda, statusi naloga, kontrolni segmenti i raspodela količine, izbor sublot-a, dodela ostrva.
 - `Tms.Application` – servisi (nalozi, red čekanja, utovar, prijem, povraćaj, zalihe, dokumenti, ERP) i portovi.
-- `Tms.Infrastructure` – skladište u memoriji, simulirano postrojenje, produkcioni adapteri, početni podaci.
-- `Tms.Api` – HTTP API i web ekrani (`wwwroot`, bez spoljnih biblioteka).
-- `tests/Tms.Tests` – testovi pravila domena, korisnika i celih tokova nad simuliranom opremom.
+- `Tms.Infrastructure` – skladišta (memorija, PostgreSQL preko EF Core-a sa migracijama), simulirano postrojenje, produkcioni adapteri, početni podaci.
+- `Tms.Api` – HTTP API, Swagger i web ekrani (`wwwroot`, bez spoljnih biblioteka). Ekrani koriste samo `/api`, pa se mogu zameniti zasebnom aplikacijom.
+- `tests/Tms.Tests` – xUnit: pravila domena, korisnici i celi tokovi nad simuliranom opremom, isti testovi nad oba skladišta.
+- `.github/workflows/ci.yml` – automatska provera pri svakom slanju koda: Linux sa PostgreSQL-om i Windows.
+- `scripts/`, `docs/postavljanje-windows.md` – registracija Windows servisa i uputstvo za postavljanje.
 
 ## Šta je pokriveno (poglavlja Funkcionalnog opisa)
 
@@ -91,13 +96,44 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 
 ## Šta nije urađeno
 
-- Baza podataka (EF Core + SQL Server), Swagger i xUnit: NuGet nije bio dostupan pri izradi. `nuget.config` trenutno nema nijedan izvor; vratiti nuget.org kada se paketi dodaju.
+- Produkcioni adapteri (OPC UA, SAP, štampa, vaga) – videti tabelu portova.
+- Istorija izmena master podataka (ko je šta promenio), zaštita od istovremene izmene istog zapisa sa dva radna mesta, čuvanje merenja rezervoara kroz vreme.
+- Instalacija na Windows Serveru po `docs/postavljanje-windows.md` nije isprobana na stvarnoj mašini.
 - Železnica: prijem železničkih naloga iz ERP-a, slanje rasporeda vagona po mestima u sistem automatike, prijava operatera karticom na terminalu kod vage. ARC kod.
 - Dokumenti o kvalitetu vezani za rezervoar (Dodatak A 5.6), automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
 - Izveštaji izvan dokumenata koji prate nalog; visoka dostupnost.
 - Iz procedure Aditiviranje: uslužno aditiviranje aditivom kupca i pregled izmena receptura unazad.
 - Skenirane „Procedure rada" su pročitane prepoznavanjem teksta i upoređene sa poglavljem 3.7; nalazi su u `docs/poredjenje-sa-procedurama.md`. Nije svaka strana pregledana ručno.
 
-## Ograničenja skladišta u memoriji
+## Skladište podataka
 
-Izmene važe odmah i ne vraćaju se unazad ako operacija pukne na pola; operacije se izvršavaju jedna po jedna. To je prihvatljivo za simulaciju, ne za produkciju. Snimak u fajl se uključuje podešavanjem `Persistence:SnapshotFile`.
+**PostgreSQL** (za produkciju). Potreban je PostgreSQL 16 i prazna baza:
+
+```
+Persistence__Provider=Postgres
+ConnectionStrings__Tms=Host=localhost;Database=tms;Username=tms;Password=...
+```
+
+(ili ista podešavanja u `appsettings.Production.json`). Tabele se prave pri pokretanju, primenom migracija; to se isključuje sa `Persistence:AutoMigrate=false`, a migracije se tada primenjuju ručno:
+
+```
+dotnet tool install --global dotnet-ef --version 8.0.11
+dotnet ef database update --project src/Tms.Infrastructure --startup-project src/Tms.Api
+```
+
+Nova migracija posle izmene entiteta: `dotnet ef migrations add <Naziv> --project src/Tms.Infrastructure --startup-project src/Tms.Api --output-dir Persistence/Postgres/Migrations`.
+
+Kako se ponaša:
+
+- **Jedna operacija, jedna transakcija.** Svaki API zahtev, svaki merni listić i svaki otkucaj pozadinske petlje je jedna transakcija baze. Ako operacija ne uspe, ništa od nje ne ostaje. Izuzetak su zapisi koji moraju ostati i kada je zahtev odbijen: neuspela prijava i odbijen ulazak na rampi.
+- **Slanje u ERP ide posle potvrde.** Operacija samo upiše poruku; pozadinska petlja je šalje kada je transakcija potvrđena. Neuspelo slanje se ponavlja sa sve dužim razmakom (10 s, 20 s, … najviše 10 min). Svaka poruka nosi stalnu oznaku `TMS-<broj>`, po kojoj primalac prepoznaje ponovljenu poruku.
+- **Agregat po tabeli.** Nalog sa segmentima, transportna jedinica sa komorama i slično čuvaju se kao jedan red, a ugnježdene liste kao `jsonb`.
+
+Poznata ograničenja:
+
+- Poruka u ERP može stići više puta (nikada nijednom); primalac mora da odbaci duplikat po oznaci poruke.
+- Odobrenje se šalje računaru protoka pre potvrde transakcije. Ako potvrda ne uspe, na uređaju ostaje odobrenje bez zapisa u bazi. Merni listić za takvo točenje se ne knjiži, samo se upisuje u dnevnik („merni listić bez otvorenog odobrenja"), a količinu operater unosi ručnom transakcijom. Obrnut slučaj (servis ugašen tokom točenja) se pri pokretanju prepoznaje i odobrenje se zatvara.
+- Odgovor klijentu se piše pre potvrde transakcije, pa se greška pri samoj potvrdi vidi u dnevniku servisa, ne u odgovoru.
+- Operacije se i dalje izvršavaju jedna po jedna, pa sme da radi samo jedan primerak servisa nad istom bazom.
+
+**Memorija** (za isprobavanje i testove). Izmene važe odmah i ne vraćaju se unazad ako operacija pukne na pola. Snimak u fajl se uključuje podešavanjem `Persistence:SnapshotFile`.

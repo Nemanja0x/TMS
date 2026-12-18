@@ -62,7 +62,7 @@ public class TransferService
 
     private void EnsureTanksFree(TankTransfer t, string? overrideReason)
     {
-        var busy = _store.Set<MeterAuthorization>().ToList().Where(a => a.Open && (a.TankId == t.SourceTankId || a.TankId == t.DestinationTankId || a.TankIds.Contains(t.SourceTankId) || a.TankIds.Contains(t.DestinationTankId))).ToList();
+        var busy = _store.Set<MeterAuthorization>().Where(a => a.Open).ToList().Where(a => (a.TankId == t.SourceTankId || a.TankId == t.DestinationTankId || a.TankIds.Contains(t.SourceTankId) || a.TankIds.Contains(t.DestinationTankId))).ToList();
         var other = _store.Set<TankTransfer>().ToList().Any(x => x.Id != t.Id && x.Status == TransferStatus.InProgress &&
             (x.SourceTankId == t.SourceTankId || x.SourceTankId == t.DestinationTankId || x.DestinationTankId == t.SourceTankId || x.DestinationTankId == t.DestinationTankId));
         if (busy.Count == 0 && !other) return;

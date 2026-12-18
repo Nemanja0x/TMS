@@ -44,7 +44,7 @@ public class LoadingService
             var tank = _store.Get<Tank>(assignment.TankId);
             if (tank.MaterialId != c.MaterialId) throw TmsException.Conflict($"Rezervoar {tank.Name} sadrži robu koja nije ista kao na nalogu.");
             if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu.");
-            if (_store.Set<MeterAuthorization>().ToList().Any(a => a.Open && a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id))
+            if (_store.Set<MeterAuthorization>().Any(a => a.Open && a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id))
                 throw TmsException.Conflict($"U rezervoar {tank.Name} je u toku prijem; istovremena otprema nije dozvoljena.");
             shares.Add(new TankShare(tank.Id, c.IsAdditive ? c.DosageMlPerM3 / 1_000_000m : c.Percent / 100m));
         }
@@ -311,22 +311,21 @@ public class ReceiptService
 public class FieldEventService : IFieldEvents
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IFieldDevices _devices;
-    private readonly QueueService _queue; private readonly LoadingService _loading; private readonly ReceiptService _receipts; private readonly ShipmentService _shipments; private readonly DocumentService _documents; private readonly RailService _rail;
-    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents, RailService rail)
-    { _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; _rail = rail; }
+    private readonly QueueService _queue; private readonly LoadingService _loading; private readonly ReceiptService _receipts; private readonly ShipmentService _shipments; private readonly DocumentService _documents; private readonly RailService _rail; private readonly ErpOutbox _erp;
+    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents, RailService rail, ErpOutbox erp)
+    { _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; _rail = rail; _erp = erp; }
 
     public async Task OnMeterTicketAsync(MeterTicket ticket, CancellationToken ct = default)
     {
         var auth = _store.Set<MeterAuthorization>().FirstOrDefault(a => a.Reference == ticket.Reference && a.Open);
-        if (auth is null) { _journal.Write(LogCategory.Device, $"Stigao merni listić bez otvorenog odobrenja: {ticket.Reference}."); await _store.SaveChangesAsync(ct); return; }
+        if (auth is null) { _journal.Write(LogCategory.Device, $"Stigao merni listić bez otvorenog odobrenja: {ticket.Reference}."); return; }
         var type = _store.Find<Shipment>(auth.ShipmentId)?.Type;
         if (type is ShipmentType.RailLoading or ShipmentType.RailReceipt) await _rail.CompleteAsync(auth, ticket, ct);
         else if (auth.Direction == TransactionDirection.Dispatch) await _loading.CompleteAsync(auth, ticket, false, ct);
         else await _receipts.CompleteAsync(auth, ticket, ct);
-        await _store.SaveChangesAsync(ct);
     }
 
-    public async Task OnTickAsync(CancellationToken ct = default) { await _queue.TickAsync(ct); await _store.SaveChangesAsync(ct); }
+    public async Task OnTickAsync(CancellationToken ct = default) { await _queue.TickAsync(ct); await _erp.SendPendingAsync(ct); }
 
     /// <summary>LPR kamera na ulaznoj rampi očitala registraciju.</summary>
     public Task<string> OnPlateReadAsync(string registration, CancellationToken ct = default)
@@ -384,8 +383,7 @@ public class FieldEventService : IFieldEvents
         if (entry is null || entry.Status != QueueStatus.Called)
         {
             _journal.Write(LogCategory.Device, $"Ulazna rampa: vozilo {reg} nije predviđeno za ulaz ({how}); rampa ostaje spuštena.", entry?.ShipmentId);
-            await _store.SaveChangesAsync(ct);
-            throw TmsException.Conflict($"Vozilo {reg} nije pozvano na utovar; rampa ostaje spuštena.");
+            throw new TmsException($"Vozilo {reg} nije pozvano na utovar; rampa ostaje spuštena.", 409) { KeepChanges = true };
         }
         entry.Status = QueueStatus.Entered;
         await _devices.OpenBarrierAsync(CardReader.EntryBarrier, reg, ct);

@@ -16,8 +16,10 @@ public class QueueService
     { _store = store; _journal = journal; _dir = dir; _devices = devices; _controller = controller; _documents = documents; }
 
     public QueueSettings Settings() => _store.Set<QueueSettings>().FirstOrDefault() ?? _store.Add(new QueueSettings());
-    public List<QueueEntry> Open() => _store.Set<QueueEntry>().ToList().Where(e => e.IsOpen).OrderBy(e => e.Status == QueueStatus.Waiting ? 1 : 0).ThenBy(e => e.Rank).ToList();
-    public QueueEntry? OpenEntryFor(int shipmentId) => _store.Set<QueueEntry>().ToList().FirstOrDefault(e => e.ShipmentId == shipmentId && e.IsOpen);
+    // Uslov "otvorena stavka" je napisan nad statusom da ga baza može izvršiti; završene stavke se ne čitaju.
+    private IQueryable<QueueEntry> OpenQuery() => _store.Set<QueueEntry>().Where(e => e.Status != QueueStatus.Completed && e.Status != QueueStatus.Removed && e.Status != QueueStatus.TimedOut);
+    public List<QueueEntry> Open() => OpenQuery().ToList().OrderBy(e => e.Status == QueueStatus.Waiting ? 1 : 0).ThenBy(e => e.Rank).ToList();
+    public QueueEntry? OpenEntryFor(int shipmentId) => OpenQuery().FirstOrDefault(e => e.ShipmentId == shipmentId);
     public QueueEntry? OpenEntryForVehicle(int vehicleId) =>
         Open().FirstOrDefault(e => _store.Find<Shipment>(e.ShipmentId)?.VehicleId == vehicleId);
 
@@ -38,8 +40,8 @@ public class QueueService
     {
         var vehicle = _dir.VehicleByTag(tagSerial) ?? throw new TmsException("Kartica nije dodeljena nijednom vozilu.", 404);
         var units = _dir.UnitsOf(vehicle.Id);
-        return _store.Set<Shipment>().Where(s => s.VehicleId == vehicle.Id && s.Type == ShipmentType.TruckLoading).ToList()
-            .Where(s => s.Status is ShipmentStatus.Created or ShipmentStatus.PartiallyLoaded && !ShipmentInQueue(s.Id))
+        return _store.Set<Shipment>().Where(s => s.VehicleId == vehicle.Id && s.Type == ShipmentType.TruckLoading && (s.Status == ShipmentStatus.Created || s.Status == ShipmentStatus.PartiallyLoaded)).ToList()
+            .Where(s => !ShipmentInQueue(s.Id))
             .Select(s =>
             {
                 var driver = _store.Find<Person>(s.DriverId);
@@ -151,12 +153,15 @@ public class QueueService
         var settings = Settings();
         if (settings.Running)
         {
-            var arms = _store.Set<Arm>().ToList();
-            foreach (var entry in Open().Where(e => e.Status == QueueStatus.Waiting).OrderBy(e => e.Rank).ToList())
+            var arms = _store.Set<Arm>().ToList(); var bays = _store.Set<Bay>().ToList();
+            var waiting = Open().Where(e => e.Status == QueueStatus.Waiting).OrderBy(e => e.Rank).ToList();
+            // Iskorišćenost ostrva: broj završenih vozila po ostrvu, prebrojan u bazi.
+            var completed = waiting.Count == 0 ? new Dictionary<int, int>() : _store.Set<QueueEntry>().Where(e => e.Status == QueueStatus.Completed && e.BayId != null)
+                .GroupBy(e => e.BayId!.Value).Select(g => new { Bay = g.Key, Count = g.Count() }).ToList().ToDictionary(x => x.Bay, x => x.Count);
+            foreach (var entry in waiting)
             {
-                var all = _store.Set<QueueEntry>().ToList();
-                var loads = _store.Set<Bay>().ToList().Select(b => new BayLoad(b, arms.Where(a => a.BayId == b.Id).ToList(),
-                    all.Count(e => e.BayId == b.Id && e.IsOpen && Occupies(e)), all.Count(e => e.BayId == b.Id && e.Status == QueueStatus.Completed))).ToList();
+                var open = Open();
+                var loads = bays.Select(b => new BayLoad(b, arms.Where(a => a.BayId == b.Id).ToList(), open.Count(e => e.BayId == b.Id && Occupies(e)), completed.GetValueOrDefault(b.Id))).ToList();
                 var s = _store.Get<Shipment>(entry.ShipmentId);
                 var (top, bottom) = FillOptions(s);
                 var allocation = QueueAllocator.Choose(s, loads, top, bottom, out var reason);

@@ -11,7 +11,7 @@ namespace Tms.Infrastructure.Persistence;
 /// Objekti su "živi": izmena entiteta važi odmah, bez vraćanja unazad pri grešci. Za produkciju
 /// se isti interfejs implementira nad bazom (EF Core + SQL Server), gde transakcija baze daje atomičnost.
 /// </summary>
-public class InMemoryStore : ITmsStore
+public class InMemoryStore : ITmsStore, IStoreBootstrap
 {
     private readonly Dictionary<Type, IList> _sets = new();
     private readonly Dictionary<Type, int> _nextId = new();
@@ -52,6 +52,11 @@ public class InMemoryStore : ITmsStore
         if (_snapshotPath is not null && DateTime.UtcNow - _lastWrite > TimeSpan.FromSeconds(5)) Flush();
         return Task.CompletedTask;
     }
+
+    public Task BeginAsync(CancellationToken ct = default) => Task.CompletedTask;
+    public Task CommitAsync(CancellationToken ct = default) => SaveChangesAsync(ct);
+    public Task RollbackAsync(CancellationToken ct = default) => Task.CompletedTask;      // izmene u memoriji se ne mogu poništiti
+    public Task InitializeAsync(CancellationToken ct = default) => Task.CompletedTask;
 
     public void Flush()
     {

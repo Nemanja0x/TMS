@@ -30,7 +30,7 @@ public class ArmRun
 
 public class PumpRun { public int? SourceTankId { get; init; } public int DestinationTankId { get; init; } public decimal Remaining { get; set; } public string Label { get; init; } = ""; }
 public record DeviceEvent(DateTime AtUtc, string Device, string Text);
-public record ErpMessage(DateTime AtUtc, string Kind, string Payload);
+public record ErpMessage(DateTime AtUtc, string Kind, string Payload, string MessageId);
 
 /// <summary>Simulirano postrojenje: rezervoari, računari protoka, rampe, semafori, displej, ERP i štampač.</summary>
 public class SimulatedPlant
@@ -128,10 +128,11 @@ public class SimulatedTankGauging : ITankGauging
 public class SimulatedErpGateway : IErpGateway
 {
     private readonly SimulatedPlant _plant; public SimulatedErpGateway(SimulatedPlant plant) => _plant = plant;
-    public Task<ErpResult> SendAsync(string kind, string payloadJson, CancellationToken ct = default)
+    public Task<ErpResult> SendAsync(string kind, string payloadJson, string messageId, CancellationToken ct = default)
     {
         if (!_plant.Settings.ErpOnline) return Task.FromResult(new ErpResult(false, "ERP nije dostupan (simulacija prekida veze)."));
-        _plant.ErpMessages.Add(new ErpMessage(DateTime.UtcNow, kind, payloadJson));
+        if (_plant.ErpMessages.Any(m => m.MessageId == messageId)) return Task.FromResult(new ErpResult(true, null));      // ponovljena isporuka iste poruke
+        _plant.ErpMessages.Add(new ErpMessage(DateTime.UtcNow, kind, payloadJson, messageId));
         return Task.FromResult(new ErpResult(true, null));
     }
 }

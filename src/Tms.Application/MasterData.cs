@@ -195,14 +195,14 @@ public class OrderService
     {
         var o = _store.Get<Order>(id);
         if (o.Status != OrderStatus.Created) throw TmsException.Conflict("Porudžbina se može obrisati samo u statusu Kreirana.");
-        if (_store.Set<Shipment>().ToList().Any(s => s.Status != ShipmentStatus.Cancelled && s.Segments.Any(x => x.OrderId == id)))
+        if (_store.Set<Shipment>().Any(s => s.Status != ShipmentStatus.Cancelled && s.OrderIds.Contains(id)))
             throw TmsException.Conflict("Porudžbina je vezana za nalog i ne može se obrisati.");
         _store.Remove(o);
     }
 
     /// <summary>Količina koja je već raspoređena na naloge koji nisu poništeni.</summary>
     public decimal Allocated(int orderId, int? exceptShipmentId = null) =>
-        _store.Set<Shipment>().ToList().Where(s => s.Status != ShipmentStatus.Cancelled && s.Id != exceptShipmentId)
+        _store.Set<Shipment>().Where(s => s.OrderIds.Contains(orderId) && s.Status != ShipmentStatus.Cancelled).ToList().Where(s => s.Id != exceptShipmentId)
             .SelectMany(s => s.Originals().Where(x => x.OrderId == orderId).Select(x => s.Status is ShipmentStatus.Loaded or ShipmentStatus.Processed ? x.LoadedQuantity : Math.Max(x.OrderedQuantity, x.LoadedQuantity))).Sum();
 
     /// <summary>Preračunava realizovanu količinu porudžbine iz svih naloga.</summary>
@@ -210,7 +210,8 @@ public class OrderService
     {
         var o = _store.Find<Order>(orderId);
         if (o is null) return;
-        o.ProcessedQuantity = _store.Set<Shipment>().ToList().Where(s => s.Status != ShipmentStatus.Cancelled)
+        var orderKey = o.Id;
+        o.ProcessedQuantity = _store.Set<Shipment>().Where(s => s.OrderIds.Contains(orderKey) && s.Status != ShipmentStatus.Cancelled).ToList()
             .SelectMany(s => s.Originals()).Where(x => x.OrderId == o.Id).Sum(x => x.BookedVolumeL15 ?? x.LoadedQuantity);
         if (o.Status == OrderStatus.Created && o.ProcessedQuantity > 0) o.Status = OrderStatus.InProgress;
         if (o.Status == OrderStatus.InProgress && !o.Contract && o.ProcessedQuantity >= o.Quantity) o.Status = OrderStatus.Loaded;

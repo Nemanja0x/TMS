@@ -12,7 +12,7 @@ public class ShipmentService
     { _store = store; _journal = journal; _dir = dir; _orders = orders; _stock = stock; _erp = erp; }
 
     public int TransactionCount(int shipmentId) => _store.Set<Transaction>().Count(t => t.ShipmentId == shipmentId && !t.Reversed);
-    public bool InOpenQueue(int shipmentId) => _store.Set<QueueEntry>().ToList().Any(e => e.ShipmentId == shipmentId && e.IsOpen);
+    public bool InOpenQueue(int shipmentId) => _store.Set<QueueEntry>().Any(e => e.ShipmentId == shipmentId && e.Status != QueueStatus.Completed && e.Status != QueueStatus.Removed && e.Status != QueueStatus.TimedOut);
 
     public Shipment Create(Shipment s)
     {
@@ -166,6 +166,7 @@ public class ShipmentService
                 if (total > order.Quantity) errors.Add($"Porudžbina #{order.Id}: raspoređeno {total:0} od naručenih {order.Quantity:0} {order.Uom}.");
             }
         if (errors.Count > 0) throw new TmsException("Nalog nije ispravan.", 400, errors);
+        s.OrderIds = s.Segments.Where(x => x.OrderId is not null).Select(x => x.OrderId!.Value).Distinct().ToList();
         if (s.Type == ShipmentType.TruckLoading) Guard.Run(() => ControlSegments.Build(s));
         if (s.Type == ShipmentType.RailReceipt)
         {
@@ -201,9 +202,9 @@ public class ShipmentService
         if (s.Status == ShipmentStatus.Processed) return;
         s.Status = ShipmentStatus.Processed;
         if (s.Type != ShipmentType.TruckLoading) return;
-        if (_store.Set<ErpPosting>().Any(p => p.ShipmentId == s.Id && p.Kind == "GoodsIssue" && p.Status == ErpPostingStatus.Sent))
+        if (_store.Set<ErpPosting>().Any(p => p.ShipmentId == s.Id && p.Kind == "GoodsIssue"))
         {
-            _journal.Write(LogCategory.Erp, $"Nalog {s.Number}: otprema je već poslata u ERP; ponovno zaključenje ne šalje je drugi put.", s.Id);
+            _journal.Write(LogCategory.Erp, $"Nalog {s.Number}: poruka o otpremi za ERP već postoji; ponovno zaključenje ne pravi drugu.", s.Id);
             return;
         }
         var txs = _store.Set<Transaction>().Where(t => t.ShipmentId == s.Id && !t.Reversed).ToList();
