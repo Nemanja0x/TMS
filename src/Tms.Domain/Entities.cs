@@ -6,6 +6,12 @@ namespace Tms.Domain;
 /// </summary>
 [AttributeUsage(AttributeTargets.Property)] public sealed class SystemMaintainedAttribute : Attribute { }
 
+/// <summary>
+/// Tajna vrednost (heš lozinke ili PIN-a): čuva se, ali je API nikada ne vraća i ne prima, a u istoriji izmena
+/// se beleži samo da je promenjena.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property)] public sealed class SecretAttribute : Attribute { }
+
 public abstract class Entity
 {
     public int Id { get; set; }
@@ -77,7 +83,9 @@ public class Person : Entity
     public int CarrierId { get; set; }
     public PersonType Type { get; set; }
     public DateTime? AdrValidUntil { get; set; }
-    public string? Pin { get; set; }
+    /// <summary>Heš PIN-a (isti postupak kao za lozinke). Sam PIN se ne čuva i ne može se pročitati, samo zameniti ili ukloniti.</summary>
+    [Secret] public string? PinHash { get; set; }
+    public bool HasPin => !string.IsNullOrEmpty(PinHash);
     public bool Blocked { get; set; }
     public string FullName => $"{FirstName} {LastName}";
 }
@@ -476,7 +484,7 @@ public class User : Entity
     public string FirstName { get; set; } = "";
     public string LastName { get; set; } = "";
     public int RoleId { get; set; }
-    public string PasswordHash { get; set; } = "";
+    [Secret] public string PasswordHash { get; set; } = "";
     public bool Active { get; set; } = true;
     [SystemMaintained] public DateTime? LastLoginUtc { get; set; }
     public string FullName => $"{FirstName} {LastName}";
@@ -548,4 +556,23 @@ public class TankSnapshot : Entity
     /// <summary>Povod merenja kod operacija i ručnog snimanja (npr. početak istovara, broj naloga).</summary>
     public string? Note { get; set; }
     public string? Operator { get; set; }
+}
+
+// ---------- Prijave i odjave ----------
+public enum SignInEventKind { SignedIn, SignedOut, Failed, LockedOut }
+/// <summary>Jedna prijava, odjava ili neuspeo pokušaj prijave: ko, kada i odakle.</summary>
+public class SignInEvent : Entity
+{
+    public DateTime AtUtc { get; set; }
+    public SignInEventKind Kind { get; set; }
+    /// <summary>Korisnik, kada je poznat (kod neuspelog pokušaja sa nepostojećim imenom ga nema).</summary>
+    public int? UserId { get; set; }
+    /// <summary>Korisničko ime kako je uneto, malim slovima i skraćeno na 64 znaka.</summary>
+    public string Username { get; set; } = "";
+    /// <summary>Adresa sa koje je zahtev stigao.</summary>
+    public string? ClientAddress { get; set; }
+    /// <summary>Pregledač ili program iz kog je zahtev stigao.</summary>
+    public string? ClientAgent { get; set; }
+    /// <summary>Kod neuspelog pokušaja i zaključavanja: razlog.</summary>
+    public string? Reason { get; set; }
 }

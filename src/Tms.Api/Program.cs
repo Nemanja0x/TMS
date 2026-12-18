@@ -1,7 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.HttpOverrides;
 using Tms.Api;
 using Tms.Application;
 using Tms.Domain;
@@ -15,8 +17,14 @@ builder.Services.AddSwaggerGen(c =>
 {
     c.SwaggerDoc("v1", new() { Title = "Tank Management Service API", Version = "v1" });
     c.CustomSchemaIds(t => System.Text.RegularExpressions.Regex.Replace(t.ToString(), "[^A-Za-z0-9_.]", "_"));
+    c.SchemaFilter<HideSecretsSchemaFilter>();
 });
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.ConfigureHttpJsonOptions(o =>
+{
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    // Tajna polja (heš lozinke, heš PIN-a) se ne vraćaju i ne primaju, ma kroz koju rutu zapis prošao.
+    o.SerializerOptions.TypeInfoResolver = (o.SerializerOptions.TypeInfoResolver ?? new DefaultJsonTypeInfoResolver()).WithAddedModifier(ApiJson.HideSecrets);
+});
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
 {
     o.Cookie.Name = "tms.auth"; o.Cookie.HttpOnly = true; o.Cookie.SameSite = SameSiteMode.Strict; o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
@@ -56,6 +64,9 @@ if (app.Configuration.GetValue("Swagger:Enabled", true))
     // Zahtevi iz Swagger strane nose isto zaglavlje kao web ekrani, inače bi izmene bile odbijene.
     app.UseSwaggerUI(c => c.UseRequestInterceptor("(req) => { req.headers['X-Tms-Client'] = 'swagger'; return req; }"));
 }
+// Kada je ispred servisa posrednik na istoj mašini koji prima HTTPS (IIS, nginx), adresa klijenta i šema dolaze iz njegovih
+// zaglavlja. Zaglavlja se prihvataju samo od posrednika na ovoj mašini, pa ih udaljeni klijent ne može podmetnuti.
+app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto });
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseRouting();
@@ -71,6 +82,9 @@ app.Use(async (ctx, next) =>
     var store = ctx.RequestServices.GetRequiredService<ITmsStore>();
     var op = ctx.RequestServices.GetRequiredService<IOperatorContext>();
     var endpoint = ctx.GetEndpoint();
+    var remote = ctx.Connection.RemoteIpAddress;
+    op.ClientAddress = remote is null ? null : (remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote).ToString();
+    op.ClientAgent = ctx.Request.Headers.UserAgent.ToString();
 
     // Ko zove: prijavljen korisnik (kolačić) ili mašinski klijent (API ključ: uređaji, ERP).
     var viaCookie = false;

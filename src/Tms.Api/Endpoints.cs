@@ -42,12 +42,25 @@ public record ClaimRequest(int SegmentNumber, ClaimKind Claim, decimal? MassKg, 
 public record LoginRequest(string? Username, string? Password);
 public record PasswordRequest(string? Current, string? New);
 public record NoteRequest(string? Note);
+/// <summary>Unos osobe. PIN se ne može pročitati: Pin postavlja novi, ClearPin ga uklanja, a bez oba ostaje postojeći.</summary>
+public record PersonInput(string? FirstName, string? LastName, int CarrierId, PersonType Type, DateTime? AdrValidUntil, bool Blocked, string? Pin, bool ClearPin = false, int Version = 0);
 
 /// <summary>Ruta traži navedeno pravo. Bez ove oznake dovoljna je prijava.</summary>
 public record NeedPermission(string Permission);
 /// <summary>Ruta je dostupna bez prijave.</summary>
 public record AnonymousAccess;
 public class ApiKeyEntry { public string Name { get; set; } = ""; public string Key { get; set; } = ""; public List<string> Permissions { get; set; } = new(); }
+
+/// <summary>U opisu API-ja (Swagger) ne prikazuje tajna polja, koja API ni ne vraća ni ne prima.</summary>
+public class HideSecretsSchemaFilter : Swashbuckle.AspNetCore.SwaggerGen.ISchemaFilter
+{
+    public void Apply(Microsoft.OpenApi.Models.OpenApiSchema schema, Swashbuckle.AspNetCore.SwaggerGen.SchemaFilterContext context)
+    {
+        if (schema.Properties is null) return;
+        foreach (var property in context.Type.GetProperties().Where(p => p.IsDefined(typeof(SecretAttribute), true)))
+            foreach (var key in schema.Properties.Keys.Where(k => string.Equals(k, property.Name, StringComparison.OrdinalIgnoreCase)).ToList()) schema.Properties.Remove(key);
+    }
+}
 
 public static class EndpointSecurity
 {
@@ -95,7 +108,21 @@ public static class Endpoints
             await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
             return info;
         }).WithMetadata(new AnonymousAccess());
-        api.MapPost("/auth/logout", async (HttpContext ctx) => { await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme); return Results.NoContent(); }).WithMetadata(new AnonymousAccess());
+        api.MapPost("/auth/logout", async (HttpContext ctx, IOperatorContext op, UserService users) =>
+        {
+            if (op.UserId is { } id) users.SignOut(id);
+            await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return Results.NoContent();
+        }).WithMetadata(new AnonymousAccess());
+        api.MapGet("/auth/password-policy", (UserService users) => new
+        {
+            minLength = users.Policy.EffectiveMinLength, maxLength = PasswordPolicy.MaxLength, requireUppercase = users.Policy.RequireUppercase, requireLowercase = users.Policy.RequireLowercase,
+            requireDigit = users.Policy.RequireDigit, requireSymbol = users.Policy.RequireSymbol, rejectCommon = users.Policy.RejectCommon, description = users.Policy.Describe()
+        });
+        // Zapis o prijavama i odjavama: svoje vidi svaki korisnik, sve vidi ko upravlja korisnicima.
+        api.MapGet("/auth/sign-ins", (int? take, IOperatorContext op, SignInLog log) => op.UserId is { } id ? log.Query(id, null, null, null, null, take ?? 50) : new List<SignInEvent>());
+        api.MapGet("/sign-ins", (int? userId, string? username, SignInEventKind? kind, DateTime? from, DateTime? to, int? take, SignInLog log) =>
+            log.Query(userId, username, kind, from, to, take ?? 200)).Need(Permissions.UsersManage);
         api.MapGet("/auth/me", (IOperatorContext op, UserService users, ITmsStore s) => op.UserId is { } id ? Results.Ok(users.Info(s.Get<User>(id))) : Results.Ok(new { apiClient = op.Name, permissions = op.Permissions }));
         api.MapPost("/auth/password", (PasswordRequest r, IOperatorContext op, UserService users) =>
         {
@@ -119,17 +146,27 @@ public static class Endpoints
 
         // ---------- Master podaci i oprema ----------
         Crud<Company>("companies", (m, e) => m.Save(e)); Crud<Material>("materials", (m, e) => m.Save(e)); Crud<Product>("products", (m, e) => m.Save(e));
-        Crud<Person>("persons", (m, e) => m.Save(e)); Crud<TransportUnit>("transport-units", (m, e) => m.Save(e)); Crud<Vehicle>("vehicles", (m, e) => m.Save(e));
+        Crud<TransportUnit>("transport-units", (m, e) => m.Save(e)); Crud<Vehicle>("vehicles", (m, e) => m.Save(e));
         Crud<Consist>("consists", (m, e) => m.Save(e)); Crud<Tank>("tanks", (m, e) => m.Save(e)); Crud<Bay>("bays", (m, e) => m.Save(e)); Crud<Arm>("arms", (m, e) => m.Save(e));
         api.MapPost("/transport-units/{id:int}/block", (int id, BlockRequest r, MasterDataService m) => m.SetBlocked(id, r.Blocked, r.Reason)).Need(Permissions.MasterEdit);
 
-        void Crud<T>(string route, Func<MasterDataService, T, T> save) where T : Entity
+        // Osobe se unose kroz poseban oblik zahteva, jer se PIN prima, ali se nikada ne vraća.
+        ReadAndDelete<Person>("persons");
+        Person FromInput(int id, PersonInput i) => new() { Id = id, Version = i.Version, FirstName = i.FirstName ?? "", LastName = i.LastName ?? "", CarrierId = i.CarrierId, Type = i.Type, AdrValidUntil = i.AdrValidUntil, Blocked = i.Blocked };
+        api.MapPost("/persons", (PersonInput i, MasterDataService m) => m.Save(FromInput(0, i), i.Pin, i.ClearPin)).Need(Permissions.MasterEdit);
+        api.MapPut("/persons/{id:int}", (int id, PersonInput i, MasterDataService m) => { Concurrency.Require(i.Version); return m.Save(FromInput(id, i), i.Pin, i.ClearPin); }).Need(Permissions.MasterEdit);
+
+        void ReadAndDelete<T>(string route) where T : Entity
         {
             api.MapGet($"/{route}", (ITmsStore s) => All<T>(s));
             api.MapGet($"/{route}/{{id:int}}", (int id, ITmsStore s) => s.Get<T>(id));
+            api.MapDelete($"/{route}/{{id:int}}", (int id, MasterDataService m) => { m.Delete<T>(id); return Results.NoContent(); }).Need(Permissions.MasterEdit);
+        }
+        void Crud<T>(string route, Func<MasterDataService, T, T> save) where T : Entity
+        {
+            ReadAndDelete<T>(route);
             api.MapPost($"/{route}", (T e, MasterDataService m) => { e.Id = 0; return save(m, e); }).Need(Permissions.MasterEdit);
             api.MapPut($"/{route}/{{id:int}}", (int id, T e, MasterDataService m) => { e.Id = id; Concurrency.Require(e.Version); return save(m, e); }).Need(Permissions.MasterEdit);
-            api.MapDelete($"/{route}/{{id:int}}", (int id, MasterDataService m) => { m.Delete<T>(id); return Results.NoContent(); }).Need(Permissions.MasterEdit);
         }
 
         // ---------- Porudžbine ----------

@@ -80,7 +80,7 @@ public static class SeedData
         var bayAc = B("Istovar AC", "RLS1", BayKind.TruckUnloading);
         master.Save(new Arm { Name = "FC-AC-1", BayId = bayAc.Id, Fill = FillType.Hose, MeteringSystem = "MS-VP-1" });
 
-        Person D(string first, string last, Company carrier, string pin, DateTime adr) => master.Save(new Person { FirstName = first, LastName = last, CarrierId = carrier.Id, Type = PersonType.TruckDriver, Pin = pin, AdrValidUntil = adr });
+        Person D(string first, string last, Company carrier, string pin, DateTime adr) => master.Save(new Person { FirstName = first, LastName = last, CarrierId = carrier.Id, Type = PersonType.TruckDriver, AdrValidUntil = adr }, pin);
         var marko = D("Marko", "Petrović", morava, "1234", now.AddYears(1)); var jovan = D("Jovan", "Ilić", cisterne, "4321", now.AddMonths(6));
         var dragan = D("Dragan", "Simić", morava, "1111", now.AddDays(-10));
 

@@ -15,7 +15,9 @@ Ekrani su na http://localhost:5080, a opis API-ja (OpenAPI) na http://localhost:
 
 Bez dodatnih podešavanja servis radi sa skladištem u memoriji, što je dovoljno za isprobavanje. Za rad nad bazom videti odeljak „Skladište podataka".
 
-**Prva prijava:** pri prvom pokretanju pravi se korisnik `admin`. Lozinka se zadaje podešavanjem `Security:InitialAdminPassword`; ako je prazno, servis je generiše i jednom ispiše u konzoli.
+**Prva prijava:** pri prvom pokretanju pravi se korisnik `admin`. Lozinka se zadaje podešavanjem `Security:InitialAdminPassword` i mora da ispuni pravila za lozinke (videti „Korisnici, role i prava"); ako je prazno, servis je generiše i jednom ispiše u konzoli.
+
+**Demo vozači i PIN-ovi** (samo u demo podacima; PIN se na ekranima više ne prikazuje): Marko Petrović 1234, Jovan Ilić 4321, Dragan Simić 1111 (istekao ADR).
 
 Testovi: `dotnet test`. Tokovi se izvršavaju nad skladištem u memoriji, a nad PostgreSQL-om samo ako je zadata promenljiva okruženja `TMS_TEST_POSTGRES` (npr. `Host=localhost;Username=postgres;Password=...`); bez nje se ti testovi preskaču. Svaki test nad bazom pravi i briše svoju bazu, pa nalog mora imati pravo `CREATEDB`.
 
@@ -49,10 +51,13 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 ## Korisnici, role i prava
 
 - Prijava je korisničkim imenom i lozinkom (kolačić, 10 sati, produžava se radom). Lozinke se čuvaju kao PBKDF2-SHA256 heš; posle 5 neuspelih pokušaja nalog je zaključan 5 minuta.
+- **Pravila za lozinke** (`Security:Password`): najmanje 10 znakova (`MinLength`; ne može ispod 8), veliko slovo, malo slovo i cifra (`RequireUppercase`, `RequireLowercase`, `RequireDigit`), po želji i znak koji nije slovo ni cifra (`RequireSymbol`). Lozinka ne sme sadržati korisničko ime, ime ili prezime, ni biti česta lozinka ili njena varijanta (`RejectCommon`; kratka ugrađena lista, ne baza procurelih lozinki). Pri promeni mora biti različita od trenutne. Pravila važe kada se lozinka postavlja ili menja; postojeće lozinke ostaju dok se ne promene. Važeća pravila: `GET /api/auth/password-policy`.
+- **Zapis o prijavama i odjavama:** uspešna prijava, odjava, neuspeo pokušaj (sa razlogom) i zaključavanje, sa vremenom, adresom klijenta i pregledačem. Sve vidi ko ima pravo upravljanja korisnicima (`GET /api/sign-ins?userId=&username=&kind=&from=&to=&take=`), a svako svoje (`GET /api/auth/sign-ins`). Istek sesije bez odjave se ne beleži. Rok čuvanja: `Security:SignInRetentionDays` (podrazumevano 0 = trajno).
+- **PIN vozača** se čuva samo kao heš (isti postupak kao za lozinke) i API ga ne vraća; vidi se samo da li je postavljen (`hasPin`). Može se zameniti ili ukloniti (polja `pin` i `clearPin` pri izmeni osobe), ne i pročitati. PIN ima 4 do 8 cifara. Heš štiti od slučajnog uvida kroz API, bazu i rezervne kopije; kratak PIN se uz pristup bazi i dalje može pogoditi probanjem, a broj pogrešnih unosa u čekaonici nije ograničen.
 - Čitanje je dozvoljeno svakom prijavljenom korisniku; svaka izmena traži određeno pravo. Role su skup prava i menjaju se na strani „Korisnici i role". Početne role: Administrator, Vođa smene, Dispečer, Operater skladišta, Pregled.
 - Premošćenje blokada (prijem uz otpremu iz istog rezervoara, oslobađanje ostrva pre signala, daljinsko otvaranje rampe) je posebno pravo.
 - Mašinski klijenti (uređaji, ERP) se predstavljaju zaglavljem `X-Api-Key`; ključevi i njihova prava su u `Security:ApiKeys`.
-- U produkciji servis mora iza HTTPS-a; kolačić je vezan za šemu zahteva.
+- U produkciji servis mora iza HTTPS-a; kolačić je vezan za šemu zahteva. Kada HTTPS prima posrednik na istoj mašini (IIS, nginx), servis od njega preuzima šemu i adresu klijenta (zaglavlja `X-Forwarded-Proto` i `X-Forwarded-For`); od drugih pošiljalaca se ta zaglavlja ne prihvataju.
 
 ## Istorija izmena, verzije zapisa i merenja rezervoara
 
@@ -127,7 +132,7 @@ Ekrani za istoriju izmena i merenja rezervoara nisu napravljeni; podaci su dostu
 
 - Produkcioni adapteri (OPC UA, SAP, štampa, vaga) – videti tabelu portova.
 - Ekrani za istoriju izmena i za merenja rezervoara kroz vreme (podaci postoje i dostupni su preko API-ja).
-- Bezbednost: PIN vozača se čuva i vraća kroz API master podataka kao običan tekst, vidljiv svakom prijavljenom korisniku; pravila za složenost lozinke osim dužine; zapis o prijavama i odjavama po korisniku.
+- Bezbednost: ograničenje broja pogrešnih PIN-ova u čekaonici; ograničenje broja pokušaja prijave po adresi (sada samo po korisničkom imenu); obavezna promena lozinke pri prvoj prijavi, istek i istorija lozinki; ekran za pregled prijava i odjava (podaci su dostupni preko API-ja).
 - Instalacija na Windows Serveru po `docs/postavljanje-windows.md` nije isprobana na stvarnoj mašini.
 - Železnica: prijem železničkih naloga iz ERP-a, slanje rasporeda vagona po mestima u sistem automatike, prijava operatera karticom na terminalu kod vage. ARC kod.
 - Dokumenti o kvalitetu vezani za rezervoar (Dodatak A 5.6), automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).

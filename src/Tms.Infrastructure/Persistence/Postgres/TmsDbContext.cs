@@ -74,6 +74,7 @@ public class TmsDbContext : DbContext
         });
         Map<AdditiveReceipt>("additive_receipts", e => { e.OwnsOne(x => x.Start, o => o.ToJson()); e.OwnsOne(x => x.End, o => o.ToJson()); });
         Map<AuditEntry>("audit_entries", e => { e.OwnsMany(x => x.Changes, o => o.ToJson()); e.HasIndex(x => new { x.EntityType, x.EntityId }); e.HasIndex(x => x.AtUtc); e.HasIndex(x => x.UserId); });
+        Map<SignInEvent>("sign_in_events", e => { e.HasIndex(x => new { x.UserId, x.AtUtc }); e.HasIndex(x => x.AtUtc); e.HasIndex(x => x.Username); });
         Map<TankSnapshot>("tank_snapshots", e => { e.HasIndex(x => new { x.TankId, x.AtUtc }); e.HasIndex(x => new { x.Source, x.AtUtc }); });
     }
 

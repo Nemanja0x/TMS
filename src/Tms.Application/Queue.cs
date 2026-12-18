@@ -48,7 +48,7 @@ public class QueueService
             .Select(s =>
             {
                 var driver = _store.Find<Person>(s.DriverId);
-                return new KioskShipment(s.Id, s.Number, s.Status.ToString(), driver?.FullName, !string.IsNullOrEmpty(driver?.Pin), _dir.Registration(s),
+                return new KioskShipment(s.Id, s.Number, s.Status.ToString(), driver?.FullName, driver?.HasPin == true, _dir.Registration(s),
                     s.Originals().OrderBy(x => x.CompartmentNo).Select(x =>
                     {
                         var order = _store.Find<Order>(x.OrderId);
@@ -64,7 +64,7 @@ public class QueueService
     {
         var s = _store.Get<Shipment>(shipmentId);
         var driver = _store.Find<Person>(s.DriverId);
-        if (!string.IsNullOrEmpty(driver?.Pin) && driver.Pin != pin) throw new TmsException("PIN nije ispravan.", 403);
+        if (driver is { HasPin: true } && !PasswordHasher.Verify((pin ?? "").Trim(), driver.PinHash!)) throw new TmsException("PIN nije ispravan.", 403);
         return await EnqueueAsync(shipmentId, false, ct);
     }
 

@@ -388,8 +388,8 @@ public abstract class WorkflowTests
         True(blocked.Changes.Any(c => c.Field == "blocked" && c.Old == "ne" && c.New == "da") && blocked.Changes.Any(c => c.Field == "blockReason" && c.New == "istekao ADR"), "blokada nije zabeležena");
 
         // PIN vozača i lozinka: beleži se da su promenjeni, ne i vrednost.
-        var driver = Audit.Copy(store.Set<Person>().ToList().First(x => x.Pin == "1234")); driver.Pin = "987654"; master.Save(driver);
-        var pin = Of<Person>(driver.Id).First().Changes.Single(); Eq("pin", pin.Field); Eq("(skriveno)", pin.Old); Eq("(skriveno)", pin.New);
+        var driver = Audit.Copy(store.Set<Person>().ToList().First(x => x.FullName == "Marko Petrović")); master.Save(driver, "987654");
+        var pin = Of<Person>(driver.Id).First().Changes.Single(); Eq("pinHash", pin.Field); Eq("(skriveno)", pin.Old); Eq("(skriveno)", pin.New);
         var users = sp.GetRequiredService<UserService>(); users.EnsureInitialSetup("PocetnaLozinka-1");
         var role = store.Set<Role>().ToList().First(r => r.Permissions.Count == 0);
         var user = users.Save(0, new UserInput("mika", "Mika", "Mikić", role.Id, true, "DugackaLozinka-1")); await store.SaveChangesAsync();
@@ -515,11 +515,151 @@ public abstract class WorkflowTests
         Eq(total - 1, store.Set<TankSnapshot>().Count(), "posle čišćenja"); True(store.Set<TankSnapshot>().Any(x => x.Note == "staro"), "obrisano je merenje uz operaciju");
         True(store.Set<LogEntry>().ToList().Any(l => l.Message.Contains("Obrisano 1 periodičnih merenja")), "čišćenje nije upisano u dnevnik");
     }
+
+    [SkippableFact(DisplayName = "PIN vozača: čuva se samo heš, API ga ne vraća i ne prima; može se zameniti ili ukloniti")]
+    public async Task Tok18()
+    {
+        using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var master = sp.GetRequiredService<MasterDataService>(); var queue = sp.GetRequiredService<QueueService>();
+        var marko = store.Set<Person>().ToList().First(p => p.FullName == "Marko Petrović");
+        True(marko.HasPin && marko.PinHash!.StartsWith("pbkdf2$") && PasswordHasher.Verify("1234", marko.PinHash), "PIN nije sačuvan kao heš");
+
+        // Ono što API šalje i prima: bez heša PIN-a i heša lozinke, samo podatak da PIN postoji.
+        var api = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+            TypeInfoResolver = System.Text.Json.Serialization.Metadata.JsonTypeInfoResolver.WithAddedModifier(new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(), ApiJson.HideSecrets) };
+        var json = System.Text.Json.JsonSerializer.Serialize(marko, api);
+        True(json.Contains("\"hasPin\":true") && !json.Contains("pbkdf2") && !json.Contains("pinHash", StringComparison.OrdinalIgnoreCase), "odgovor API-ja: " + json);
+        True(System.Text.Json.JsonSerializer.Deserialize<Person>("{\"firstName\":\"X\",\"pinHash\":\"podmetnut\"}", api)!.PinHash is null, "API je primio heš PIN-a");
+        True(!System.Text.Json.JsonSerializer.Serialize(new User { Username = "u", PasswordHash = "pbkdf2$tajna" }, api).Contains("pbkdf2"), "API vraća heš lozinke");
+
+        // Čekaonica: pogrešan ili izostavljen PIN ne prolazi.
+        var kiosk = queue.CheckIn("TAG-1001").Single(); True(kiosk.PinRequired, "čekaonica ne traži PIN"); var shipmentId = kiosk.ShipmentId;
+        await ThrowsAsync(() => queue.ConfirmAsync(shipmentId, "0000"), "PIN nije ispravan"); await ThrowsAsync(() => queue.ConfirmAsync(shipmentId, null), "PIN nije ispravan");
+
+        // Izmena osobe bez novog PIN-a zadržava postojeći, i kada prosleđeni zapis nema heš ili nosi podmetnut.
+        var edit = Audit.Copy(marko); edit.PinHash = null; edit.LastName = "Petrović ml.";
+        True(PasswordHasher.Verify("1234", master.Save(edit).PinHash!), "izmena osobe je obrisala PIN");
+        var forged = Audit.Copy(store.Get<Person>(marko.Id)); forged.PinHash = PasswordHasher.Hash("0000"); master.Save(forged);
+        True(PasswordHasher.Verify("1234", store.Get<Person>(marko.Id).PinHash!) && !PasswordHasher.Verify("0000", store.Get<Person>(marko.Id).PinHash!), "podmetnut heš je prihvaćen");
+
+        // Zamena PIN-a i pravila za PIN.
+        Person Form() => Audit.Copy(store.Get<Person>(marko.Id));
+        foreach (var bad in new[] { "123", "123456789", "12a4", "12 34" }) Throws<TmsException>(() => master.Save(Form(), bad), "4 do 8 cifara");
+        Throws<TmsException>(() => master.Save(Form(), "4455", clearPin: true), "ne oba");
+        master.Save(Form(), " 987654 ");
+        await ThrowsAsync(() => queue.ConfirmAsync(shipmentId, "1234"), "PIN nije ispravan");
+        True((await queue.ConfirmAsync(shipmentId, "987654")).QueueNumber > 0, "ispravan novi PIN nije prošao");
+
+        // Uklanjanje PIN-a.
+        var jovan = store.Set<Person>().ToList().First(p => p.FullName == "Jovan Ilić"); True(jovan.HasPin, "početni podaci");
+        True(!master.Save(Audit.Copy(jovan), null, clearPin: true).HasPin && store.Get<Person>(jovan.Id).PinHash is null, "PIN nije uklonjen");
+        // Nova osoba: heš sa prosleđenog zapisa se ne uzima; PIN se zadaje samo kao novi PIN.
+        var added = master.Save(new Person { FirstName = "Nov", LastName = "Vozač", CarrierId = marko.CarrierId, PinHash = PasswordHasher.Hash("0000") });
+        True(!added.HasPin, "nova osoba je dobila podmetnut heš"); True(master.Save(new Person { FirstName = "Nov", LastName = "Drugi", CarrierId = marko.CarrierId }, "2468").HasPin, "nova osoba nije dobila PIN");
+        await store.SaveChangesAsync();
+    }
+
+    [SkippableFact(DisplayName = "pravila za lozinku: dužina, vrste znakova, lični podaci, česte lozinke; važe i za početnog administratora")]
+    public void Tok19()
+    {
+        using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var users = sp.GetRequiredService<UserService>(); var policy = users.Policy;
+        bool Fails(string password, string because, params string?[] personal) => policy.Problems(password, personal).Any(p => p.Contains(because));
+        Eq(0, policy.Problems("DugackaLozinka-1").Count, "ispravna lozinka");
+        True(Fails("Kratka-1", "najmanje 10 znakova") && Fails(new string('a', 127) + "A1", "najviše 128"), "dužina");
+        True(Fails("samomalaslova1", "veliko slovo") && Fails("SAMOVELIKASLOVA1", "malo slovo") && Fails("BezCifreUopste", "cifru"), "vrste znakova");
+        True(Fails("Aa1Aa1Aa1Aa1", "različitih znakova"), "premalo različitih znakova");
+        True(Fails("Lozinka12345!", "česta") && Fails("Šifra2026!!", "česta") && Fails("Qwertz123456", "česta") && Fails("1Password1", "česta"), "česte lozinke i varijante");
+        True(Fails("Sifrant-ppetrovic1", "korisničko ime", "ppetrovic", "Petar", "Petrović") && Fails("Moj-PETAR-2026", "korisničko ime", "ppetrovic", "Petar", "Petrović"), "lični podaci");
+        Eq(0, policy.Problems("Ana-voli-Banane-7", "ana", "Ana", "Ilić").Count, "kratka imena se ne proveravaju");
+
+        // Pri dodavanju korisnika, kada administrator menja lozinku i kada je korisnik menja sam.
+        users.EnsureInitialSetup("PocetnaLozinka-1"); var role = store.Set<Role>().ToList().First(r => r.Permissions.Count == 0);
+        Throws<TmsException>(() => users.Save(0, new UserInput("mika", "Mika", "Mikić", role.Id, true, "slabasifra")), "Lozinka ne ispunjava pravila: mora sadržati veliko slovo; mora sadržati cifru.");
+        Eq(0, store.Set<User>().ToList().Count(u => u.Username == "mika"), "korisnik sa odbijenom lozinkom");
+        Throws<TmsException>(() => users.Save(0, new UserInput("mikamikic", "Mika", "Mikić", role.Id, true, "Mikamikic-2026")), "ne sme sadržati korisničko ime");
+        var user = users.Save(0, new UserInput("mika", "Mika", "Mikić", role.Id, true, "DugackaLozinka-1")); var hash = store.Get<User>(user.Id).PasswordHash;
+        Throws<TmsException>(() => users.Save(user.Id, new UserInput("mika", "Mika", "Mikić", role.Id, true, "Lozinka123456", store.Get<User>(user.Id).Version)), "česta");
+        Eq(hash, store.Get<User>(user.Id).PasswordHash, "odbijena lozinka je promenila heš");
+        Throws<TmsException>(() => users.ChangeOwnPassword(user.Id, "DugackaLozinka-1", "DugackaLozinka-1"), "različita od trenutne");
+        Throws<TmsException>(() => users.ChangeOwnPassword(user.Id, "DugackaLozinka-1", "bezvelikog-slova-1"), "veliko slovo");
+        users.ChangeOwnPassword(user.Id, "DugackaLozinka-1", "SasvimDruga-2027"); users.Authenticate("mika", "SasvimDruga-2027");
+
+        // Pravila se podešavaju; dužina ne može ispod 8. Generisana lozinka uvek ispunjava važeća pravila.
+        var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<SecurityOptions>>().Value; options.Password.RequireSymbol = true; options.Password.MinLength = 14;
+        True(Fails("SasvimDruga2027", "znak koji nije slovo ni cifra") && Fails("Sasvim-D-2027", "najmanje 14"), "podešena pravila"); Eq(0, policy.Problems("Sasvim-Druga-2027").Count);
+        for (var i = 0; i < 200; i++) Eq(0, policy.Problems(policy.Generate("admin"), "admin").Count, "generisana lozinka");
+        options.Password.MinLength = 4; Eq(8, policy.EffectiveMinLength, "najmanja dozvoljena dužina"); True(policy.Describe().Contains("najmanje 8 znakova"), policy.Describe());
+
+        // Početni administrator: slaba zadata lozinka zaustavlja postavljanje jasnom porukom; bez zadate se pravi lozinka po pravilima.
+        var memory = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Integration:Mode"] = "Simulation" }).Build();
+        using var fresh = new ServiceCollection().AddLogging().AddTmsApplication().AddTmsInfrastructure(memory).BuildServiceProvider(); var first = fresh.GetRequiredService<UserService>();
+        Throws<TmsException>(() => first.EnsureInitialSetup("lozinka123"), "Security:InitialAdminPassword");
+        Eq(0, fresh.GetRequiredService<ITmsStore>().Set<User>().Count(), "administrator sa slabom lozinkom");
+        var generated = first.EnsureInitialSetup(null); True(generated is { Length: >= 16 }, "lozinka nije generisana"); Eq("admin", first.Authenticate("admin", generated).Username);
+    }
+
+    [SkippableFact(DisplayName = "prijave i odjave: uspešne, neuspešne, zaključavanje i odjava ostaju u zapisu sa adresom klijenta")]
+    public void Tok20()
+    {
+        using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var users = sp.GetRequiredService<UserService>(); var log = sp.GetRequiredService<SignInLog>();
+        var op = sp.GetRequiredService<IOperatorContext>(); op.ClientAddress = "10.1.2.3"; op.ClientAgent = "ProbniPregledac/1.0";
+        users.EnsureInitialSetup("PocetnaLozinka-1"); var role = store.Set<Role>().ToList().First(r => r.Permissions.Count == 0);
+        string Unique(string prefix) => prefix + Guid.NewGuid().ToString("N")[..12];          // brojač neuspelih pokušaja je zajednički za ceo proces
+        var name = Unique("u"); var user = users.Save(0, new UserInput(name, "Mika", "Mikić", role.Id, true, "DugackaLozinka-1"));
+        List<SignInEvent> Of(SignInEventKind? kind = null) => log.Query(user.Id, null, kind, null, null, 50);
+
+        users.Authenticate(name.ToUpperInvariant(), "DugackaLozinka-1");
+        var signedIn = Of().Single(); Eq(SignInEventKind.SignedIn, signedIn.Kind); Eq(name, signedIn.Username); Eq("10.1.2.3", signedIn.ClientAddress); Eq("ProbniPregledac/1.0", signedIn.ClientAgent);
+        True(signedIn.Reason is null && signedIn.AtUtc > DateTime.UtcNow.AddMinutes(-1), "uspešna prijava");
+        Throws<TmsException>(() => users.Authenticate(name, "pogresna"), "nisu ispravni"); Eq("pogrešna lozinka", Of(SignInEventKind.Failed).Single().Reason);
+        var ghost = Unique("g"); Throws<TmsException>(() => users.Authenticate(ghost, "bilo-sta"), "nisu ispravni");
+        var unknown = log.Query(null, ghost, null, null, null, 10).Single(); True(unknown.UserId is null && unknown.Kind == SignInEventKind.Failed && unknown.Reason == "nepoznato korisničko ime", "pokušaj sa nepostojećim imenom");
+        users.SignOut(user.Id); Eq(SignInEventKind.SignedOut, Of().First().Kind, "odjava");
+        users.Save(user.Id, new UserInput(name, "Mika", "Mikić", role.Id, false, null, store.Get<User>(user.Id).Version));
+        Throws<TmsException>(() => users.Authenticate(name, "DugackaLozinka-1"), "nisu ispravni"); Eq("nalog nije aktivan", Of(SignInEventKind.Failed).First().Reason);
+        Eq(4, Of().Count, "zapisa za korisnika"); True(!Of().Any(e => (e.Reason + e.Username).Contains("DugackaLozinka") || (e.Reason + e.Username).Contains("pogresna")), "lozinka u zapisu");
+
+        // Zaključavanje: peti neuspeh ga beleži jednom; dalji pokušaji se odbijaju i ne pune zapis.
+        var locked = Unique("l");
+        for (var i = 0; i < UserService.MaxFailedAttempts; i++) Throws<TmsException>(() => users.Authenticate(locked, "x"), "nisu ispravni");
+        Throws<TmsException>(() => users.Authenticate(locked, "x"), "Previše neuspelih"); Throws<TmsException>(() => users.Authenticate(locked, "x"), "Previše neuspelih");
+        var events = log.Query(null, locked, null, null, null, 50);
+        Eq(5, events.Count(e => e.Kind == SignInEventKind.Failed)); Eq(1, events.Count(e => e.Kind == SignInEventKind.LockedOut)); Eq(6, events.Count, "zapisa pri zaključavanju");
+
+        // Uneto ime se skraćuje; filter po vremenu.
+        Throws<TmsException>(() => users.Authenticate(new string('x', 300) + Unique("d"), "x"), "nisu ispravni");
+        True(store.Set<SignInEvent>().ToList().Any(e => e.Username.Length == 64 && e.Username.All(c => c == 'x')), "dugačko korisničko ime nije skraćeno");
+        Eq(0, log.Query(null, null, null, DateTime.UtcNow.AddHours(1), null, 10).Count, "filter po vremenu");
+
+        // Rok čuvanja: bez roka se ništa ne briše; sa rokom se brišu samo stariji zapisi.
+        store.Add(new SignInEvent { AtUtc = DateTime.UtcNow.AddDays(-40), Kind = SignInEventKind.SignedIn, Username = "stari" });
+        var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<SecurityOptions>>().Value; var clock = sp.GetRequiredService<SignInLogClock>();
+        log.Tick(); True(store.Set<SignInEvent>().Any(e => e.Username == "stari"), "bez roka čuvanja je zapis obrisan");
+        options.SignInRetentionDays = 30; log.Tick();
+        True(!store.Set<SignInEvent>().Any(e => e.Username == "stari") && Of().Count == 4, "čišćenje po roku čuvanja");
+        log.Tick(); True(clock.NextCleanupUtc > DateTime.UtcNow.AddHours(23), "čišćenje nije zakazano za sutra");
+    }
 }
 
 public class MemoryWorkflowTests : WorkflowTests
 {
     protected override ServiceProvider Build() => Create(new());
+
+    [Fact(DisplayName = "memorija: snimak sa čitljivim PIN-om se pri učitavanju prevodi u heš i više se ne upisuje čitljiv")]
+    public void StariSnimakSaPinom()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"tms-{Guid.NewGuid():N}.json");
+        File.WriteAllText(path, """{"Person":[{"Id":1,"Version":3,"FirstName":"Marko","LastName":"Petrović","CarrierId":1,"Type":"TruckDriver","Pin":"4321","Blocked":false},{"Id":2,"FirstName":"Bez","LastName":"Pina","CarrierId":1,"Type":"TruckDriver","Pin":null}]}""");
+        try
+        {
+            var store = new Tms.Infrastructure.Persistence.InMemoryStore(path);
+            var marko = store.Find<Person>(1)!;
+            True(marko.HasPin && PasswordHasher.Verify("4321", marko.PinHash!), "PIN iz starog snimka nije preveden u heš"); True(!store.Find<Person>(2)!.HasPin, "osoba bez PIN-a je dobila heš");
+            store.Flush();
+            var written = File.ReadAllText(path);
+            True(written.Contains("pbkdf2$") && !written.Contains("\"Pin\":") && !written.Contains("\"4321\""), "novi snimak i dalje sadrži čitljiv PIN");
+        }
+        finally { File.Delete(path); }
+    }
 }
 
 /// <summary>Isti tokovi nad pravim PostgreSQL-om. Svaki test dobija svoju bazu, napravljenu iz jednom migriranog šablona.</summary>
@@ -571,6 +711,25 @@ public class PostgresWorkflowTests : WorkflowTests, IDisposable
         await ThrowsAsync(() => store.SaveChangesAsync(), "iz drugog izvora");
         await store.RollbackAsync();
         Eq(capacity + 7, store.Get<Tank>(tank.Id).CapacityL, "tuđa izmena je pregažena");
+    }
+
+    [SkippableFact(DisplayName = "baza: čitljivi PIN-ovi iz stare šeme se pri pokretanju prevode u heš, a stara kolona se briše")]
+    public async Task PrevodjenjeStarihPinova()
+    {
+        using var sp = Build(); var db = sp.GetRequiredService<TmsDbContext>(); var store = sp.GetRequiredService<ITmsStore>();
+        var marko = store.Set<Person>().ToList().First(p => p.FullName == "Marko Petrović"); var jovan = store.Set<Person>().ToList().First(p => p.FullName == "Jovan Ilić"); var version = marko.Version;
+        List<string> Columns() => db.Database.SqlQueryRaw<string>("SELECT column_name::text AS \"Value\" FROM information_schema.columns WHERE table_name = 'persons'").ToList();
+        True(!Columns().Contains("pin_legacy") && !Columns().Contains("pin") && Columns().Contains("pin_hash"), "posle pokretanja ne sme ostati kolona sa čitljivim PIN-om");
+        // Stanje kakvo migracija ostavlja nad bazom u kojoj su PIN-ovi bili čitljivi.
+        db.Database.ExecuteSqlRaw($"ALTER TABLE persons ADD COLUMN pin_legacy text; UPDATE persons SET pin_hash = NULL; UPDATE persons SET pin_legacy = ' 5566 ' WHERE id = {marko.Id}; UPDATE persons SET pin_legacy = '' WHERE id = {jovan.Id}");
+        await sp.GetRequiredService<IStoreBootstrap>().InitializeAsync();
+        using var scope = sp.CreateScope(); var fresh = scope.ServiceProvider.GetRequiredService<ITmsStore>();
+        var converted = fresh.Get<Person>(marko.Id);
+        True(converted.HasPin && PasswordHasher.Verify("5566", converted.PinHash!), "PIN nije preveden u heš"); Eq(version + 1, converted.Version, "verzija prevedenog zapisa");
+        True(!fresh.Get<Person>(jovan.Id).HasPin, "prazan PIN je postao heš");
+        True(!Columns().Contains("pin_legacy"), "kolona sa čitljivim PIN-ovima nije obrisana");
+        Eq(0, db.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM persons WHERE pin_hash IS NOT NULL AND pin_hash NOT LIKE 'pbkdf2$%'").Single(), "redova sa čitljivim PIN-om u koloni za heš");
+        await sp.GetRequiredService<IStoreBootstrap>().InitializeAsync();          // ponovno pokretanje ne radi ništa
     }
 
     [SkippableFact(DisplayName = "transakcija: poništena operacija ne ostavlja trag u bazi, potvrđena ostaje")]

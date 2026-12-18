@@ -34,8 +34,6 @@ public class Audit
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Converters = { new JsonStringEnumConverter() } };
     /// <summary>Polja koja se ne prate: tehnička, izvedena ili ih sistem sam menja.</summary>
     private static readonly HashSet<string> Ignored = new() { nameof(Entity.Id), nameof(Entity.Version), nameof(User.LastLoginUtc), nameof(Shipment.OrderIds) };
-    /// <summary>Polja čija se vrednost ne upisuje u istoriju, samo to da su promenjena.</summary>
-    private static readonly HashSet<string> Secret = new() { nameof(User.PasswordHash), nameof(Person.Pin) };
     private const string Hidden = "(skriveno)";
 
     private readonly ITmsStore _store; private readonly TimeProvider _clock; private readonly IOperatorContext _operator;
@@ -117,7 +115,7 @@ public class Audit
             else foreach (var p in Properties(type))
             {
                 var name = path.Length == 0 ? Camel(p.Name) : $"{path}.{Camel(p.Name)}";
-                if (Secret.Contains(p.Name)) { if (p.GetValue(value) is not (null or "")) result.Add((name, Hidden)); }
+                if (IsSecret(p)) { if (p.GetValue(value) is not (null or "")) result.Add((name, Hidden)); }
                 else Walk(name, p.GetValue(value), p.PropertyType);
             }
         }
@@ -158,7 +156,7 @@ public class Audit
         foreach (var p in Properties(type))
         {
             var name = path.Length == 0 ? Camel(p.Name) : $"{path}.{Camel(p.Name)}";
-            if (Secret.Contains(p.Name))
+            if (IsSecret(p))
             {
                 if (!Equals(p.GetValue(a), p.GetValue(b))) changes.Add(new AuditChange { Field = name, Old = p.GetValue(a) is null or "" ? null : Hidden, New = p.GetValue(b) is null or "" ? null : Hidden });
                 continue;
@@ -177,6 +175,8 @@ public class Audit
         IConvertible number => Convert.ToDecimal(number, CultureInfo.InvariantCulture) == 0,
         _ => false
     };
+    /// <summary>Polja čija se vrednost ne upisuje u istoriju, samo to da su promenjena (heš lozinke, heš PIN-a).</summary>
+    private static bool IsSecret(PropertyInfo p) => p.IsDefined(typeof(SecretAttribute), true);
     private static bool IsScalar(Type t) => t.IsPrimitive || t.IsEnum || t == typeof(string) || t == typeof(decimal) || t == typeof(DateTime) || t == typeof(Guid);
     private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
 
@@ -196,7 +196,7 @@ public class Audit
     {
         if (value is IEnumerable list and not string) return string.Join("; ", list.Cast<object?>().Select((item, i) => $"{i + 1}) {(item is null ? "-" : Text(item, item.GetType()))}"));
         if (IsScalar(Nullable.GetUnderlyingType(type) ?? type)) return Format(value) ?? "";
-        return string.Join(", ", Properties(type).Select(p => (p, v: p.GetValue(value))).Where(x => !IsBlank(x.v) && !Secret.Contains(x.p.Name) && x.v is not ICollection { Count: 0 })
+        return string.Join(", ", Properties(type).Select(p => (p, v: p.GetValue(value))).Where(x => !IsBlank(x.v) && !IsSecret(x.p) && x.v is not ICollection { Count: 0 })
             .Select(x => $"{Camel(x.p.Name)}={(IsScalar(Nullable.GetUnderlyingType(x.p.PropertyType) ?? x.p.PropertyType) ? Format(x.v) : "{" + Text(x.v!, x.p.PropertyType) + "}")}"));
     }
 }

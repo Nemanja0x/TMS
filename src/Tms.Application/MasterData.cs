@@ -53,10 +53,20 @@ public class MasterDataService
         Guard.Run(() => ProductRules.Validate(p, materials));
         return Upsert(p, p.Name);
     }
-    public Person Save(Person p)
+    /// <summary>
+    /// Čuva osobu. PIN se ne može pročitati, samo zameniti (<paramref name="newPin"/>) ili ukloniti (<paramref name="clearPin"/>);
+    /// bez toga ostaje postojeći. Heš na prosleđenom zapisu se ne uzima u obzir, pa ga pozivalac ne može podmetnuti.
+    /// </summary>
+    public Person Save(Person p, string? newPin = null, bool clearPin = false)
     {
         Guard.Required(p.FirstName, "Ime"); Guard.Required(p.LastName, "Prezime");
         CompanyOfType(p.CarrierId, CompanyType.Carrier, "Prevoznik");
+        var changePin = !string.IsNullOrWhiteSpace(newPin);
+        if (changePin && clearPin) throw new TmsException("Zadajte novi PIN ili uklanjanje PIN-a, ne oba.");
+        var pin = changePin ? PinRules.Check(newPin) : null;
+        var stored = p.Id == 0 ? null : _store.Get<Person>(p.Id);
+        if (stored is not null) Concurrency.Check(stored, p.Version);    // pre računanja heša
+        p.PinHash = clearPin ? null : pin is not null ? PasswordHasher.Hash(pin) : stored?.PinHash;
         return Upsert(p, p.FullName);
     }
     public TransportUnit Save(TransportUnit u)
