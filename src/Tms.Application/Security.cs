@@ -78,7 +78,7 @@ public class UserService
         {
             Failures.AddOrUpdate(key, _ => (1, _journal.Now + LockTime), (_, old) => (old.Until < _journal.Now ? 1 : old.Count + 1, _journal.Now + LockTime));
             _journal.Write(LogCategory.System, $"Neuspela prijava za korisničko ime '{key}'.");
-            throw new TmsException("Korisničko ime ili lozinka nisu ispravni.", 401);
+            throw new TmsException("Korisničko ime ili lozinka nisu ispravni.", 401) { KeepChanges = true };
         }
         Failures.TryRemove(key, out _);
         user!.LastLoginUtc = _journal.Now;

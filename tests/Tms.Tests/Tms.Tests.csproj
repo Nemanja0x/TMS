@@ -1,13 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Privremeno konzolni program: NuGet nije bio dostupan, pa nema xUnit-a. Pokretanje: dotnet run, uz parametar project = tests/Tms.Tests. -->
+  <!-- Testovi nad bazom traže promenljivu TMS_TEST_POSTGRES, npr. "Host=localhost;Username=postgres;Password=postgres"; bez nje se preskaču. -->
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="Xunit.SkippableFact" Version="1.4.13" />
     <ProjectReference Include="..\..\src\Tms.Application\Tms.Application.csproj" />
     <ProjectReference Include="..\..\src\Tms.Infrastructure\Tms.Infrastructure.csproj" />
   </ItemGroup>

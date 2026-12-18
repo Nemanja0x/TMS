@@ -7,7 +7,14 @@ namespace Tms.Application;
 // implementacije u Tms.Infrastructure: simulaciju i produkcioni adapter.
 // =====================================================================================
 
-/// <summary>Skladište podataka. Agregati (nalog sa segmentima, proizvod sa komponentama...) čuvaju se celi.</summary>
+/// <summary>
+/// Skladište podataka. Agregati (nalog sa segmentima, proizvod sa komponentama...) čuvaju se celi.
+/// Ugovor koji obe implementacije poštuju:
+///  - Add odmah dodeljuje Id;
+///  - učitan zapis je "živ": izmena njegovih polja se čuva bez posebnog poziva;
+///  - Set vidi i ono što je u istoj operaciji dodato ili izmenjeno;
+///  - Update prepisuje sačuvani zapis vrednostima iz prosleđenog; prosleđeni objekat posle toga više ne treba menjati.
+/// </summary>
 public interface ITmsStore
 {
     IQueryable<T> Set<T>() where T : Entity;
@@ -16,6 +23,21 @@ public interface ITmsStore
     void Update<T>(T entity) where T : Entity;
     void Remove<T>(T entity) where T : Entity;
     Task SaveChangesAsync(CancellationToken ct = default);
+
+    /// <summary>Početak poslovne operacije. Nad bazom otvara transakciju.</summary>
+    Task BeginAsync(CancellationToken ct = default);
+    /// <summary>Potvrda operacije: sve izmene postaju trajne.</summary>
+    Task CommitAsync(CancellationToken ct = default);
+    /// <summary>Odustajanje: nad bazom se sve izmene iz operacije poništavaju. Memorijsko skladište to ne ume.</summary>
+    Task RollbackAsync(CancellationToken ct = default);
+}
+
+/// <summary>Priprema skladišta pri pokretanju servisa (npr. migracije baze).</summary>
+public interface IStoreBootstrap
+{
+    Task InitializeAsync(CancellationToken ct = default);
+    /// <summary>Zapisivanje na disk pri gašenju (ima smisla samo za memorijsko skladište).</summary>
+    void Flush();
 }
 
 /// <summary>Redosled izvršavanja: jedna poslovna operacija u jednom trenutku (zamenjuje transakciju baze u memorijskom skladištu).</summary>
@@ -58,7 +80,8 @@ public interface ITankGauging { Task<TankReading> ReadAsync(Tank tank, Cancellat
 public record ErpResult(bool Success, string? Error);
 
 /// <summary>Izlazni interfejs prema ERP-u (SAP): knjiženje otpreme i prijema.</summary>
-public interface IErpGateway { Task<ErpResult> SendAsync(string kind, string payloadJson, CancellationToken ct = default); }
+/// <remarks>messageId je stalan za jednu poruku; ERP po njemu prepoznaje ponovljenu isporuku.</remarks>
+public interface IErpGateway { Task<ErpResult> SendAsync(string kind, string payloadJson, string messageId, CancellationToken ct = default); }
 
 public enum CardReader { EntryBarrier, Island, DocumentDesk, ExitGate }
 public enum LightPosition { Entry, Exit }

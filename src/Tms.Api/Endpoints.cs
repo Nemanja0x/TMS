@@ -291,7 +291,7 @@ public static class Endpoints
         api.MapPost("/erp/loading-orders", (ErpLoadingOrder dto, ErpInboundService svc, CancellationToken ct) => svc.ImportLoadingAsync(dto, ct)).Need(Permissions.Erp);
         api.MapPost("/erp/receipt-orders", (ErpReceiptOrder dto, ErpInboundService svc, CancellationToken ct) => svc.ImportReceiptAsync(dto, ct)).Need(Permissions.Erp);
         api.MapGet("/erp/postings", (ITmsStore s) => s.Set<ErpPosting>().OrderByDescending(p => p.Id).ToList());
-        api.MapPost("/erp/postings/{id:int}/retry", (int id, ErpOutbox outbox, CancellationToken ct) => outbox.RetryAsync(id, ct)).Need(Permissions.Erp);
+        api.MapPost("/erp/postings/{id:int}/retry", (int id, ErpOutbox outbox) => outbox.Retry(id)).Need(Permissions.Erp);
 
         // ---------- Simulator (samo kada je bar jedan port u simulaciji) ----------
         if (!modes.AnySimulated) return;

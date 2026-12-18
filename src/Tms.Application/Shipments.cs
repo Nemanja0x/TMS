@@ -201,9 +201,9 @@ public class ShipmentService
         if (s.Status == ShipmentStatus.Processed) return;
         s.Status = ShipmentStatus.Processed;
         if (s.Type != ShipmentType.TruckLoading) return;
-        if (_store.Set<ErpPosting>().Any(p => p.ShipmentId == s.Id && p.Kind == "GoodsIssue" && p.Status == ErpPostingStatus.Sent))
+        if (_store.Set<ErpPosting>().Any(p => p.ShipmentId == s.Id && p.Kind == "GoodsIssue"))
         {
-            _journal.Write(LogCategory.Erp, $"Nalog {s.Number}: otprema je već poslata u ERP; ponovno zaključenje ne šalje je drugi put.", s.Id);
+            _journal.Write(LogCategory.Erp, $"Nalog {s.Number}: poruka o otpremi za ERP već postoji; ponovno zaključenje ne pravi drugu.", s.Id);
             return;
         }
         var txs = _store.Set<Transaction>().Where(t => t.ShipmentId == s.Id && !t.Reversed).ToList();

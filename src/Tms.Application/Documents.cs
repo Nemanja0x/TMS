@@ -170,34 +170,51 @@ public class DocumentService
     }
 }
 
-/// <summary>Izlazne poruke prema ERP-u. Svaka poruka se prvo zapisuje, pa šalje; neuspele se mogu ponoviti.</summary>
+/// <summary>
+/// Izlazne poruke prema ERP-u. Poruka se u okviru poslovne operacije samo zapisuje; šalje je pozadinski takt
+/// tek kada je operacija potvrđena, pa ERP nikada ne dobija poruku o nečemu što je u bazi poništeno.
+/// Neuspelo slanje se ponavlja sa sve većim razmakom. Isporuka je "bar jednom", zato svaka poruka nosi svoj ključ.
+/// </summary>
 public class ErpOutbox
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly IErpGateway _erp;
     public ErpOutbox(ITmsStore store, Journal journal, IErpGateway erp) { _store = store; _journal = journal; _erp = erp; }
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    public async Task<ErpPosting> PostAsync(string kind, Shipment s, object payload, CancellationToken ct = default)
+    public Task<ErpPosting> PostAsync(string kind, Shipment s, object payload, CancellationToken ct = default)
     {
-        var posting = _store.Add(new ErpPosting { Kind = kind, ShipmentId = s.Id, Payload = JsonSerializer.Serialize(payload, Json), CreatedUtc = _journal.Now });
-        await SendAsync(posting, ct);
-        return posting;
+        var posting = _store.Add(new ErpPosting { Kind = kind, ShipmentId = s.Id, Payload = JsonSerializer.Serialize(payload, Json), CreatedUtc = _journal.Now, NextAttemptUtc = _journal.Now });
+        _journal.Write(LogCategory.Erp, $"ERP: poruka '{kind}' je pripremljena za slanje.", s.Id);
+        return Task.FromResult(posting);
     }
-    public async Task<ErpPosting> RetryAsync(int id, CancellationToken ct = default)
+
+    /// <summary>Operater traži ponovno slanje neuspele poruke; šalje je sledeći takt.</summary>
+    public ErpPosting Retry(int id)
     {
         var p = _store.Get<ErpPosting>(id);
         if (p.Status == ErpPostingStatus.Sent) throw TmsException.Conflict("Poruka je već poslata.");
-        await SendAsync(p, ct);
+        p.Status = ErpPostingStatus.Pending; p.NextAttemptUtc = _journal.Now;
         return p;
     }
-    private async Task SendAsync(ErpPosting p, CancellationToken ct)
+
+    public static TimeSpan Backoff(int attempts) => TimeSpan.FromSeconds(Math.Min(600, 10 * Math.Pow(2, Math.Max(0, attempts - 1))));
+
+    /// <summary>Šalje poruke kojima je došlo vreme. Vraća broj poslatih.</summary>
+    public async Task<int> SendPendingAsync(CancellationToken ct = default)
     {
-        p.Attempts++;
-        ErpResult result;
-        try { result = await _erp.SendAsync(p.Kind, p.Payload, ct); }
-        catch (Exception ex) { result = new ErpResult(false, ex.Message); }
-        p.Status = result.Success ? ErpPostingStatus.Sent : ErpPostingStatus.Failed;
-        p.Error = result.Error; p.SentUtc = result.Success ? _journal.Now : null;
-        _journal.Write(LogCategory.Erp, result.Success ? $"ERP: poslato '{p.Kind}'." : $"ERP: slanje '{p.Kind}' nije uspelo: {result.Error}", p.ShipmentId);
+        var now = _journal.Now;
+        var due = _store.Set<ErpPosting>().Where(p => p.Status != ErpPostingStatus.Sent && p.NextAttemptUtc <= now).OrderBy(p => p.Id).Take(20).ToList();
+        var sent = 0;
+        foreach (var p in due)
+        {
+            p.Attempts++;
+            ErpResult result;
+            try { result = await _erp.SendAsync(p.Kind, p.Payload, $"TMS-{p.Id}", ct); }
+            catch (Exception ex) { result = new ErpResult(false, ex.Message); }
+            if (result.Success) { p.Status = ErpPostingStatus.Sent; p.SentUtc = _journal.Now; p.Error = null; sent++; }
+            else { p.Status = ErpPostingStatus.Failed; p.Error = result.Error; p.NextAttemptUtc = _journal.Now + Backoff(p.Attempts); }
+            _journal.Write(LogCategory.Erp, result.Success ? $"ERP: poslato '{p.Kind}'." : $"ERP: slanje '{p.Kind}' nije uspelo ({p.Attempts}. pokušaj): {result.Error}", p.ShipmentId);
+        }
+        return sent;
     }
 }

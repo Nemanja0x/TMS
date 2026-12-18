@@ -32,7 +32,7 @@ public class OpcUaTankGauging : ITankGauging
 /// <summary>Knjiženje u SAP.</summary>
 public class SapErpGateway : IErpGateway
 {
-    public Task<ErpResult> SendAsync(string kind, string payloadJson, CancellationToken ct = default) =>
+    public Task<ErpResult> SendAsync(string kind, string payloadJson, string messageId, CancellationToken ct = default) =>
         throw new IntegrationNotImplementedException("ERP (SAP)", "specifikacija SAP-TMS interfejsa (format poruka, adresa, autentifikacija).");
 }
 

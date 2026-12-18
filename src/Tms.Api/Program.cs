@@ -6,10 +6,16 @@ using Tms.Api;
 using Tms.Application;
 using Tms.Domain;
 using Tms.Infrastructure;
-using Tms.Infrastructure.Persistence;
 using Tms.Infrastructure.Production;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Host.UseWindowsService(o => o.ServiceName = "TMS");      // bez dejstva kada se ne pokreće kao Windows servis
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(c =>
+{
+    c.SwaggerDoc("v1", new() { Title = "Tank Management Service API", Version = "v1" });
+    c.CustomSchemaIds(t => System.Text.RegularExpressions.Regex.Replace(t.ToString(), "[^A-Za-z0-9_.]", "_"));
+});
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
 {
@@ -26,27 +32,37 @@ var app = builder.Build();
 var modes = app.Services.GetRequiredService<IntegrationModes>();
 var apiKeys = app.Configuration.GetSection("Security:ApiKeys").Get<List<ApiKeyEntry>>() ?? new();
 
-// Početni podaci, prvi administrator i usklađivanje simulacije sa stanjem skladišta.
+// Priprema skladišta (migracije baze), početni podaci, prvi administrator i usklađivanje simulacije sa stanjem skladišta.
+await app.Services.GetRequiredService<IStoreBootstrap>().InitializeAsync();
 using (var scope = app.Services.CreateScope())
 {
-    var store = app.Services.GetRequiredService<InMemoryStore>();
-    var fresh = store.IsEmpty && app.Configuration.GetValue("Seed:Demo", true);
+    var store = scope.ServiceProvider.GetRequiredService<ITmsStore>();
+    await store.BeginAsync();
+    var fresh = !store.Set<Company>().Any() && app.Configuration.GetValue("Seed:Demo", true);
     if (fresh) SeedData.Run(scope.ServiceProvider);
     if (modes.AnySimulated) SimulationBootstrap.Sync(scope.ServiceProvider, fresh);
     var generated = scope.ServiceProvider.GetRequiredService<UserService>().EnsureInitialSetup(app.Configuration["Security:InitialAdminPassword"]);
+    await store.CommitAsync();
     if (generated is not null)
         app.Logger.LogWarning("Kreiran je početni korisnik 'admin' sa lozinkom: {Password}  (prikazuje se samo sada; promenite je posle prve prijave)", generated);
 }
+app.Logger.LogInformation("Skladište: {Store}", string.Equals(app.Configuration["Persistence:Provider"], "Postgres", StringComparison.OrdinalIgnoreCase) ? "PostgreSQL" : "memorija");
 foreach (var (port, mode) in modes.Ports)
     app.Logger.LogInformation("Port {Port}: {Mode}", port, mode == IntegrationMode.Simulation ? "SIMULACIJA" : "PRODUKCIJA");
 
+if (app.Configuration.GetValue("Swagger:Enabled", true))
+{
+    app.UseSwagger();
+    // Zahtevi iz Swagger strane nose isto zaglavlje kao web ekrani, inače bi izmene bile odbijene.
+    app.UseSwaggerUI(c => c.UseRequestInterceptor("(req) => { req.headers['X-Tms-Client'] = 'swagger'; return req; }"));
+}
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
 
-// Svaki API zahtev je jedna poslovna operacija: prolazi proveru identiteta i prava, ulazi kroz kapiju,
-// a greške se vraćaju u jednom obliku.
+// Svaki API zahtev je jedna poslovna operacija: prolazi proveru identiteta i prava, ulazi kroz kapiju i
+// izvršava se u jednoj transakciji. Ako pukne, sve njene izmene se poništavaju, a greška se vraća u jednom obliku.
 app.Use(async (ctx, next) =>
 {
     if (!ctx.Request.Path.StartsWithSegments("/api")) { await next(); return; }
@@ -78,19 +94,28 @@ app.Use(async (ctx, next) =>
         await Fail(ctx, 403, $"Nemate pravo za ovu radnju: {description}.", Array.Empty<string>());
         return;
     }
+    await store.BeginAsync(ctx.RequestAborted);
     try
     {
         await next();
-        await store.SaveChangesAsync(ctx.RequestAborted);
+        await store.CommitAsync(ctx.RequestAborted);
     }
-    catch (TmsException ex) { await Fail(ctx, ex.StatusCode, ex.Message, ex.Details); }
-    catch (IntegrationNotImplementedException ex) { await Fail(ctx, 501, ex.Message, Array.Empty<string>()); }
-    catch (BadHttpRequestException ex) { await Fail(ctx, 400, "Neispravan zahtev: " + ex.Message, Array.Empty<string>()); }
-    catch (System.Text.Json.JsonException ex) { await Fail(ctx, 400, "Neispravan JSON: " + ex.Message, Array.Empty<string>()); }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
-        app.Logger.LogError(ex, "Neočekivana greška");
-        await Fail(ctx, 500, "Neočekivana greška na serveru.", Array.Empty<string>());
+        // Poneka greška nosi zapis koji treba sačuvati (npr. odbijena prijava); sve ostalo se poništava.
+        try { if (ex is TmsException { KeepChanges: true }) await store.CommitAsync(CancellationToken.None); else await store.RollbackAsync(CancellationToken.None); }
+        catch (Exception inner) { app.Logger.LogError(inner, "Greška pri zatvaranju transakcije"); }
+        switch (ex)
+        {
+            case TmsException t: await Fail(ctx, t.StatusCode, t.Message, t.Details); break;
+            case IntegrationNotImplementedException: await Fail(ctx, 501, ex.Message, Array.Empty<string>()); break;
+            case BadHttpRequestException: await Fail(ctx, 400, "Neispravan zahtev: " + ex.Message, Array.Empty<string>()); break;
+            case System.Text.Json.JsonException: await Fail(ctx, 400, "Neispravan JSON: " + ex.Message, Array.Empty<string>()); break;
+            default:
+                app.Logger.LogError(ex, "Neočekivana greška");
+                await Fail(ctx, 500, "Neočekivana greška na serveru.", Array.Empty<string>());
+                break;
+        }
     }
 });
 

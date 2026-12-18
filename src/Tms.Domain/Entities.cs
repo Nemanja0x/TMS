@@ -426,6 +426,8 @@ public class ErpPosting : Entity
     public DateTime? SentUtc { get; set; }
     public int Attempts { get; set; }
     public string? Error { get; set; }
+    /// <summary>Kada je poruka na redu za (ponovno) slanje.</summary>
+    public DateTime NextAttemptUtc { get; set; }
 }
 
 /// <summary>Odobrenje poslato računaru protoka; zatvara se kada stigne merni listić.</summary>
