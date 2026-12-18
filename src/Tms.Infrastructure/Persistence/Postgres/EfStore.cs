@@ -19,7 +19,20 @@ public class EfStore : ITmsStore
     private IDbContextTransaction? _transaction;
     public EfStore(TmsDbContext db) => _db = db;
 
-    private void Flush() { if (_db.ChangeTracker.HasChanges()) _db.SaveChanges(); }
+    /// <summary>
+    /// Šalje bazi sve nezapisane izmene (bez izmena nema obraćanja bazi). Verzije izmenjenih zapisa uvećava TmsDbContext.
+    /// Ako je red u međuvremenu promenio neko drugi (drugi proces, ručna izmena u bazi), baza odbija izmenu i operacija se prekida.
+    /// </summary>
+    private void Flush()
+    {
+        // Izmene se traže jednom, ovde; ako ih nema, bazi se ništa ne šalje.
+        _db.ChangeTracker.DetectChanges();
+        _db.ChangeTracker.AutoDetectChangesEnabled = false;
+        try { if (_db.ChangeTracker.HasChanges()) _db.SaveChanges(); }
+        catch (DbUpdateConcurrencyException) { throw Overwritten(); }
+        finally { _db.ChangeTracker.AutoDetectChangesEnabled = true; }
+    }
+    private static TmsException Overwritten() => TmsException.Conflict("Zapis je u međuvremenu izmenjen iz drugog izvora. Ponovite radnju.");
 
     public IQueryable<T> Set<T>() where T : Entity { Flush(); return _db.Set<T>(); }
     public T? Find<T>(int id) where T : Entity { Flush(); return _db.Set<T>().Find(id); }
@@ -28,22 +41,28 @@ public class EfStore : ITmsStore
     {
         entity.Id = 0;          // Id uvek dodeljuje baza
         _db.Set<T>().Add(entity);
-        _db.SaveChanges();      // odmah, da zapis dobije Id i bude vidljiv narednim upitima
+        Flush();                // odmah, da zapis dobije Id i bude vidljiv narednim upitima
         return entity;
     }
 
     public void Update<T>(T entity) where T : Entity
     {
         var tracked = Find<T>(entity.Id) ?? throw new InvalidOperationException($"{typeof(T).Name} #{entity.Id} ne postoji.");
+        Concurrency.Check(tracked, entity.Version);
         if (ReferenceEquals(tracked, entity)) return;
+        entity.Version = tracked.Version;
         var entry = _db.Entry(tracked);
         entry.CurrentValues.SetValues(entity);                       // obična polja i liste prostih vrednosti
         foreach (var navigation in entry.Navigations)                // ugnežđene liste i vrednosni objekti (jsonb)
         {
             var property = navigation.Metadata.PropertyInfo;
-            property?.SetValue(tracked, property.GetValue(entity));
+            if (property is null) continue;
+            var next = property.GetValue(entity);
+            // Zamenjuje se samo ono što se zaista razlikuje; inače bi svako čuvanje bez promene prepisalo kolonu i uvećalo verziju.
+            if (!StateJson.Same(property.GetValue(tracked), next)) property.SetValue(tracked, next);
         }
-        _db.SaveChanges();
+        Flush();
+        entity.Version = tracked.Version;
     }
 
     public void Remove<T>(T entity) where T : Entity
@@ -51,16 +70,26 @@ public class EfStore : ITmsStore
         var tracked = Find<T>(entity.Id);
         if (tracked is null) return;
         _db.Set<T>().Remove(tracked);
-        _db.SaveChanges();
+        Flush();
     }
 
-    public Task SaveChangesAsync(CancellationToken ct = default) => _db.SaveChangesAsync(ct);
+    public int RemoveWhere<T>(System.Linq.Expressions.Expression<Func<T, bool>> predicate) where T : Entity
+    {
+        Flush();
+        return _db.Set<T>().Where(predicate).ExecuteDelete();
+    }
+
+    public async Task SaveChangesAsync(CancellationToken ct = default)
+    {
+        try { await _db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { throw Overwritten(); }
+    }
 
     public async Task BeginAsync(CancellationToken ct = default) => _transaction ??= await _db.Database.BeginTransactionAsync(ct);
 
     public async Task CommitAsync(CancellationToken ct = default)
     {
-        await _db.SaveChangesAsync(ct);
+        await SaveChangesAsync(ct);
         if (_transaction is null) return;
         await _transaction.CommitAsync(ct);
         await _transaction.DisposeAsync(); _transaction = null;

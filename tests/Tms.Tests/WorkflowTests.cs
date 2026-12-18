@@ -27,7 +27,11 @@ public abstract class WorkflowTests
         var config = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
         var sp = new ServiceCollection().AddLogging().AddSingleton<IConfiguration>(config).AddTmsApplication().AddTmsInfrastructure(config).BuildServiceProvider();
         sp.GetRequiredService<IStoreBootstrap>().InitializeAsync().GetAwaiter().GetResult();
+        // Početni podaci u jednoj transakciji, kao pri pokretanju servisa (nad bazom je tako i višestruko brže).
+        var store = sp.GetRequiredService<ITmsStore>();
+        store.BeginAsync().GetAwaiter().GetResult();
         SeedData.Run(sp); SimulationBootstrap.Sync(sp, false);
+        store.CommitAsync().GetAwaiter().GetResult();
         return sp;
     }
 
@@ -312,6 +316,14 @@ public abstract class WorkflowTests
         Eq(ErpPostingStatus.Failed, posting.Status); True(posting.Error!.Contains("nije implementiran"), posting.Error);
         True(posting.NextAttemptUtc > DateTime.UtcNow.AddSeconds(5), "neuspelo slanje mora dobiti odloženi sledeći pokušaj");
         Eq(0, await sp.GetRequiredService<ErpOutbox>().SendPendingAsync());                // pre isteka razmaka se ne pokušava ponovo
+
+        // Merenje nivoa bez adaptera: periodično snimanje ne sme da obori takt (koji šalje i poruke u ERP), a greška se u dnevnik upisuje jednom.
+        var gauging = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Integration:Mode"] = "Simulation", ["Integration:TankGauging"] = "Production" }).Build();
+        using var sp2 = new ServiceCollection().AddLogging().AddTmsApplication().AddTmsInfrastructure(gauging).BuildServiceProvider();
+        var store2 = sp2.GetRequiredService<ITmsStore>(); store2.Add(new Tank { Name = "T1", CapacityL = 1000 });
+        var history = sp2.GetRequiredService<TankHistoryService>(); var clock = sp2.GetRequiredService<TankHistoryClock>();
+        await history.TickAsync(); clock.NextSnapshotUtc = DateTime.UtcNow.AddSeconds(-1); await history.TickAsync();
+        Eq(0, store2.Set<TankSnapshot>().Count()); Eq(1, store2.Set<LogEntry>().Count(l => l.Message.Contains("se ne snimaju")), "zapisa o grešci merenja");
         Eq(1, posting.Attempts);
     }
 
@@ -335,6 +347,173 @@ public abstract class WorkflowTests
         var unit2 = fresh.Find<TransportUnit>(unit.Id)!; Eq(2, unit2.Compartments.Count); Eq(12000m, unit2.Compartments[0].CapacityL);
         var s2 = fresh.Find<Shipment>(s.Id)!; Eq(1, s2.Segments.Count); Eq(9000m, s2.Segments[0].OrderedQuantity); Eq("izmenjen", s2.Note); Eq("SAP-70002", s2.ExternalId);
         Eq(1, fresh.Find<Role>(viewer.Id)!.Permissions.Count);
+    }
+
+    private static string Num(decimal value) => value.ToString("0.############", System.Globalization.CultureInfo.InvariantCulture);
+
+    [SkippableFact(DisplayName = "istorija izmena: ko, kada, koji zapis i koja polja; tajne vrednosti se ne upisuju")]
+    public async Task Tok15()
+    {
+        using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var master = sp.GetRequiredService<MasterDataService>(); var audit = sp.GetRequiredService<Audit>();
+        var op = sp.GetRequiredService<IOperatorContext>(); op.Name = "Petar Petrović"; op.UserId = 7;
+        List<AuditEntry> Of<TE>(int id) where TE : Entity => audit.Query(typeof(TE).Name, id, null, null, null, 100, true);       // najnovije prvo
+
+        // Dodavanje: sva popunjena polja kao nove vrednosti.
+        var company = master.Save(new Company { Name = "Nova d.o.o.", Types = CompanyType.Customer, Priority = 2 });
+        var created = Of<Company>(company.Id).Single();
+        Eq(AuditAction.Created, created.Action); Eq("Petar Petrović", created.Operator); Eq((int?)7, created.UserId); Eq("Nova d.o.o.", created.Label);
+        True(created.Changes.Any(c => c.Field == "name" && c.Old is null && c.New == "Nova d.o.o."), "dodavanje nije zabeležilo naziv");
+        True(created.Changes.Any(c => c.Field == "priority" && c.New == "2"), "dodavanje nije zabeležilo prioritet");
+
+        // Izmena recepture: samo promenjena polja, sa starom i novom vrednošću.
+        var product = store.Set<Product>().ToList().First(p => p.Components.Any(c => c.IsAdditive));
+        var edit = Audit.Copy(product); var index = edit.Components.FindIndex(c => c.IsAdditive); var oldDosage = edit.Components[index].DosageMlPerM3; var oldDensity = edit.Density15;
+        edit.Components[index].DosageMlPerM3 = oldDosage + 50; edit.Density15 = oldDensity + 1;
+        master.Save(edit);
+        var updated = Of<Product>(product.Id).First();
+        Eq(AuditAction.Updated, updated.Action); Eq(2, updated.Changes.Count, "broj promenjenih polja");
+        var dosage = updated.Changes.Single(c => c.Field == $"components[{index + 1}].dosageMlPerM3"); Eq(Num(oldDosage), dosage.Old); Eq(Num(oldDosage + 50), dosage.New);
+        var density = updated.Changes.Single(c => c.Field == "density15"); Eq(Num(oldDensity), density.Old); Eq(Num(oldDensity + 1), density.New);
+        var count = Of<Product>(product.Id).Count;
+        master.Save(Audit.Copy(store.Get<Product>(product.Id)));                                           // čuvanje bez promene ne ostavlja zapis
+        Eq(count, Of<Product>(product.Id).Count, "zapisa posle čuvanja bez promene");
+        var shorter = Audit.Copy(store.Get<Product>(product.Id)); shorter.Components.RemoveAt(index); master.Save(shorter);
+        var removed = Of<Product>(product.Id).First().Changes.Single();                                    // kada se promeni broj stavki, beleži se cela lista
+        Eq("components", removed.Field); True(removed.Old!.Contains("dosageMlPerM3=" + Num(oldDosage + 50)) && !removed.New!.Contains("dosageMlPerM3="), "lista komponenti pre i posle nije zabeležena");
+
+        // Izmena kroz radnju (blokada vozila).
+        var unit = store.Set<TransportUnit>().First(u => u.TagSerial == "TAG-1002");
+        master.SetBlocked(unit.Id, true, "istekao ADR");
+        var blocked = Of<TransportUnit>(unit.Id).First();
+        True(blocked.Changes.Any(c => c.Field == "blocked" && c.Old == "ne" && c.New == "da") && blocked.Changes.Any(c => c.Field == "blockReason" && c.New == "istekao ADR"), "blokada nije zabeležena");
+
+        // PIN vozača i lozinka: beleži se da su promenjeni, ne i vrednost.
+        var driver = Audit.Copy(store.Set<Person>().ToList().First(x => x.Pin == "1234")); driver.Pin = "987654"; master.Save(driver);
+        var pin = Of<Person>(driver.Id).First().Changes.Single(); Eq("pin", pin.Field); Eq("(skriveno)", pin.Old); Eq("(skriveno)", pin.New);
+        var users = sp.GetRequiredService<UserService>(); users.EnsureInitialSetup("PocetnaLozinka-1");
+        var role = store.Set<Role>().ToList().First(r => r.Permissions.Count == 0);
+        var user = users.Save(0, new UserInput("mika", "Mika", "Mikić", role.Id, true, "DugackaLozinka-1")); await store.SaveChangesAsync();
+        users.Save(user.Id, new UserInput("mika", "Mika", "Mikić", role.Id, true, "NovaLozinka-12345", store.Get<User>(user.Id).Version));
+        var password = Of<User>(user.Id).First().Changes.Single(); Eq("passwordHash", password.Field); Eq("(skriveno)", password.New);
+        var everything = audit.Query(null, null, null, null, null, 1000, true);
+        True(!everything.SelectMany(a => a.Changes).Any(c => (c.Old + "|" + c.New).Contains("pbkdf2") || (c.Old + "|" + c.New).Contains("987654")), "u istoriji je ostala tajna vrednost");
+
+        // Brisanje čuva ono što je obrisano.
+        master.Delete<Company>(company.Id);
+        var deleted = Of<Company>(company.Id).First(); Eq(AuditAction.Deleted, deleted.Action);
+        True(deleted.Changes.Any(c => c.Field == "name" && c.Old == "Nova d.o.o." && c.New is null), "brisanje nije zabeležilo stare vrednosti");
+
+        // Filteri: po korisniku i vremenu; izmene korisnika i uloga vidi samo ko sme da upravlja korisnicima.
+        var mine = audit.Query(null, null, 7, null, null, 1000, true);
+        True(mine.Count >= 8 && mine.All(a => a.Operator == "Petar Petrović"), "filter po korisniku");
+        Eq(0, audit.Query(null, null, null, DateTime.UtcNow.AddHours(1), null, 1000, true).Count, "filter po vremenu");
+        True(everything.Any(a => a.EntityType == nameof(User)) && !audit.Query(null, null, null, null, null, 1000, false).Any(a => a.EntityType is nameof(User) or nameof(Role)), "izmene korisnika su vidljive bez prava");
+
+        await store.SaveChangesAsync();
+        using var scope = sp.CreateScope();                                                                 // nad bazom: nova veza i novo čitanje
+        var stored = scope.ServiceProvider.GetRequiredService<ITmsStore>().Set<AuditEntry>().Where(a => a.EntityType == nameof(Product) && a.EntityId == product.Id).OrderBy(a => a.Id).ToList();
+        Eq(count + 1, stored.Count); Eq(2, stored[^2].Changes.Count); Eq("components", stored[^1].Changes.Single().Field);
+    }
+
+    [SkippableFact(DisplayName = "istovremena izmena: izmena zastarele verzije se odbija dok se zapis ponovo ne učita")]
+    public async Task Tok16()
+    {
+        using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var master = sp.GetRequiredService<MasterDataService>(); var queue = sp.GetRequiredService<QueueService>();
+        // Dva radna mesta učitaju isti rezervoar.
+        var tank = store.Set<Tank>().First(t => t.Name == "T3"); var version = tank.Version;
+        True(version >= 1, "zapis nema verziju");
+        var a = Audit.Copy(tank); var b = Audit.Copy(tank);
+        a.CapacityL += 1000; Eq(version + 1, master.Save(a).Version, "verzija posle prve izmene");
+        b.Name = "T3-b"; Throws<TmsException>(() => master.Save(b), "u međuvremenu izmenjen");
+        Eq(a.CapacityL, store.Get<Tank>(tank.Id).CapacityL); Eq("T3", store.Get<Tank>(tank.Id).Name);       // prva izmena je ostala, druga nije ništa pregazila
+        var again = Audit.Copy(store.Get<Tank>(tank.Id)); again.Name = "T3-b"; Eq(version + 2, master.Save(again).Version, "verzija posle ponovnog učitavanja");
+        master.Save(Audit.Copy(store.Get<Tank>(tank.Id))); await store.SaveChangesAsync();
+        Eq(version + 2, store.Get<Tank>(tank.Id).Version, "čuvanje bez promene je promenilo verziju");
+        var inner = Audit.Copy(store.Get<Tank>(tank.Id)); inner.Version = 0; inner.CapacityL += 1; master.Save(inner);   // unutrašnji poziv bez verzije se ne proverava
+        Throws<TmsException>(() => Concurrency.Require(0), "Nedostaje verzija");                              // ali izmena preko API-ja mora da je nosi
+
+        // Izmena kroz radnju takođe menja verziju: forma otvorena pre blokade ne sme da je poništi.
+        var unit = store.Set<TransportUnit>().First(u => u.TagSerial == "TAG-1002"); var form = Audit.Copy(unit);
+        master.SetBlocked(unit.Id, true, "istekao ADR"); await store.SaveChangesAsync();
+        form.Name = "izmena iz stare forme"; Throws<TmsException>(() => master.Save(form), "u međuvremenu izmenjen");
+        True(store.Get<TransportUnit>(unit.Id).Blocked, "stara forma je poništila blokadu");
+        // Izmena ugnežđene liste (komore) je izmena zapisa; čuvanje istog sadržaja nije.
+        var before = store.Get<TransportUnit>(unit.Id).Version;
+        store.Get<TransportUnit>(unit.Id).Compartments[0].CapacityL += 500; await store.SaveChangesAsync();
+        Eq(before + 1, store.Get<TransportUnit>(unit.Id).Version, "izmena komore nije promenila verziju");
+        master.Save(Audit.Copy(store.Get<TransportUnit>(unit.Id))); await store.SaveChangesAsync();
+        Eq(before + 1, store.Get<TransportUnit>(unit.Id).Version, "čuvanje istih komora je promenilo verziju");
+
+        // Polje koje sistem sam održava (brojač reda) ne obara izmenu podešavanja koju dispečer upravo unosi.
+        var settings = Audit.Copy(queue.Settings());
+        var shipmentId = queue.CheckIn("TAG-1001").Single().ShipmentId; await queue.ConfirmAsync(shipmentId, "1234"); await store.SaveChangesAsync();
+        True(queue.Settings().LastQueueNumber > settings.LastQueueNumber, "brojač reda se nije pomerio");
+        settings.CallTimeoutMinutes = 20; Eq(20, queue.SaveSettings(settings).CallTimeoutMinutes); await store.SaveChangesAsync();
+        Throws<TmsException>(() => queue.SaveSettings(settings), "u međuvremenu izmenjen");                  // ista forma drugi put: sada je zastarela
+
+        // Nalog, uloga i korisnik idu kroz istu proveru.
+        var shipments = sp.GetRequiredService<ShipmentService>(); var users = sp.GetRequiredService<UserService>(); users.EnsureInitialSetup("PocetnaLozinka-1");
+        var s = store.Set<Shipment>().First(x => x.ExternalId == "SAP-70002"); var order = store.Set<Order>().First(o => o.ExternalId == "SO-9005");
+        Shipment Edit(string note) => new() { Id = s.Id, Version = s.Version, CarrierId = s.CarrierId, VehicleId = s.VehicleId, DriverId = s.DriverId, Note = note, Segments = { new Segment { CompartmentNo = 1, OrderId = order.Id, OrderedQuantity = 9000 } } };
+        var first = Edit("prva izmena"); var second = Edit("druga izmena");
+        shipments.Update(first); await store.SaveChangesAsync();
+        Throws<TmsException>(() => shipments.Update(second), "u međuvremenu izmenjen"); Eq("prva izmena", store.Get<Shipment>(s.Id).Note);
+        var viewer = store.Set<Role>().ToList().First(r => r.Permissions.Count == 0); var roleVersion = viewer.Version;
+        users.SaveRole(new Role { Id = viewer.Id, Version = roleVersion, Name = viewer.Name, Permissions = { Permissions.Devices } }); await store.SaveChangesAsync();
+        Throws<TmsException>(() => users.SaveRole(new Role { Id = viewer.Id, Version = roleVersion, Name = viewer.Name, Permissions = { Permissions.Erp } }), "u međuvremenu izmenjen");
+        var user = users.Save(0, new UserInput("mika", "Mika", "Mikić", viewer.Id, true, "DugackaLozinka-1")); await store.SaveChangesAsync();
+        var userVersion = store.Get<User>(user.Id).Version;
+        users.Save(user.Id, new UserInput("mika", "Milan", "Mikić", viewer.Id, true, null, userVersion)); await store.SaveChangesAsync();
+        Throws<TmsException>(() => users.Save(user.Id, new UserInput("mika", "Miki", "Mikić", viewer.Id, true, null, userVersion)), "u međuvremenu izmenjen");
+        users.Authenticate("mika", "DugackaLozinka-1"); await store.SaveChangesAsync();                       // prijava (vreme poslednje prijave) ne menja verziju
+        Eq(userVersion + 1, store.Get<User>(user.Id).Version, "prijava je promenila verziju korisnika");
+    }
+
+    [SkippableFact(DisplayName = "merenja rezervoara kroz vreme: periodično, uz operaciju i ručno; stanje na zadati trenutak; rok čuvanja")]
+    public async Task Tok17()
+    {
+        using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var history = sp.GetRequiredService<TankHistoryService>(); var stock = sp.GetRequiredService<StockService>();
+        var clock = sp.GetRequiredService<TankHistoryClock>(); var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<TmsOptions>>().Value;
+        sp.GetRequiredService<IOperatorContext>().Name = "Petar Petrović";
+        var tanks = store.Set<Tank>().Count(); var start = DateTime.UtcNow.AddSeconds(-1);
+        Eq(new DateTime(2026, 12, 18, 10, 15, 0, DateTimeKind.Utc), TankHistoryService.NextBoundary(new DateTime(2026, 12, 18, 10, 7, 3, DateTimeKind.Utc), 15));
+        Eq(new DateTime(2026, 12, 18, 10, 30, 0, DateTimeKind.Utc), TankHistoryService.NextBoundary(new DateTime(2026, 12, 18, 10, 15, 0, DateTimeKind.Utc), 15));
+
+        // Periodično: prvi takt snima sve rezervoare odmah, sledeći tek kada dođe vreme.
+        await history.TickAsync(); await history.TickAsync();
+        Eq(tanks, store.Set<TankSnapshot>().Count(), "posle prvog takta");
+        True(clock.NextSnapshotUtc > DateTime.UtcNow && clock.NextSnapshotUtc <= DateTime.UtcNow.AddMinutes(options.TankSnapshotIntervalMinutes), "sledeće snimanje nije na okruglom vremenu u okviru razmaka");
+        clock.NextSnapshotUtc = DateTime.UtcNow.AddSeconds(-1); await history.TickAsync();
+        Eq(2 * tanks, store.Set<TankSnapshot>().Count(s => s.Source == TankSnapshotSource.Periodic), "posle isteka razmaka");
+        var t1 = store.Set<Tank>().First(t => t.Name == "T1"); var t3 = store.Set<Tank>().First(t => t.Name == "T3");
+        var periodic = history.Query(t1.Id, null, null, TankSnapshotSource.Periodic, 10).First();
+        Eq(stock.Booked(t1.Id), periodic.BookedL, "knjiženo stanje u merenju"); True(periodic.VolumeL > 0 && periodic.Operator is null, "periodično merenje nema zapreminu ili nosi operatera");
+
+        // Uz operaciju: transfer beleži početne i završne mere oba rezervoara.
+        var transfers = sp.GetRequiredService<TransferService>(); var plant = sp.GetRequiredService<SimulatedPlant>(); var sublot = store.Set<Sublot>().First(x => x.TankId == t1.Id);
+        var t = transfers.Save(new TankTransfer { OwnerId = t1.OwnerId, MaterialId = t1.MaterialId, OrderedQuantity = 50_000, SourceTankId = t1.Id, SourceSublotId = sublot.Id, DestinationTankId = t3.Id });
+        await transfers.StartAsync(t.Id, null);
+        plant.TankVolumes[t1.Id] -= 50_000; plant.TankVolumes[t3.Id] += 50_000;
+        await transfers.StopAsync(t.Id);
+        var operation = history.Query(t3.Id, null, null, TankSnapshotSource.Operation, 10);
+        Eq(2, operation.Count, "merenja odredišnog rezervoara uz transfer"); True(operation.All(x => x.Note!.Contains(t.Number) && x.Operator == "Petar Petrović"), "merenje uz operaciju nema povod ili operatera");
+        Eq(50_000m, operation[0].VolumeL - operation[1].VolumeL, "razlika završnog i početnog merenja");
+
+        // Ručno snimanje i stanje na zadati trenutak.
+        var manual = await history.RecordAsync(t3.Id, TankSnapshotSource.Manual, " kraj smene "); Eq("kraj smene", manual.Note); Eq(TankSnapshotSource.Manual, manual.Source);
+        Eq(tanks, (await history.RecordAllAsync(TankSnapshotSource.Manual, "presek")).Count);
+        var now = history.At(DateTime.UtcNow.AddSeconds(1));
+        Eq(tanks, now.Count); True(now.All(r => r.Snapshot is { Note: "presek" }), "stanje na trenutak ne vraća poslednje merenje svakog rezervoara");
+        True(history.At(start.AddHours(-1)).All(r => r.Snapshot is null), "za trenutak pre prvog merenja ne sme biti stanja");
+        Eq(0, history.Query(t3.Id, DateTime.UtcNow.AddHours(1), null, null, 10).Count); True(history.Query(t3.Id, start, DateTime.UtcNow.AddSeconds(1), null, 100).Count >= 5, "upit po periodu");
+
+        // Rok čuvanja: brišu se samo stara periodična merenja; merenja uz operacije i ručna ostaju.
+        var old = DateTime.UtcNow.AddDays(-40);
+        store.Add(new TankSnapshot { TankId = t1.Id, AtUtc = old, Source = TankSnapshotSource.Periodic, VolumeL = 1 }); store.Add(new TankSnapshot { TankId = t1.Id, AtUtc = old, Source = TankSnapshotSource.Operation, VolumeL = 2, Note = "staro" });
+        var total = store.Set<TankSnapshot>().Count();
+        options.TankSnapshotRetentionDays = 30; clock.NextCleanupUtc = null; await history.TickAsync();
+        Eq(total - 1, store.Set<TankSnapshot>().Count(), "posle čišćenja"); True(store.Set<TankSnapshot>().Any(x => x.Note == "staro"), "obrisano je merenje uz operaciju");
+        True(store.Set<LogEntry>().ToList().Any(l => l.Message.Contains("Obrisano 1 periodičnih merenja")), "čišćenje nije upisano u dnevnik");
     }
 }
 
@@ -375,6 +554,24 @@ public class PostgresWorkflowTests : WorkflowTests, IDisposable
         return Create(new() { ["Persistence:Provider"] = "Postgres", ["ConnectionStrings:Tms"] = $"{Server};Database={name};Pooling=false" });
     }
     public void Dispose() { foreach (var name in _databases) Execute($"DROP DATABASE IF EXISTS {name} WITH (FORCE)"); }
+
+    [SkippableFact(DisplayName = "baza: red koji je u međuvremenu promenjen iz drugog izvora se ne prepisuje")]
+    public async Task IzmenaIzDrugogIzvora()
+    {
+        using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var db = sp.GetRequiredService<TmsDbContext>();
+        var tank = store.Set<Tank>().First(t => t.Name == "T3"); var capacity = tank.CapacityL;
+        // Drugi proces (ili ručna izmena u bazi) promeni isti red dok je ovde učitan.
+        using (var other = new Npgsql.NpgsqlConnection(db.Database.GetConnectionString()))
+        {
+            other.Open();
+            using var command = new Npgsql.NpgsqlCommand($"UPDATE tanks SET capacity_l = capacity_l + 7, version = version + 1 WHERE id = {tank.Id}", other);
+            Eq(1, command.ExecuteNonQuery());
+        }
+        tank.CapacityL = 1;
+        await ThrowsAsync(() => store.SaveChangesAsync(), "iz drugog izvora");
+        await store.RollbackAsync();
+        Eq(capacity + 7, store.Get<Tank>(tank.Id).CapacityL, "tuđa izmena je pregažena");
+    }
 
     [SkippableFact(DisplayName = "transakcija: poništena operacija ne ostavlja trag u bazi, potvrđena ostaje")]
     public async Task Transakcija()

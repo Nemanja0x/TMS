@@ -47,8 +47,8 @@ public static class PasswordHasher
     }
 }
 
-public record UserInfo(int Id, string Username, string FirstName, string LastName, int RoleId, string Role, bool Active, DateTime? LastLoginUtc, IReadOnlyList<string> Permissions);
-public record UserInput(string Username, string FirstName, string LastName, int RoleId, bool Active, string? Password);
+public record UserInfo(int Id, string Username, string FirstName, string LastName, int RoleId, string Role, bool Active, DateTime? LastLoginUtc, IReadOnlyList<string> Permissions, int Version);
+public record UserInput(string Username, string FirstName, string LastName, int RoleId, bool Active, string? Password, int Version = 0);
 
 /// <summary>Korisnici, role i prijava (3.11.4, 3.11.5).</summary>
 public class UserService
@@ -56,13 +56,13 @@ public class UserService
     public const int MinPasswordLength = 10, MaxFailedAttempts = 5;
     private static readonly TimeSpan LockTime = TimeSpan.FromMinutes(5);
     private static readonly ConcurrentDictionary<string, (int Count, DateTime Until)> Failures = new();
-    private readonly ITmsStore _store; private readonly Journal _journal;
-    public UserService(ITmsStore store, Journal journal) { _store = store; _journal = journal; }
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit;
+    public UserService(ITmsStore store, Journal journal, Audit audit) { _store = store; _journal = journal; _audit = audit; }
 
     public UserInfo Info(User u)
     {
         var role = _store.Find<Role>(u.RoleId);
-        return new UserInfo(u.Id, u.Username, u.FirstName, u.LastName, u.RoleId, role?.Name ?? "-", u.Active, u.LastLoginUtc, role?.Permissions.ToList() ?? new List<string>());
+        return new UserInfo(u.Id, u.Username, u.FirstName, u.LastName, u.RoleId, role?.Name ?? "-", u.Active, u.LastLoginUtc, role?.Permissions.ToList() ?? new List<string>(), u.Version);
     }
     public List<UserInfo> List() => _store.Set<User>().OrderBy(u => u.Username).ToList().Select(Info).ToList();
 
@@ -103,15 +103,19 @@ public class UserService
         {
             CheckPassword(input.Password);
             user = _store.Add(new User { Username = username, FirstName = input.FirstName, LastName = input.LastName, RoleId = role.Id, Active = true, PasswordHash = PasswordHasher.Hash(input.Password!) });
+            _audit.Created(user);
             _journal.Write(LogCategory.Operator, $"Dodat korisnik {user.Username} (uloga {role.Name}).");
         }
         else
         {
             user = _store.Get<User>(id);
+            Concurrency.Check(user, input.Version);
+            var before = Audit.Copy(user);
             var losesAdmin = (!input.Active || !role.Permissions.Contains(Permissions.UsersManage)) && IsLastAdmin(user);
             if (losesAdmin) throw TmsException.Conflict("Ovo je poslednji aktivan korisnik sa pravom upravljanja korisnicima.");
             user.Username = username; user.FirstName = input.FirstName; user.LastName = input.LastName; user.RoleId = role.Id; user.Active = input.Active;
             if (!string.IsNullOrEmpty(input.Password)) { CheckPassword(input.Password); user.PasswordHash = PasswordHasher.Hash(input.Password); _journal.Write(LogCategory.Operator, $"Promenjena lozinka korisniku {user.Username}."); }
+            _audit.Updated(before, user);
             _journal.Write(LogCategory.Operator, $"Izmenjen korisnik {user.Username}.");
         }
         return Info(user);
@@ -127,7 +131,9 @@ public class UserService
         var user = _store.Get<User>(userId);
         if (!PasswordHasher.Verify(current ?? "", user.PasswordHash)) throw new TmsException("Trenutna lozinka nije ispravna.", 403);
         CheckPassword(next);
+        var before = Audit.Copy(user);
         user.PasswordHash = PasswordHasher.Hash(next!);
+        _audit.Updated(before, user);
         _journal.Write(LogCategory.Operator, $"Korisnik {user.Username} je promenio svoju lozinku.");
     }
 
@@ -138,14 +144,18 @@ public class UserService
         var unknown = role.Permissions.Where(p => !Permissions.Exists(p)).ToList();
         if (unknown.Count > 0) throw new TmsException("Nepoznata prava: " + string.Join(", ", unknown));
         if (_store.Set<Role>().ToList().Any(r => r.Id != role.Id && string.Equals(r.Name, role.Name, StringComparison.OrdinalIgnoreCase))) throw TmsException.Conflict("Uloga sa tim nazivom već postoji.");
-        if (role.Id == 0) _store.Add(role);
+        if (role.Id == 0) { _store.Add(role); _audit.Created(role); }
         else
         {
             var old = _store.Get<Role>(role.Id);
+            Concurrency.Check(old, role.Version);
             if (old.Permissions.Contains(Permissions.UsersManage) && !role.Permissions.Contains(Permissions.UsersManage)
                 && !_store.Set<User>().ToList().Any(u => u.Active && u.RoleId != role.Id && (_store.Find<Role>(u.RoleId)?.Permissions.Contains(Permissions.UsersManage) ?? false)))
                 throw TmsException.Conflict("Bar jedna uloga sa aktivnim korisnikom mora zadržati pravo upravljanja korisnicima.");
+            var changes = Audit.Diff(old, role);
             _store.Update(role);
+            role = _store.Get<Role>(role.Id);
+            _audit.Updated(role, changes);
         }
         _journal.Write(LogCategory.Operator, $"Sačuvana uloga '{role.Name}' ({role.Permissions.Count} prava).");
         return role;
@@ -154,6 +164,7 @@ public class UserService
     {
         var role = _store.Get<Role>(id);
         if (_store.Set<User>().Any(u => u.RoleId == id)) throw TmsException.Conflict("Uloga je dodeljena korisnicima i ne može se obrisati.");
+        _audit.Deleted(role);
         _store.Remove(role);
         _journal.Write(LogCategory.Operator, $"Obrisana uloga '{role.Name}'.");
     }

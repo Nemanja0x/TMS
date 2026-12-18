@@ -18,10 +18,10 @@ public class RailService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IPresetController _controller; private readonly ITankGauging _gauging;
     private readonly IRailScale _scale; private readonly ShipmentService _shipments; private readonly StockService _stock; private readonly DocumentService _documents; private readonly ErpOutbox _erp;
-    private readonly OrderService _orders; private readonly ISimulationHooks _hooks; private readonly TmsOptions _options;
+    private readonly OrderService _orders; private readonly ISimulationHooks _hooks; private readonly TmsOptions _options; private readonly TankHistoryService _history;
     public RailService(ITmsStore store, Journal journal, Directory dir, IPresetController controller, ITankGauging gauging, IRailScale scale, ShipmentService shipments, StockService stock,
-        DocumentService documents, ErpOutbox erp, OrderService orders, ISimulationHooks hooks, IOptions<TmsOptions> options)
-    { _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _scale = scale; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _orders = orders; _hooks = hooks; _options = options.Value; }
+        DocumentService documents, ErpOutbox erp, OrderService orders, ISimulationHooks hooks, IOptions<TmsOptions> options, TankHistoryService history)
+    { _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _scale = scale; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _orders = orders; _hooks = hooks; _options = options.Value; _history = history; }
 
     private static TankMeasurement M(TankReading r) => new() { AtUtc = r.AtUtc, LevelMm = r.LevelMm, TemperatureC = r.TemperatureC, Density15 = r.Density15, VolumeL = r.VolumeL };
     private Shipment Rail(int id)
@@ -132,7 +132,7 @@ public class RailService
         }
         var preset = seg.OrderedQuantity - seg.LoadedQuantity;
         var mainTank = _store.Get<Tank>(shares[0].TankId);
-        var start = s.StartMeasurement ?? M(await _gauging.ReadAsync(mainTank, ct));
+        var start = s.StartMeasurement ?? M(await _history.MeasureAsync(mainTank, $"Početne mere, nalog {s.Number}", ct));
         var auth = new MeterAuthorization { Reference = $"{s.Number}-{seg.Number}-{Guid.NewGuid().ToString("N")[..6]}", ShipmentId = s.Id, SegmentNumber = seg.Number, ArmId = arm.Id,
             Direction = TransactionDirection.Dispatch, TankIds = shares.Select(x => x.TankId).ToList(), PresetQuantity = preset, StartedUtc = _journal.Now };
         await _controller.AuthorizeAsync(new LoadAuthorization(auth.Reference, arm.Id, arm.Name, product.RecipeNumber, TransactionDirection.Dispatch, preset, preset, product.Density15, shares, new[] { seg.WagonId!.Value }), ct);
@@ -169,7 +169,7 @@ public class RailService
             if (string.IsNullOrWhiteSpace(overrideReason)) throw new TmsException($"Iz rezervoara {tank.Name} je u toku otprema; istovremeni prijem je blokiran. Operater može premostiti blokadu uz navođenje razloga.", 409, new[] { "OVERRIDE_REQUIRED" });
             _journal.Write(LogCategory.Override, $"Premošćena blokada istovremenog prijema i otpreme za rezervoar {tank.Name}. Razlog: {overrideReason}", s.Id);
         }
-        var start = s.StartMeasurement ?? M(await _gauging.ReadAsync(tank, ct));
+        var start = s.StartMeasurement ?? M(await _history.MeasureAsync(tank, $"Početne mere, nalog {s.Number}", ct));
         var preset = Math.Round(control.OrderedQuantity * (1 + _options.RailReceiptAllowancePercent / 100m), 0);
         var material = _store.Get<Material>(control.MaterialId!.Value);
         var auth = new MeterAuthorization { Reference = $"{s.Number}-{control.Number}-{Guid.NewGuid().ToString("N")[..6]}", ShipmentId = s.Id, SegmentNumber = control.Number, ArmId = arm.Id,
@@ -209,7 +209,7 @@ public class RailService
     {
         var s = Rail(shipmentId);
         var tank = _store.Find<Tank>(s.MeasuredTankId) ?? throw TmsException.Conflict("Završne mere se uzimaju posle početka pretakanja.");
-        s.EndMeasurement = M(await _gauging.ReadAsync(tank, ct));
+        s.EndMeasurement = M(await _history.MeasureAsync(tank, $"Završne mere, nalog {s.Number}", ct));
         _journal.Write(LogCategory.Workflow, $"Nalog {s.Number}: preuzete završne mere rezervoara {tank.Name}.", s.Id);
         return s;
     }

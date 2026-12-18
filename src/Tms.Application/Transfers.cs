@@ -7,7 +7,9 @@ namespace Tms.Application;
 public class TransferService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly ITankGauging _gauging; private readonly StockService _stock;
-    public TransferService(ITmsStore store, Journal journal, Directory dir, ITankGauging gauging, StockService stock) { _store = store; _journal = journal; _dir = dir; _gauging = gauging; _stock = stock; }
+    private readonly TankHistoryService _history; private readonly Audit _audit;
+    public TransferService(ITmsStore store, Journal journal, Directory dir, ITankGauging gauging, StockService stock, TankHistoryService history, Audit audit)
+    { _store = store; _journal = journal; _dir = dir; _gauging = gauging; _stock = stock; _history = history; _audit = audit; }
 
     private static TankMeasurement M(TankReading r) => new() { AtUtc = r.AtUtc, LevelMm = r.LevelMm, TemperatureC = r.TemperatureC, Density15 = r.Density15, VolumeL = r.VolumeL };
 
@@ -40,23 +42,26 @@ public class TransferService
             t.Status = TransferStatus.Created; t.CreatedUtc = _journal.Now; t.TransferredQuantity = null; t.CreatedSublotId = null; t.StartedUtc = t.EndedUtc = null;
             t.SourceStart = t.SourceEnd = t.DestinationStart = t.DestinationEnd = null;
             t.Number = $"T-{_store.Set<TankTransfer>().Count() + 1:000000}";
-            _store.Add(t);
+            _store.Add(t); _audit.Created(t);
             _journal.Write(LogCategory.Operator, $"Kreiran transfer {t.Number}: {source!.Name} -> {destination!.Name}, {t.OrderedQuantity:0} L15.");
+            return t;
         }
-        else
-        {
-            var old = _store.Get<TankTransfer>(t.Id);
-            if (old.Status != TransferStatus.Created) throw TmsException.Conflict("Transfer se može menjati samo u statusu Kreirano.");
-            t.Number = old.Number; t.Status = old.Status; t.CreatedUtc = old.CreatedUtc;
-            _store.Update(t);
-        }
-        return t;
+        var old = _store.Get<TankTransfer>(t.Id);
+        Concurrency.Check(old, t.Version);
+        if (old.Status != TransferStatus.Created) throw TmsException.Conflict("Transfer se može menjati samo u statusu Kreirano.");
+        t.Number = old.Number; t.Status = old.Status; t.CreatedUtc = old.CreatedUtc;
+        var changes = Audit.Diff(old, t);
+        _store.Update(t);
+        var saved = _store.Get<TankTransfer>(t.Id);
+        _audit.Updated(saved, changes);
+        return saved;
     }
 
     public void Delete(int id)
     {
         var t = _store.Get<TankTransfer>(id);
         if (t.Status != TransferStatus.Created) throw TmsException.Conflict("Transfer se može obrisati samo u statusu Kreirano.");
+        _audit.Deleted(t);
         _store.Remove(t);
     }
 
@@ -78,7 +83,7 @@ public class TransferService
         if (t.Status != TransferStatus.Created) throw TmsException.Conflict($"Transfer je u statusu {t.Status}.");
         EnsureTanksFree(t, overrideReason);
         var source = _store.Get<Tank>(t.SourceTankId); var destination = _store.Get<Tank>(t.DestinationTankId);
-        t.SourceStart = M(await _gauging.ReadAsync(source, ct)); t.DestinationStart = M(await _gauging.ReadAsync(destination, ct));
+        t.SourceStart = M(await _history.MeasureAsync(source, $"Početne mere, transfer {t.Number} (izvor)", ct)); t.DestinationStart = M(await _history.MeasureAsync(destination, $"Početne mere, transfer {t.Number} (odredište)", ct));
         t.Status = TransferStatus.InProgress; t.StartedUtc = _journal.Now; t.Operator = _journal.Operator;
         _journal.Write(LogCategory.Workflow, $"Transfer {t.Number} pokrenut: preuzeta početna merenja rezervoara {source.Name} i {destination.Name}.");
         return t;
@@ -90,7 +95,7 @@ public class TransferService
         var t = _store.Get<TankTransfer>(id);
         if (t.Status != TransferStatus.InProgress) throw TmsException.Conflict("Transfer nije u toku.");
         var source = _store.Get<Tank>(t.SourceTankId); var destination = _store.Get<Tank>(t.DestinationTankId);
-        var sourceEnd = M(await _gauging.ReadAsync(source, ct)); var destinationEnd = M(await _gauging.ReadAsync(destination, ct));
+        var sourceEnd = M(await _history.MeasureAsync(source, $"Završne mere, transfer {t.Number} (izvor)", ct)); var destinationEnd = M(await _history.MeasureAsync(destination, $"Završne mere, transfer {t.Number} (odredište)", ct));
         var quantity = t.Reference == ReferenceTank.Source ? t.SourceStart!.VolumeL - sourceEnd.VolumeL : destinationEnd.VolumeL - t.DestinationStart!.VolumeL;
         if (quantity <= 0) throw TmsException.Conflict("Merenja ne pokazuju prenetu količinu; transfer se ne može zaključiti. Proverite merenja ili unesite količinu ručno.");
         Book(t, quantity, false);
@@ -135,8 +140,9 @@ public class TransferService
 /// </summary>
 public class AdditiveReceiptService
 {
-    private readonly ITmsStore _store; private readonly Journal _journal; private readonly ITankGauging _gauging; private readonly StockService _stock; private readonly DocumentService _documents;
-    public AdditiveReceiptService(ITmsStore store, Journal journal, ITankGauging gauging, StockService stock, DocumentService documents) { _store = store; _journal = journal; _gauging = gauging; _stock = stock; _documents = documents; }
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly ITankGauging _gauging; private readonly StockService _stock; private readonly DocumentService _documents; private readonly TankHistoryService _history;
+    public AdditiveReceiptService(ITmsStore store, Journal journal, ITankGauging gauging, StockService stock, DocumentService documents, TankHistoryService history)
+    { _store = store; _journal = journal; _gauging = gauging; _stock = stock; _documents = documents; _history = history; }
     private static TankMeasurement M(TankReading r) => new() { AtUtc = r.AtUtc, LevelMm = r.LevelMm, TemperatureC = r.TemperatureC, Density15 = r.Density15, VolumeL = r.VolumeL };
 
     public async Task<AdditiveReceipt> CreateAsync(AdditiveReceipt r, CancellationToken ct = default)
@@ -170,7 +176,7 @@ public class AdditiveReceiptService
     {
         var r = _store.Get<AdditiveReceipt>(id);
         if (r.Status != TransferStatus.Created) throw TmsException.Conflict($"Prijem je u statusu {r.Status}.");
-        r.Start = M(await _gauging.ReadAsync(_store.Get<Tank>(r.TankId), ct));
+        r.Start = M(await _history.MeasureAsync(_store.Get<Tank>(r.TankId), $"Početne mere, prijem aditiva {r.Number}", ct));
         r.Status = TransferStatus.InProgress; r.Operator = _journal.Operator;
         _journal.Write(LogCategory.Workflow, $"Prijem aditiva {r.Number}: preuzete početne mere rezervoara.");
         return r;
@@ -181,7 +187,7 @@ public class AdditiveReceiptService
         var r = _store.Get<AdditiveReceipt>(id);
         if (r.Status != TransferStatus.InProgress) throw TmsException.Conflict("Prijem nije u toku.");
         var tank = _store.Get<Tank>(r.TankId);
-        var end = M(await _gauging.ReadAsync(tank, ct));
+        var end = M(await _history.MeasureAsync(tank, $"Završne mere, prijem aditiva {r.Number}", ct));
         var received = end.VolumeL - r.Start!.VolumeL;      // primljeno = završna - početna zapremina
         if (received <= 0) throw TmsException.Conflict("Mere rezervoara ne pokazuju primljenu količinu; prijem se ne može zaključiti.");
         r.End = end; r.ReceivedVolumeL = received; r.Status = TransferStatus.Completed;

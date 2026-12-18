@@ -47,6 +47,7 @@ U `C:\TMS` napraviti `appsettings.Production.json`:
 ```
 
 - `Integration:Mode` ostaje `Simulation` dok se ne napišu produkcioni adapteri; portovi se u produkciju prebacuju jedan po jedan.
+- Periodično snimanje merenja rezervoara je uključeno na 15 minuta (`Tms:TankSnapshotIntervalMinutes`), a merenja se čuvaju trajno (`Tms:TankSnapshotRetentionDays` = 0). Dok port `TankGauging` nema produkcioni adapter, a nije u simulaciji, merenja se ne snimaju i to se jednom upisuje u dnevnik.
 - `Seed:Demo` na `false` znači praznu bazu, bez demo podataka. Tada se ne učitava ni konfiguracija terminala Niš (rezervoari, ostrva, ruke); unosi se kroz ekrane ili API. Ako je potrebna gotova konfiguracija bez demo naloga, to treba posebno napraviti.
 - Lozinke ne treba držati u fajlu duže nego što mora: posle prve prijave promeniti lozinku korisnika `admin` i obrisati `InitialAdminPassword`.
 
@@ -73,4 +74,4 @@ Sve stanje je u bazi `tms`. Redovno praviti kopiju alatom `pg_dump` i povremeno 
 
 ## 8. Nadogradnja
 
-Zaustaviti servis, zameniti sadržaj `C:\TMS` novom objavom (sačuvati `appsettings.Production.json`), pokrenuti servis. Nove migracije se primenjuju pri pokretanju.
+Zaustaviti servis, zameniti sadržaj `C:\TMS` novom objavom (sačuvati `appsettings.Production.json`), pokrenuti servis. Nove migracije se primenjuju pri pokretanju. Pre nadogradnje napraviti rezervnu kopiju baze. Nadogradnja baze iz faze 3 na fazu 4 (verzije zapisa, istorija izmena, merenja rezervoara) je isprobana nad bazom sa podacima, na Linux-u.

@@ -11,9 +11,9 @@ public record KioskSegment(int Compartment, string Product, decimal QuantityL15,
 public class QueueService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir;
-    private readonly IFieldDevices _devices; private readonly IPresetController _controller; private readonly DocumentService _documents;
-    public QueueService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, IPresetController controller, DocumentService documents)
-    { _store = store; _journal = journal; _dir = dir; _devices = devices; _controller = controller; _documents = documents; }
+    private readonly IFieldDevices _devices; private readonly IPresetController _controller; private readonly DocumentService _documents; private readonly Audit _audit;
+    public QueueService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, IPresetController controller, DocumentService documents, Audit audit)
+    { _store = store; _journal = journal; _dir = dir; _devices = devices; _controller = controller; _documents = documents; _audit = audit; }
 
     public QueueSettings Settings() => _store.Set<QueueSettings>().FirstOrDefault() ?? _store.Add(new QueueSettings());
     // Uslov "otvorena stavka" je napisan nad statusom da ga baza može izvršiti; završene stavke se ne čitaju.
@@ -26,10 +26,13 @@ public class QueueService
     public QueueSettings SaveSettings(QueueSettings input)
     {
         var s = Settings();
+        Concurrency.Check(s, input.Version);
+        var before = Audit.Copy(s);
         if (input.ThresholdPercent is < 0 or > 100) throw new TmsException("Prag mora biti između 0 i 100 %.");
         if (input.CallTimeoutMinutes < 0) throw new TmsException("Vreme čekanja ne može biti negativno.");
         s.Running = input.Running; s.ThresholdPercent = input.ThresholdPercent; s.CallTimeoutMinutes = input.CallTimeoutMinutes;
         s.PriorityEnabled = input.PriorityEnabled; s.NextCallSignal = input.NextCallSignal; s.DisplayMessage = input.DisplayMessage;
+        _audit.Updated(before, s);
         _journal.Write(LogCategory.Queue, $"Izmenjena podešavanja reda čekanja (automatika: {(s.Running ? "uključena" : "isključena")}, signal: {s.NextCallSignal}).");
         return s;
     }

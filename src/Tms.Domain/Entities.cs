@@ -1,6 +1,20 @@
 namespace Tms.Domain;
 
-public abstract class Entity { public int Id { get; set; } }
+/// <summary>
+/// Polje koje sistem sam održava (brojač, vreme poslednje prijave). Njegova promena nije izmena zapisa u smislu
+/// verzije: ne sme da obori izmenu koju korisnik upravo unosi u formi.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property)] public sealed class SystemMaintainedAttribute : Attribute { }
+
+public abstract class Entity
+{
+    public int Id { get; set; }
+    /// <summary>
+    /// Redni broj izmene zapisa: 1 pri dodavanju, raste pri svakoj izmeni. Klijent ga vraća uz izmenu;
+    /// ako se u međuvremenu promenio, izmena se odbija umesto da pregazi tuđu.
+    /// </summary>
+    public int Version { get; set; }
+}
 
 // ---------- Master podaci (Funkcionalni opis 3.2) ----------
 [Flags] public enum CompanyType { None = 0, Supplier = 1, Carrier = 2, Customer = 4, Receiver = 8, Internal = 16 }
@@ -372,7 +386,7 @@ public class QueueSettings : Entity
     public bool PriorityEnabled { get; set; } = true;
     public NextCallSignal NextCallSignal { get; set; } = NextCallSignal.DocumentDeskCardRead;
     public string? DisplayMessage { get; set; }
-    public int LastQueueNumber { get; set; }
+    [SystemMaintained] public int LastQueueNumber { get; set; }
 }
 
 // ---------- Dnevnik, dokumenti, ERP ----------
@@ -464,7 +478,7 @@ public class User : Entity
     public int RoleId { get; set; }
     public string PasswordHash { get; set; } = "";
     public bool Active { get; set; } = true;
-    public DateTime? LastLoginUtc { get; set; }
+    [SystemMaintained] public DateTime? LastLoginUtc { get; set; }
     public string FullName => $"{FirstName} {LastName}";
 }
 
@@ -494,5 +508,44 @@ public class TankTransfer : Entity
     public decimal? TransferredQuantity { get; set; }
     public bool Manual { get; set; }
     public int? CreatedSublotId { get; set; }
+    public string? Operator { get; set; }
+}
+
+// ---------- Istorija izmena (3.11.1 Evidencija aktivnosti) ----------
+public enum AuditAction { Created, Updated, Deleted }
+public class AuditChange { public string Field { get; set; } = ""; public string? Old { get; set; } public string? New { get; set; } }
+/// <summary>Jedna izmena koju je napravio korisnik: ko, kada, na kom zapisu i koja polja (staro i novo).</summary>
+public class AuditEntry : Entity
+{
+    public DateTime AtUtc { get; set; }
+    public int? UserId { get; set; }
+    public string? Operator { get; set; }
+    /// <summary>Vrsta zapisa (naziv entiteta, npr. Product).</summary>
+    public string EntityType { get; set; } = "";
+    public int EntityId { get; set; }
+    /// <summary>Čitljiva oznaka zapisa u trenutku izmene (naziv, registracija, broj naloga).</summary>
+    public string? Label { get; set; }
+    public AuditAction Action { get; set; }
+    public List<AuditChange> Changes { get; set; } = new();
+}
+
+// ---------- Merenja rezervoara kroz vreme ----------
+public enum TankSnapshotSource { Periodic, Operation, Manual }
+/// <summary>Izmereno i knjiženo stanje rezervoara u jednom trenutku.</summary>
+public class TankSnapshot : Entity
+{
+    public int TankId { get; set; }
+    public DateTime AtUtc { get; set; }
+    public TankSnapshotSource Source { get; set; }
+    public decimal LevelMm { get; set; }
+    public decimal TemperatureC { get; set; }
+    public decimal Density15 { get; set; }
+    public decimal VolumeL { get; set; }
+    /// <summary>Knjiženo stanje (zbir otvorenih sublot-ova) u trenutku merenja.</summary>
+    public decimal BookedL { get; set; }
+    /// <summary>Otpremljena količina koja još nije skinuta ni sa jednog sublot-a.</summary>
+    public decimal UnassignedL { get; set; }
+    /// <summary>Povod merenja kod operacija i ručnog snimanja (npr. početak istovara, broj naloga).</summary>
+    public string? Note { get; set; }
     public string? Operator { get; set; }
 }

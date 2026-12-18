@@ -636,7 +636,7 @@ pages.korisnici = { title: 'Korisnici i role', async render() {
     modal(h('h2', {}, r.id ? `Uloga ${r.name}` : 'Nova uloga'), h('div', { class: 'grid g2' }, h('label', {}, 'Naziv *', name), h('label', {}, 'Opis', desc)), h('h3', {}, 'Prava'),
       h('div', { class: 'checks' }, boxes.map(b => h('label', {}, b.el, b.p.description))),
       h('div', { class: 'row', style: 'margin-top:16px' }, btn('Sačuvaj', async () => {
-        const body = { name: name.value, description: desc.value || null, permissions: boxes.filter(b => b.el.checked).map(b => b.p.key) };
+        const body = { name: name.value, description: desc.value || null, permissions: boxes.filter(b => b.el.checked).map(b => b.p.key), version: r.version };
         const ok = await run(() => r.id ? api('PUT', '/roles/' + r.id, body) : api('POST', '/roles', body), 'Sačuvano.'); if (ok) closeModal();
       }, 'primary')));
   };
