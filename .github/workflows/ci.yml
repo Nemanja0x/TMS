@@ -26,10 +26,45 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/Tms.Web/package-lock.json
+      - name: Web ekrani - zavisnosti
+        working-directory: src/Tms.Web
+        run: npm ci --no-audit --no-fund
+      - name: Web ekrani - provera koda (oxlint)
+        working-directory: src/Tms.Web
+        run: npm run lint
+      - name: Web ekrani - tipovi i izgradnja
+        working-directory: src/Tms.Web
+        run: npm run build
+      - name: Web ekrani - testovi
+        working-directory: src/Tms.Web
+        run: npm test
       - name: Izgradnja
         run: dotnet build -c Release
       - name: Testovi (memorija i PostgreSQL)
         run: dotnet test -c Release --no-build --logger "console;verbosity=normal"
+      # Tipovi koje web ekrani koriste (src/Tms.Web/src/api/schema.d.ts) prave se iz opisa API-ja. Ako se API promeni,
+      # a tipovi ne naprave ponovo, ekrani bi se gradili prema starom opisu; ovaj korak to hvata.
+      - name: Tipovi web ekrana odgovaraju API-ju
+        run: |
+          (cd src/Tms.Api && exec dotnet bin/Release/net8.0/Tms.Api.dll --urls http://localhost:5080) > service.log 2>&1 &
+          service=$!
+          trap 'kill $service 2>/dev/null || true' EXIT
+          ready=
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:5080/swagger/v1/swagger.json -o /dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          if [ -z "$ready" ]; then echo "::error::Servis se nije pokrenuo, pa opis API-ja nije dostupan."; cat service.log; exit 1; fi
+          (cd src/Tms.Web && npm run gen:api)
+          if ! git diff --exit-code -- src/Tms.Web/src/api/schema.d.ts; then
+            echo "::error::Opis API-ja se promenio. Pokrenite 'npm run gen:api' u src/Tms.Web (uz pokrenut servis) i dodajte izmenjeni schema.d.ts."
+            exit 1
+          fi
 
   windows:
     name: Windows
@@ -41,6 +76,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/Tms.Web/package-lock.json
       - name: Pokreni PostgreSQL koji postoji na mašini
         shell: pwsh
         run: |
@@ -57,5 +97,6 @@ jobs:
         run: dotnet build -c Release
       - name: Testovi
         run: dotnet test -c Release --no-build --logger "console;verbosity=normal"
-      - name: Objava za Windows (provera da se paket pravi)
-        run: dotnet publish src/Tms.Api -c Release -r win-x64 --self-contained false -o publish
+      - name: Objava za Windows (web ekrani + servis, provera da se paket pravi)
+        shell: pwsh
+        run: ./scripts/Publish-Tms.ps1 -Output publish

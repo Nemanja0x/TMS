@@ -2,8 +2,8 @@
 .SYNOPSIS
   Registruje Tank Management Service kao Windows servis.
 .DESCRIPTION
-  Pokrenuti kao administrator, posle objave servisa u ciljni folder:
-    dotnet publish src/Tms.Api -c Release -r win-x64 --self-contained false -o C:\TMS
+  Pokrenuti kao administrator, posle objave servisa u ciljni folder (web ekrani + servis):
+    .\scripts\Publish-Tms.ps1 -Output C:\TMS
   Podešavanja se upisuju u C:\TMS\appsettings.Production.json (videti docs/postavljanje-windows.md).
   NAPOMENA: skripta nije isprobana na Windows Serveru u okviru izrade; proveriti je na probnoj mašini.
 #>

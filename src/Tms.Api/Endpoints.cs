@@ -64,6 +64,38 @@ public class HideSecretsSchemaFilter : Swashbuckle.AspNetCore.SwaggerGen.ISchema
     }
 }
 
+/// <summary>
+/// Usklađuje opis API-ja sa stvarnim odgovorima: nabrajanja su tekst (kao u JSON-u), a svojstva koja ne mogu biti null
+/// su označena kao obavezna. Bez toga bi tipovi napravljeni iz opisa tvrdili da je svako polje neobavezno, a status broj.
+/// </summary>
+public class ApiContractSchemaFilter : Swashbuckle.AspNetCore.SwaggerGen.ISchemaFilter
+{
+    public void Apply(Microsoft.OpenApi.Models.OpenApiSchema schema, Swashbuckle.AspNetCore.SwaggerGen.SchemaFilterContext context)
+    {
+        var type = Nullable.GetUnderlyingType(context.Type) ?? context.Type;
+        if (type.IsEnum)
+        {
+            if (schema.AllOf.Count > 0) return;      // svojstvo koje samo upućuje na opis nabrajanja
+            schema.Type = "string"; schema.Format = null; schema.Enum.Clear();
+            // Nabrajanje sa više vrednosti odjednom (tipovi kompanije) stiže kao tekst "A, B", pa nema zatvoren spisak.
+            if (!type.IsDefined(typeof(FlagsAttribute), false))
+                foreach (var name in Enum.GetNames(type)) schema.Enum.Add(new Microsoft.OpenApi.Any.OpenApiString(name));
+            return;
+        }
+        if (schema.Properties is null || schema.Properties.Count == 0) return;
+        var nullability = new System.Reflection.NullabilityInfoContext();
+        foreach (var property in type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+        {
+            var key = schema.Properties.Keys.FirstOrDefault(k => string.Equals(k, property.Name, StringComparison.OrdinalIgnoreCase));
+            if (key is null) continue;
+            var canBeNull = property.PropertyType.IsValueType
+                ? Nullable.GetUnderlyingType(property.PropertyType) is not null
+                : nullability.Create(property).ReadState != System.Reflection.NullabilityState.NotNull;
+            if (!canBeNull) schema.Required.Add(key);
+        }
+    }
+}
+
 public static class EndpointSecurity
 {
     public static TBuilder Need<TBuilder>(this TBuilder builder, string permission) where TBuilder : IEndpointConventionBuilder => builder.WithMetadata(new NeedPermission(permission));

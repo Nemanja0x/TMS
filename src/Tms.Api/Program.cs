@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.StaticFiles;
 using Tms.Api;
 using Tms.Application;
 using Tms.Domain;
@@ -18,7 +19,12 @@ builder.Services.AddSwaggerGen(c =>
 {
     c.SwaggerDoc("v1", new() { Title = "Tank Management Service API", Version = "v1" });
     c.CustomSchemaIds(t => System.Text.RegularExpressions.Regex.Replace(t.ToString(), "[^A-Za-z0-9_.]", "_"));
+    // Opis mora da odgovara onome što API zaista vraća, jer se iz njega prave tipovi za klijente (web ekrani, kiosk):
+    // polja koja ne mogu biti null su obavezna, a nabrajanja su tekst, kao u odgovorima.
+    c.SupportNonNullableReferenceTypes();
+    c.UseAllOfToExtendReferenceSchemas();
     c.SchemaFilter<HideSecretsSchemaFilter>();
+    c.SchemaFilter<ApiContractSchemaFilter>();
 });
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
@@ -69,7 +75,7 @@ if (app.Configuration.GetValue("Swagger:Enabled", true))
 // zaglavlja. Zaglavlja se prihvataju samo od posrednika na ovoj mašini, pa ih udaljeni klijent ne može podmetnuti.
 app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto });
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = CacheStaticFile });
 app.UseRouting();
 app.UseAuthentication();
 
@@ -150,7 +156,16 @@ app.Use(async (ctx, next) =>
 });
 
 app.MapTmsEndpoints(modes);
+// Novi web ekrani (React) su pod /app. Putanje unutar njih rešava sama aplikacija, pa svaka koja nije fajl vodi na njen index.html.
+app.MapFallbackToFile("/app/{*path:nonfile}", "app/index.html", new StaticFileOptions { OnPrepareResponse = CacheStaticFile });
+if (!app.Environment.WebRootFileProvider.GetFileInfo("app/index.html").Exists)
+    app.Logger.LogWarning("Novi web ekrani (/app) nisu izgrađeni, pa ta adresa vraća 404. Izgradnja: npm ci i npm run build u src/Tms.Web, pre dotnet publish.");
 app.Run();
+
+// Fajlovi novih ekrana u /app/assets nose otisak sadržaja u imenu i ne menjaju se, pa ih pregledač čuva trajno.
+// Sve ostalo (index.html, stari ekrani) pregledač proverava pri svakom otvaranju, da posle nadogradnje niko ne ostane na staroj verziji.
+static void CacheStaticFile(StaticFileResponseContext file) =>
+    file.Context.Response.Headers.CacheControl = file.Context.Request.Path.StartsWithSegments("/app/assets") ? "public, max-age=31536000, immutable" : "no-cache";
 
 static bool SameKey(string expected, string presented) =>
     CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(expected)), SHA256.HashData(Encoding.UTF8.GetBytes(presented)));
