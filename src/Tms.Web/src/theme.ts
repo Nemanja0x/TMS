@@ -11,6 +11,8 @@ export const theme = createTheme({
   black: '#16202a',
   fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   defaultRadius: 6,
+  // Prored kao na starim ekranima (1.45), da redovi tabela budu iste visine.
+  lineHeights: { md: '1.45' },
   components: {
     // Obično dugme je belo sa okvirom; glavna radnja na ekranu traži variant="filled".
     Button: Button.extend({ defaultProps: { variant: 'default' } }),
