@@ -66,6 +66,13 @@ describe('ekran Pregled pretakališta', () => {
     expect(calls.find((c) => c.method === 'POST')).toMatchObject({ path: '/loading/abort', body: { armId: 11, reason: 'operater' } })
   })
 
+  it('mešovito, sa pravim uređajima na terenu: semafori iz simulatora se ne prikazuju', async () => {
+    const calls = serve({ 'GET /loading/arms': () => arms, 'GET /queue': () => queue, 'GET /sim': () => sim })
+    openScreen(<Route path="pregled" element={<OverviewPage />} />, { path: '/pregled', lookups, simulation: true, fieldDevices: 'Production' })
+    expect(within(await card('A1L')).queryByText('ulaz')).not.toBeInTheDocument()
+    expect(calls.map((c) => c.path)).not.toContain('/sim')
+  })
+
   it('u produkciji nema simulatora, pa ni semafora ni poziva ka njemu', async () => {
     const calls = serve({ 'GET /loading/arms': () => arms, 'GET /queue': () => queue })
     openScreen(<Route path="pregled" element={<OverviewPage />} />, { path: '/pregled', lookups, simulation: false })

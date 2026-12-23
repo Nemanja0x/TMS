@@ -9,6 +9,7 @@ import { StatusPill } from '../../components/Pill'
 import { PageHeader } from '../../layout/PageHeader'
 import { fmt } from '../../lib/format'
 import { LIVE } from '../../lib/live'
+import { fieldDevicesSimulated } from '../../lib/modes'
 import { nm, useLookups } from '../../lib/lookups'
 import { useRun } from '../../lib/useRun'
 
@@ -26,8 +27,9 @@ export function OverviewPage() {
   const { system } = useAuth()
   const arms = useQuery({ queryKey: ['loading', 'arms'], queryFn: () => api<ArmState[]>('GET', '/loading/arms'), ...LIVE })
   const queue = useQuery({ queryKey: ['queue'], queryFn: () => api<QueueView>('GET', '/queue'), ...LIVE })
-  // Semafori ostrva postoje samo u simulatoru opreme.
-  const simulation = !!system?.simulation
+  // Stanje semafora ostrva daje simulator opreme, i to samo dok su uređaji na terenu simulirani;
+  // sa pravim semaforima bi stanje iz simulatora bilo netačno, pa se tada ne prikazuje.
+  const simulation = fieldDevicesSimulated(system)
   const sim = useQuery({ queryKey: ['sim'], queryFn: () => api<SimulatorView>('GET', '/sim'), enabled: simulation, ...LIVE })
 
   const header = <PageHeader title="Pregled pretakališta" />
