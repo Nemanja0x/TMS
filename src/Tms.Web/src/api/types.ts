@@ -30,6 +30,12 @@ export type UserInfo = S['Tms.Application.UserInfo']
 export type RailSummary = S['Tms.Application.RailSummary']
 export type RailWagonRow = S['Tms.Application.RailWagonRow']
 export type WeighingKind = S['Tms.Domain.WeighingKind']
+export type QueueSettings = S['Tms.Domain.QueueSettings']
+export type ArmLiveStatus = S['Tms.Application.ArmLiveStatus']
+export type MeterAuthorization = S['Tms.Domain.MeterAuthorization']
+export type SimulationSettings = S['Tms.Infrastructure.Simulation.SimulationSettings']
+export type DeviceEvent = S['Tms.Infrastructure.Simulation.DeviceEvent']
+export type ErpMessage = S['Tms.Infrastructure.Simulation.ErpMessage']
 export type ClaimKind = S['Tms.Domain.ClaimKind']
 
 export type SystemInfo = {
@@ -74,4 +80,32 @@ export type ShipmentDetail = ShipmentRow & {
   erp: ErpPosting[]
   controlQuantityL: number | null
   log: LogEntry[]
+}
+
+/** Vozilo u redu čekanja, sa podacima naloga i planom ruku po komorama. */
+export type QueueRow = {
+  entry: QueueEntry
+  shipmentNumber: string | null
+  shipmentStatus: string | null
+  registration: string
+  bay: string | null
+  /** Utovarenost naloga u procentima. */
+  progress: number
+  plan: { compartmentNo: number; segmentNumber: number; sequence: number; arm: string; armId: number }[]
+}
+
+export type QueueView = { settings: QueueSettings; entries: QueueRow[] }
+
+/** Ruka sa stanjem točenja (ako se toči) i otvorenim odobrenjem merila. */
+export type ArmState = { arm: Arm; live: ArmLiveStatus | null; authorization: MeterAuthorization | null }
+
+export type LightColor = 'Red' | 'Green'
+
+/** Stanje simulatora opreme; postoji samo kada je bar jedan priključak u simulaciji. */
+export type SimulatorView = {
+  settings: SimulationSettings
+  events: DeviceEvent[]
+  erpMessages: ErpMessage[]
+  lights: { bayId: number; bay: string; entry: LightColor; exit: LightColor }[]
+  runs: { armId: number; armName: string; reference: string; target: number; loaded: number }[]
 }

@@ -1,28 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MantineProvider } from '@mantine/core'
-import { Notifications } from '@mantine/notifications'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, Route, Routes } from 'react-router'
-import type { Lookups } from '../../api/types'
-import { PromptHost } from '../../lib/PromptHost'
-import { LookupsContext } from '../../lib/lookups'
+import { Route } from 'react-router'
+import { openScreen, serve } from '../../test/host'
 import { ShipmentDetailRoute } from './ShipmentDetail'
 import { ShipmentsPage } from './ShipmentsPage'
 
-const lookups = {
-  companies: [{ id: 3, name: 'Jug Petrol d.o.o.', types: 'Customer' }],
-  materials: [],
-  products: [{ id: 1, name: 'Evro dizel (ED)' }],
-  persons: [],
-  transportUnits: [],
-  vehicles: [],
-  consists: [],
-  tanks: [],
-  bays: [],
-  arms: [],
-} as unknown as Lookups
+const lookups = { companies: [{ id: 3, name: 'Jug Petrol d.o.o.', types: 'Customer' }], products: [{ id: 1, name: 'Evro dizel (ED)' }] }
 
 const segment = (number: number, compartmentNo: number, orderedQuantity: number, isControl = false) => ({ number, compartmentNo, orderedQuantity, loadedQuantity: 0, loadedMassKg: 0, productId: 1, materialId: null, partnerId: 3, exactQuantity: false, isControl, armId: null, tankId: null, status: 'Pending' })
 // Komoru 2 dele dva kupca, pa nalog ima i kontrolni (zbirni) segment za tu komoru.
@@ -30,36 +14,12 @@ const shipment = { id: 1, number: 'U-000001', externalId: 'SAP-70001', type: 'Tr
 const row = { shipment, registration: 'NI 123-AA', driver: 'Marko Petrović', carrier: 'Transport Morava d.o.o.' }
 const detail = { ...row, transactions: [], documents: [], comparison: null, queue: null, erp: [], controlQuantityL: null, log: [] }
 
-type Call = { method: string; path: string; body: unknown }
-function serve(routes: Record<string, (call: Call) => unknown>) {
-  const calls: Call[] = []
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    const call: Call = { method: init?.method ?? 'GET', path: String(input).replace('/api', ''), body: init?.body ? JSON.parse(String(init.body)) : undefined }
-    calls.push(call)
-    const handler = routes[`${call.method} ${call.path}`]
-    if (!handler) return new Response(JSON.stringify({ error: `Nema odgovora za ${call.method} ${call.path}` }), { status: 404 })
-    return new Response(JSON.stringify(handler(call)), { status: 200 })
-  })
-  return calls
-}
-
 const open = (path: string) =>
-  render(
-    <MantineProvider>
-      <Notifications />
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <LookupsContext.Provider value={lookups}>
-          <MemoryRouter initialEntries={[path]}>
-            <Routes>
-              <Route path="nalozi" element={<ShipmentsPage />}>
-                <Route path=":id" element={<ShipmentDetailRoute />} />
-              </Route>
-            </Routes>
-          </MemoryRouter>
-          <PromptHost />
-        </LookupsContext.Provider>
-      </QueryClientProvider>
-    </MantineProvider>,
+  openScreen(
+    <Route path="nalozi" element={<ShipmentsPage />}>
+      <Route path=":id" element={<ShipmentDetailRoute />} />
+    </Route>,
+    { path, lookups },
   )
 
 describe('ekran Nalozi', () => {

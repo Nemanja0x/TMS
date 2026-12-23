@@ -15,16 +15,39 @@ type Props = {
   children?: ReactNode
 }
 
+/** Da li unos daje iste vrednosti kao zapis (npr. „05" i 5 su isto). Neispravan unos nije isti ni sa čim. */
+function matches(fields: Field[], draft: Draft, record: Values): boolean {
+  try {
+    return JSON.stringify(readValues(fields, {}, draft)) === JSON.stringify(readValues(fields, {}, initialDraft(fields, record)))
+  } catch {
+    return false
+  }
+}
+
 export function FieldForm({ fields, initial, onSubmit, submitLabel = 'Sačuvaj', children }: Props) {
+  // Zapis od kog je unos krenuo. Iz njega idu i polja koja forma ne prikazuje, među njima verzija zapisa.
+  const [base, setBase] = useState(initial)
   const [draft, setDraft] = useState<Draft>(() => initialDraft(fields, initial))
   const [busy, setBusy] = useState(false)
+  // Na strani koja se sama osvežava zapis može stići izmenjen. Forma ga preuzima ako korisnik ništa nije menjao,
+  // ili ako je stiglo baš ono što je uneo (njegovo čuvanje). Inače unos ostaje vezan za zapis od kog je krenuo,
+  // pa servis pri čuvanju javlja da je zapis u međuvremenu izmenio neko drugi.
+  const signature = JSON.stringify(initial)
+  const [seen, setSeen] = useState(signature)
+  if (signature !== seen) {
+    setSeen(signature)
+    if (matches(fields, draft, base) || matches(fields, draft, initial)) {
+      setBase(initial)
+      setDraft(initialDraft(fields, initial))
+    }
+  }
   const set = (key: string, value: string | boolean | string[]) => setDraft((d) => ({ ...d, [key]: value }))
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     let values: Values
     try {
-      values = readValues(fields, initial, draft)
+      values = readValues(fields, base, draft)
     } catch (error) {
       notifyError(new Error('Neispravan unos: ' + (error instanceof Error ? error.message : String(error))))
       return
