@@ -25,7 +25,7 @@ Potreban je Node.js 22.
 - `src/components` – delovi koje koriste svi ekrani: `DataTable`, `FieldForm` (forma iz opisa polja), `RowsEditor` (unos redova), `ActionButton`, `Pill`, `PageState` (učitavanje i greška prvog čitanja), `CommitNumberInput` (broj koji se čuva na kraju unosa).
 - `src/lib` – `useRun` (izvrši radnju, javi ishod, osveži podatke), `prompts` (pitanje i potvrda u prozoru aplikacije), `format` (brojevi, vreme, statusi), `lookups` (šifarnici), `live` (osvežavanje na 2 sekunde), `useRunWithOverride` (radnja koju servis može da blokira, uz premošćenje sa razlogom), `notify`.
 - `src/test` – okvir za testove ekrana: lažni servis (`serve`) i prikaz ekrana kao da je korisnik prijavljen (`openScreen`).
-- `src/pages` – ekrani, folder po ekranu.
+- `src/pages` – ekrani, folder po ekranu. `pages/master/entities.tsx` opisuje porudžbine i master podatke (kolone, polja forme, početne vrednosti); `EntityView` iz tog opisa pravi tabelu i formu, pa nova vrsta zapisa traži samo nov opis.
 - `src/app.css` – raspored i boje preneti iz starog `style.css`.
 
 ## Prenos sledećeg ekrana
@@ -55,3 +55,6 @@ Ekran koji je na starom frontu imao `live: true` (sam se osvežava):
 - Početna strana je Pregled, kao na starim ekranima.
 - Na ekranu Zalihe je izabrani rezervoar u adresi (`?rezervoar=`), pa ostaje posle osvežavanja strane.
 - Decimalni zarez se prihvata pri unosu količine (stari ekran je tražio tačku).
+- Kartica na ekranima Master podaci i Dnevnik je u adresi (`?vrsta=`, `?kategorija=`).
+- Tipovi kompanije se biraju iz padajućeg spiska sa oznakama, umesto iz liste sa višestrukim izborom.
+- Ekran Korisnici i role ne postoji za korisnika bez tog prava (ni na direktnoj adresi); na starom ekranu se otvarao prazan, sa greškom servisa.

@@ -4,14 +4,17 @@ import { useAuth } from './auth/context'
 import { ForcedPasswordPage } from './auth/ForcedPasswordPage'
 import { LoginPage } from './auth/LoginPage'
 import { Shell } from './layout/Shell'
+import { LogPage } from './pages/log/LogPage'
+import { MasterDataPage, OrdersPage } from './pages/master/EntityView'
 import { OverviewPage } from './pages/overview/OverviewPage'
 import { QueuePage } from './pages/queue/QueuePage'
 import { ShipmentDetailRoute } from './pages/shipments/ShipmentDetail'
 import { ShipmentsPage } from './pages/shipments/ShipmentsPage'
 import { StockPage } from './pages/stock/StockPage'
+import { UsersPage } from './pages/users/UsersPage'
 
 export function App() {
-  const { state } = useAuth()
+  const { state, can } = useAuth()
   switch (state.status) {
     case 'loading':
       return (
@@ -37,6 +40,10 @@ export function App() {
             <Route path="pregled" element={<OverviewPage />} />
             <Route path="red" element={<QueuePage />} />
             <Route path="zalihe" element={<StockPage />} />
+            <Route path="porudzbine" element={<OrdersPage />} />
+            <Route path="maticni" element={<MasterDataPage />} />
+            <Route path="dnevnik" element={<LogPage />} />
+            {can('users.manage') && <Route path="korisnici" element={<UsersPage />} />}
             <Route path="nalozi" element={<ShipmentsPage />}>
               <Route path=":id" element={<ShipmentDetailRoute />} />
             </Route>

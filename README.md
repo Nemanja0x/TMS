@@ -112,7 +112,7 @@ Ekrani za istoriju izmena i merenja rezervoara nisu napravljeni; podaci su dostu
 Ekrani za operatere i administratore se prenose sa običnog JavaScript-a (`src/Tms.Api/wwwroot`) na React (`src/Tms.Web`), ekran po ekran, bez promene izgleda i toka rada; izgled se menja kada svi budu preneti. Kiosk za vozače je posebna aplikacija i nije deo ovoga.
 
 - **Stari ekrani** su na adresi servisa (`/`) i ostaju glavni dok se svi ne prenesu.
-- **Novi ekrani** su na `/app`. Preneti su prijava, promena lozinke (i obavezna, pri prvoj prijavi), okvir sa menijem i ekrani **Pregled pretakališta**, **Nalozi** (lista po vrsti, detalj sa svim radnjama, železnički deo, novi nalog), **Red čekanja** i **Zalihe i poravnanje** (sa transferima i prijemom aditiva). Stavke menija koje još nisu prenete otvaraju stari ekran u novoj kartici (oznaka ↗).
+- **Novi ekrani** su na `/app`. Preneti su prijava, promena lozinke (i obavezna, pri prvoj prijavi), okvir sa menijem i ekrani **Pregled pretakališta**, **Nalozi** (lista po vrsti, detalj sa svim radnjama, železnički deo, novi nalog), **Red čekanja**, **Zalihe i poravnanje** (sa transferima i prijemom aditiva), **Porudžbine**, **Master podaci**, **Dnevnik** i **Korisnici i role**. Stavke menija koje još nisu prenete (Tok vozila, Monitor za vozače, Simulator) otvaraju stari ekran u novoj kartici (oznaka ↗).
 - Prijava je zajednička: isti kolačić važi za stare i nove ekrane.
 
 Rad na novim ekranima (potreban Node.js 22):
@@ -165,7 +165,7 @@ Tipovi podataka u ekranima se prave iz opisa API-ja (`/swagger/v1/swagger.json`)
 - Ekrani za istoriju izmena i za merenja rezervoara kroz vreme (podaci postoje i dostupni su preko API-ja).
 - Bezbednost: ograničenje broja pokušaja prijave po adresi (sada samo po korisničkom imenu); ekran za pregled prijava i odjava (podaci su dostupni preko API-ja).
 - Instalacija na Windows Serveru po `docs/postavljanje-windows.md` nije isprobana na stvarnoj mašini.
-- Web ekrani: na React su preneti Pregled, Nalozi, Red čekanja i Zalihe (sa prijavom i okvirom); ostali ekrani su i dalje stari. Novi ekrani su provereni u pregledaču Chrome, ne i u drugim pregledačima.
+- Web ekrani: na React su preneti svi ekrani za operatere i administratore; Tok vozila, Monitor za vozače i Simulator su i dalje stari. Novi ekrani su provereni u pregledaču Chrome, ne i u drugim pregledačima.
 - Železnica: prijem železničkih naloga iz ERP-a, slanje rasporeda vagona po mestima u sistem automatike, prijava operatera karticom na terminalu kod vage. ARC kod.
 - Dokumenti o kvalitetu vezani za rezervoar (Dodatak A 5.6), automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
 - Izveštaji izvan dokumenata koji prate nalog; visoka dostupnost.

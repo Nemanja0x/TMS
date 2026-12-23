@@ -27,6 +27,7 @@ export type Tank = S['Tms.Domain.Tank']
 export type Bay = S['Tms.Domain.Bay']
 export type Arm = S['Tms.Domain.Arm']
 export type UserInfo = S['Tms.Application.UserInfo']
+export type Role = S['Tms.Domain.Role']
 export type RailSummary = S['Tms.Application.RailSummary']
 export type RailWagonRow = S['Tms.Application.RailWagonRow']
 export type WeighingKind = S['Tms.Domain.WeighingKind']
@@ -114,3 +115,6 @@ export type SimulatorView = {
   lights: { bayId: number; bay: string; entry: LightColor; exit: LightColor }[]
   runs: { armId: number; armName: string; reference: string; target: number; loaded: number }[]
 }
+
+/** Pravo koje se dodeljuje ulozi. */
+export type Permission = { key: string; description: string }
