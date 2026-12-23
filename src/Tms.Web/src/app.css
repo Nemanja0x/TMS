@@ -64,6 +64,10 @@ form.f .check{padding-top:26px}
 .notice-list{margin:6px 0 0;padding-left:18px}
 .prompt-label{white-space:pre-wrap}
 
+/* Tok vozila i simulator */
+.problems{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+pre.payload{background:#f3f5f7;border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto;font-size:12px;max-height:260px;margin:0}
+
 /* Prava uloge */
 .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:6px 16px}
 

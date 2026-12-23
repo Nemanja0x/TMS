@@ -14,12 +14,12 @@ const NAV: NavItem[] = [
   { key: 'pregled', label: 'Pregled', to: '/pregled' },
   { key: 'nalozi', label: 'Nalozi', to: '/nalozi' },
   { key: 'red', label: 'Red čekanja', to: '/red' },
-  { key: 'vozac', label: 'Tok vozila' },
+  { key: 'vozac', label: 'Tok vozila', to: '/vozac' },
   { key: 'monitor', label: 'Monitor za vozače' },
   { key: 'zalihe', label: 'Zalihe i poravnanje', to: '/zalihe' },
   { key: 'porudzbine', label: 'Porudžbine', to: '/porudzbine' },
   { key: 'maticni', label: 'Master podaci', to: '/maticni' },
-  { key: 'simulator', label: 'Simulator' },
+  { key: 'simulator', label: 'Simulator', to: '/simulator' },
   { key: 'dnevnik', label: 'Dnevnik', to: '/dnevnik' },
 ]
 
