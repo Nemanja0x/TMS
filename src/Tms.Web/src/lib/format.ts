@@ -1,4 +1,4 @@
-// Prikaz brojeva, vremena i statusa. Isto kao na starim ekranima, da se vrednosti mogu porediti jedan-na-jedan.
+// Prikaz brojeva, vremena i statusa, isti na svim ekranima.
 
 export const fmt = (n: number | string | null | undefined, digits = 0): string =>
   n === null || n === undefined || n === '' ? '–' : Number(n).toLocaleString('sr-Latn-RS', { maximumFractionDigits: digits })

@@ -32,16 +32,19 @@ type Options = {
   /** Adresa na kojoj se ekran otvara. */
   path: string
   lookups?: Partial<Record<keyof Lookups, unknown[]>>
+  /** Da li je bar jedan priključak u simulaciji. */
   simulation?: boolean
+  /** Režim uređaja na terenu; podrazumevano prati `simulation`. */
+  fieldDevices?: 'Simulation' | 'Production'
   permissions?: string[]
 }
 
 /** Prikazuje rute (`<Route>` elemente) kao da je korisnik prijavljen i šifarnici učitani. */
-export function openScreen(routes: ReactNode, { path, lookups = {}, simulation = true, permissions = [] }: Options) {
+export function openScreen(routes: ReactNode, { path, lookups = {}, simulation = true, fieldDevices = simulation ? 'Simulation' : 'Production', permissions = [] }: Options) {
   const me = { id: 1, username: 'operater', firstName: 'Olga', lastName: 'Operater', role: 'Operater', permissions } as unknown as UserInfo
   const auth: Auth = {
     state: { status: 'ready', me },
-    system: { name: 'TMS', version: 'test', ports: {}, simulation },
+    system: { name: 'TMS', version: 'test', ports: { FieldDevices: fieldDevices }, simulation },
     login: async () => {},
     logout: async () => {},
     reload: async () => {},

@@ -3,6 +3,7 @@ obj/
 .vs/
 *.user
 tms-snapshot.json
-# Novi web ekrani: zavisnosti i izgrađeni paket (pravi se iz src/Tms.Web)
+# Web ekrani: zavisnosti i izgrađeni paket (pravi se iz src/Tms.Web u wwwroot; u repozitorijumu je samo prazan folder)
 node_modules/
-src/Tms.Api/wwwroot/app/
+src/Tms.Api/wwwroot/*
+!src/Tms.Api/wwwroot/.gitkeep

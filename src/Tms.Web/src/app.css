@@ -1,5 +1,4 @@
-/* Raspored i boje preneti sa starih ekrana (wwwroot/style.css), da novi i stari izgledaju isto dok traje prelazak.
-   Dugmad, polja, prozori i poruke su Mantine komponente; njihov izgled se podešava u theme.ts. */
+/* Raspored i boje. Dugmad, polja, prozori i poruke su Mantine komponente; njihov izgled se podešava u theme.ts. */
 :root{--ink:#16202a;--muted:#5d6b78;--line:#d9dfe5;--bg:#f3f5f7;--card:#fff;--side:#101a24;--accent:#0b6e4f;--warn:#b45309;--bad:#b42318;--control:#fff1dc;--radius:8px}
 body{background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45}
 .shell{display:flex;min-height:100vh}
@@ -13,7 +12,6 @@ aside nav{flex:1;overflow:auto;padding:6px 8px}
 aside nav a{display:block;padding:8px 12px;border-radius:6px;color:inherit;text-decoration:none;margin-bottom:2px}
 aside nav a:hover{background:#1b2a38;color:#fff}
 aside nav a.on{background:var(--accent);color:#fff}
-aside nav a.legacy span{color:#8ea0b0;font-size:12px}
 .side-foot{padding:12px 14px;border-top:1px solid #22313f;font-size:12px}
 .mode{padding:6px 8px;border-radius:6px;background:#3b2a06;color:#ffd58a;font-weight:600}
 .mode.prod{background:#0d3324;color:#9ce6c4}
@@ -63,6 +61,16 @@ form.f .check{padding-top:26px}
 .detail-actions{margin:14px 0}
 .notice-list{margin:6px 0 0;padding-left:18px}
 .prompt-label{white-space:pre-wrap}
+
+/* Monitor za vozače */
+.board{background:#0d141b;color:#e9eef2;border-radius:10px;padding:20px}
+.board table{border-collapse:collapse;width:100%}
+.board th,.board td{text-align:left;padding:7px 10px;border-bottom:1px solid #22313f;vertical-align:top}
+.board th{font-size:12px;color:#8ea0b0;font-weight:600;white-space:nowrap}
+.board td{font-size:18px}
+.board .msg{background:#3b2a06;color:#ffd58a;padding:10px 14px;border-radius:8px;margin-bottom:14px;font-size:16px}
+.board tr.Called td{color:#63e0a4}
+.board tr.Waiting td{color:#ffd58a}
 
 /* Tok vozila i simulator */
 .problems{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}

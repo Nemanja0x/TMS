@@ -9,8 +9,13 @@ import '@mantine/notifications/styles.css'
 import './app.css'
 import { App } from './App'
 import { AuthProvider } from './auth/AuthProvider'
+import { fromLegacyAddress } from './lib/legacyAddress'
 import { PromptHost } from './lib/PromptHost'
 import { theme } from './theme'
+
+// Sačuvana adresa ranijih ekrana (/#nalozi) se pre prikaza zamenjuje novom.
+const moved = fromLegacyAddress(window.location.pathname, window.location.hash)
+if (moved) window.history.replaceState(null, '', moved)
 
 // Podaci se čitaju kad ekran to traži i posle svake izmene; nema tihog ponavljanja neuspelih zahteva.
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })

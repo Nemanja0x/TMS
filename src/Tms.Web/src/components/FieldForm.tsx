@@ -1,4 +1,4 @@
-// Formular iz opisa polja. Isti opis je koristio i stari ekran, pa se forme prenose bez prepisivanja pravila unosa.
+// Formular iz opisa polja: ekran navodi polja, a pravila unosa i pretvaranja vrednosti su na jednom mestu (fields.ts).
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Button, Checkbox, MultiSelect, NativeSelect, PasswordInput, Textarea, TextInput } from '@mantine/core'
 import { notifyError } from '../lib/notify'

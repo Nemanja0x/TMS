@@ -32,6 +32,14 @@ const headings = () => screen.queryAllByRole('heading', { level: 2 }).map((h) =>
 const actions = (calls: Call[]) => calls.filter((c) => c.method !== 'GET' && c.path !== '/kiosk/check-in')
 
 describe('ekran Tok vozila', () => {
+  it('sa pravim uređajima na terenu ekran ne radi ništa: nema ručnog slanja njihovih događaja', async () => {
+    const calls = serve({})
+    openScreen(<Route path="vozac" element={<DriverFlowPage />} />, { path: '/vozac', lookups, simulation: true, fieldDevices: 'Production' })
+    expect(await screen.findByText('Uređaji na terenu su u produkcionom režimu; tok vozila se ne može prolaziti ručno.')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(calls).toEqual([])
+  })
+
   it('vozilo koje nije u redu: kartica na kiosku daje naloge koji ga čekaju; potvrda šalje PIN', async () => {
     const calls = open([], { 'POST /kiosk/confirm': () => ({ queueNumber: 7 }) })
     const user = userEvent.setup()
