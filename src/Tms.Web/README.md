@@ -23,7 +23,7 @@ Potreban je Node.js 22.
 - `src/auth` – prijava, obavezna promena lozinke, stanje prijave.
 - `src/layout` – okvir: meni, korisnik, režim rada.
 - `src/components` – delovi koje koriste svi ekrani: `DataTable`, `FieldForm` (forma iz opisa polja), `RowsEditor` (unos redova), `ActionButton`, `Pill`, `PageState` (učitavanje i greška prvog čitanja), `CommitNumberInput` (broj koji se čuva na kraju unosa).
-- `src/lib` – `useRun` (izvrši radnju, javi ishod, osveži podatke), `prompts` (pitanje i potvrda u prozoru aplikacije), `format` (brojevi, vreme, statusi), `lookups` (šifarnici), `live` (osvežavanje na 2 sekunde), `notify`.
+- `src/lib` – `useRun` (izvrši radnju, javi ishod, osveži podatke), `prompts` (pitanje i potvrda u prozoru aplikacije), `format` (brojevi, vreme, statusi), `lookups` (šifarnici), `live` (osvežavanje na 2 sekunde), `useRunWithOverride` (radnja koju servis može da blokira, uz premošćenje sa razlogom), `notify`.
 - `src/test` – okvir za testove ekrana: lažni servis (`serve`) i prikaz ekrana kao da je korisnik prijavljen (`openScreen`).
 - `src/pages` – ekrani, folder po ekranu.
 - `src/app.css` – raspored i boje preneti iz starog `style.css`.
@@ -53,3 +53,5 @@ Ekran koji je na starom frontu imao `live: true` (sam se osvežava):
 - Dugme je zauzeto dok radnja traje, pa se ne može pokrenuti dvaput.
 - Ekrani koji se sami osvežavaju ne staju dok je otvoren prozor ili dok korisnik kuca (stari su stajali, jer su pri osvežavanju crtali celu stranu iznova), a staju dok kartica pregledača nije vidljiva.
 - Početna strana je Pregled, kao na starim ekranima.
+- Na ekranu Zalihe je izabrani rezervoar u adresi (`?rezervoar=`), pa ostaje posle osvežavanja strane.
+- Decimalni zarez se prihvata pri unosu količine (stari ekran je tražio tačku).
