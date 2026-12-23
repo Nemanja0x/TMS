@@ -74,6 +74,19 @@ if (app.Configuration.GetValue("Swagger:Enabled", true))
 // Kada je ispred servisa posrednik na istoj mašini koji prima HTTPS (IIS, nginx), adresa klijenta i šema dolaze iz njegovih
 // zaglavlja. Zaglavlja se prihvataju samo od posrednika na ovoj mašini, pa ih udaljeni klijent ne može podmetnuti.
 app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto });
+// Ekrani su kratko bili na adresi /app; te adrese vode na iste ekrane na novoj. Može se ukloniti kada ih niko više ne koristi.
+// Stoji ispred statičkih fajlova, da se ostatak ranije objave (folder wwwroot/app koji nije obrisan pri nadogradnji) nikad ne služi.
+// Odredište je uvek adresa na ovom servisu: kose crte sa početka ostatka putanje se odbacuju, da preusmerenje ne može voditi na drugi sajt.
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/app", out var rest) && (HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method)))
+    {
+        var target = new PathString("/" + (rest.Value ?? "").TrimStart('/', '\\'));
+        ctx.Response.Redirect(target.ToUriComponent() + ctx.Request.QueryString.ToUriComponent());
+        return;
+    }
+    await next();
+});
 app.UseDefaultFiles();
 app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = CacheStaticFile });
 app.UseRouting();
@@ -177,12 +190,12 @@ app.MapFallback("{*path:nonfile}", async ctx =>
     ctx.Response.Headers.CacheControl = "no-cache";
     await ctx.Response.SendFileAsync(index);
 });
-// Ekrani su kratko bili na adresi /app; te adrese vode na iste ekrane na novoj. Može se ukloniti kada ih niko više ne koristi.
-// Odredište je uvek adresa na ovom servisu: kose crte sa početka ostatka putanje se odbacuju, da preusmerenje ne može voditi na drugi sajt.
-app.MapGet("/app/{**path}", (HttpContext ctx, string? path) => Results.LocalRedirect("/" + (path ?? "").TrimStart('/', '\\') + ctx.Request.QueryString))
-    .ExcludeFromDescription(); // adresa ekrana, nije deo API-ja
 if (!app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
     app.Logger.LogWarning("Web ekrani nisu izgrađeni, pa servis ima samo API. Izgradnja: npm ci i npm run build u src/Tms.Web, pre dotnet publish.");
+// Posle nadogradnje u kojoj wwwroot nije obrisan ostaju fajlovi ranijih ekrana. Ne koriste se, ali ne treba da stoje na serveru.
+var leftovers = new[] { "app.js", "style.css", "app/index.html" }.Where(f => app.Environment.WebRootFileProvider.GetFileInfo(f).Exists).ToList();
+if (leftovers.Count > 0)
+    app.Logger.LogWarning("U folderu wwwroot su ostaci ranije objave ({Files}). Ne koriste se; pri nadogradnji se wwwroot briše pre kopiranja nove objave.", string.Join(", ", leftovers));
 app.Run();
 
 // Fajlovi web ekrana u /assets nose otisak sadržaja u imenu i ne menjaju se, pa ih pregledač čuva trajno.

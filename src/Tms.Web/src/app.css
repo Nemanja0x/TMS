@@ -63,7 +63,7 @@ form.f .check{padding-top:26px}
 .prompt-label{white-space:pre-wrap}
 
 /* Monitor za vozače */
-.board{background:#0d141b;color:#e9eef2;border-radius:10px;padding:20px}
+.board{background:#0d141b;color:#e9eef2;border-radius:10px;padding:20px;overflow-x:auto}
 .board table{border-collapse:collapse;width:100%}
 .board th,.board td{text-align:left;padding:7px 10px;border-bottom:1px solid #22313f;vertical-align:top}
 .board th{font-size:12px;color:#8ea0b0;font-weight:600;white-space:nowrap}
