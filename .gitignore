@@ -3,3 +3,6 @@ obj/
 .vs/
 *.user
 tms-snapshot.json
+# Novi web ekrani: zavisnosti i izgrađeni paket (pravi se iz src/Tms.Web)
+node_modules/
+src/Tms.Api/wwwroot/app/

@@ -1,0 +1,35 @@
+import { createContext, useContext } from 'react'
+import type { SystemInfo, UserInfo } from '../api/types'
+
+export type AuthState =
+  | { status: 'loading' }
+  | { status: 'unavailable'; error: string }
+  | { status: 'anonymous' }
+  /** Prijavljen, ali su mu sve rute zatvorene dok ne postavi novu lozinku. */
+  | { status: 'mustChangePassword'; me: UserInfo }
+  | { status: 'ready'; me: UserInfo }
+
+export type Auth = {
+  state: AuthState
+  system: SystemInfo | null
+  login: (username: string, password: string) => Promise<void>
+  logout: () => Promise<void>
+  /** Ponovo čita prijavljenog korisnika (posle promene lozinke). */
+  reload: () => Promise<void>
+  can: (permission: string) => boolean
+}
+
+export const AuthContext = createContext<Auth | null>(null)
+
+export function useAuth(): Auth {
+  const auth = useContext(AuthContext)
+  if (!auth) throw new Error('AuthProvider nedostaje.')
+  return auth
+}
+
+/** Prijavljeni korisnik; koristi se samo unutar ekrana koji se prikazuju posle prijave. */
+export function useMe(): UserInfo {
+  const { state } = useAuth()
+  if (state.status !== 'ready') throw new Error('Korisnik nije prijavljen.')
+  return state.me
+}

@@ -23,13 +23,27 @@ Tabele pravi sam servis pri prvom pokretanju (migracije). Ako baza ne sme da se 
 
 ## 3. Objava
 
-Na mašini za izgradnju:
+Na mašini za izgradnju su potrebni .NET 8 SDK i Node.js 22 (sa npm). Node.js služi samo za izgradnju novih web ekrana; na serveru nije potreban.
 
 ```
+.\scripts\Publish-Tms.ps1 -Output C:\TMS
+```
+
+Skripta prvo gradi nove web ekrane (`npm ci` i `npm run build` u `src/Tms.Web`), pa objavljuje servis zajedno s njima. Isto ručno:
+
+```
+cd src\Tms.Web
+npm ci
+npm run build
+cd ..\..
 dotnet publish src/Tms.Api -c Release -r win-x64 --self-contained false -o C:\TMS
 ```
 
+Ako novi ekrani nisu izgrađeni, `dotnet publish` se prekida sa porukom o tome. Objava samo servisa, bez novih ekrana: dodati `-p:SkipWebScreens=true` (adresa `/app` tada vraća 404, a stari ekrani rade).
+
 Folder `C:\TMS` prebaciti na server (ako se gradi na drugoj mašini).
+
+Posle instalacije: stari ekrani su na adresi servisa (`/`), a novi na `/app`. Dok se svi ekrani ne prenesu, rade oba.
 
 ## 4. Podešavanja
 
@@ -79,4 +93,4 @@ Sve stanje je u bazi `tms`. Redovno praviti kopiju alatom `pg_dump` i povremeno 
 
 ## 8. Nadogradnja
 
-Zaustaviti servis, zameniti sadržaj `C:\TMS` novom objavom (sačuvati `appsettings.Production.json`), pokrenuti servis. Nove migracije se primenjuju pri pokretanju. Pre nadogradnje napraviti rezervnu kopiju baze. Nadogradnja baze iz faze 3 na fazu 4 (verzije zapisa, istorija izmena, merenja rezervoara) je isprobana nad bazom sa podacima, na Linux-u; isto važi za nadogradnju kojom se PIN-ovi vozača prevode u heš i za onu koja uvodi rok važenja lozinki (postojeći korisnici se njome ne primoravaju na promenu lozinke; rok im teče od nadogradnje). Ta nadogradnja ima dva koraka: migracija sklanja čitljive PIN-ove u privremenu kolonu, a servis ih pri prvom pokretanju prevodi u heš i kolonu briše (i kada je `AutoMigrate` isključen). Rezervne kopije napravljene pre toga i dalje sadrže čitljive PIN-ove, pa ih treba čuvati kao poverljive ili posle provere obrisati.
+Zaustaviti servis, zameniti sadržaj `C:\TMS` novom objavom (sačuvati `appsettings.Production.json`), pokrenuti servis. Folder `C:\TMS\wwwroot\app` pre toga obrisati, jer fajlovi novih ekrana pri svakoj izgradnji dobijaju nova imena, pa bi stari ostajali pored novih. Pregledači operatera novu verziju ekrana uzimaju sami, pri sledećem otvaranju ili osvežavanju strane. Nove migracije se primenjuju pri pokretanju. Pre nadogradnje napraviti rezervnu kopiju baze. Nadogradnja baze iz faze 3 na fazu 4 (verzije zapisa, istorija izmena, merenja rezervoara) je isprobana nad bazom sa podacima, na Linux-u; isto važi za nadogradnju kojom se PIN-ovi vozača prevode u heš i za onu koja uvodi rok važenja lozinki (postojeći korisnici se njome ne primoravaju na promenu lozinke; rok im teče od nadogradnje). Ta nadogradnja ima dva koraka: migracija sklanja čitljive PIN-ove u privremenu kolonu, a servis ih pri prvom pokretanju prevodi u heš i kolonu briše (i kada je `AutoMigrate` isključen). Rezervne kopije napravljene pre toga i dalje sadrže čitljive PIN-ove, pa ih treba čuvati kao poverljive ili posle provere obrisati.

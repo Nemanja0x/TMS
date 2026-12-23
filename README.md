@@ -15,6 +15,8 @@ Ekrani su na http://localhost:5080, a opis API-ja (OpenAPI) na http://localhost:
 
 Bez dodatnih podešavanja servis radi sa skladištem u memoriji, što je dovoljno za isprobavanje. Za rad nad bazom videti odeljak „Skladište podataka".
 
+**Novi web ekrani (React)** su u izradi i žive pored starih, na http://localhost:5080/app. Prvo ih treba izgraditi (`npm ci` i `npm run build` u `src/Tms.Web`); videti odeljak „Web ekrani".
+
 **Prva prijava:** pri prvom pokretanju pravi se korisnik `admin`. Lozinka se zadaje podešavanjem `Security:InitialAdminPassword` i mora da ispuni pravila za lozinke (videti „Korisnici, role i prava"); ako je prazno, servis je generiše i jednom ispiše u konzoli. Pri prvoj prijavi administrator mora da postavi svoju lozinku; do tada mu je sve ostalo zatvoreno.
 
 **Demo vozači i PIN-ovi** (samo u demo podacima; PIN se na ekranima više ne prikazuje): Marko Petrović 1234, Jovan Ilić 4321, Dragan Simić 1111 (istekao ADR).
@@ -99,10 +101,32 @@ Ekrani za istoriju izmena i merenja rezervoara nisu napravljeni; podaci su dostu
 - `Tms.Domain` – entiteti i čista pravila (bez zavisnosti): sastav proizvoda, statusi naloga, kontrolni segmenti i raspodela količine, izbor sublot-a, dodela ostrva.
 - `Tms.Application` – servisi (nalozi, red čekanja, utovar, prijem, povraćaj, zalihe, dokumenti, ERP) i portovi.
 - `Tms.Infrastructure` – skladišta (memorija, PostgreSQL preko EF Core-a sa migracijama), simulirano postrojenje, produkcioni adapteri, početni podaci.
-- `Tms.Api` – HTTP API, Swagger i web ekrani (`wwwroot`, bez spoljnih biblioteka). Ekrani koriste samo `/api`, pa se mogu zameniti zasebnom aplikacijom.
+- `Tms.Api` – HTTP API, Swagger i stari web ekrani (`wwwroot`, bez spoljnih biblioteka). Servis služi i nove ekrane, iz `wwwroot/app`.
+- `Tms.Web` – novi web ekrani: React, TypeScript, Vite, Mantine. Koriste samo `/api`. Videti „Web ekrani".
 - `tests/Tms.Tests` – xUnit: pravila domena, korisnici i celi tokovi nad simuliranom opremom, isti testovi nad oba skladišta.
 - `.github/workflows/ci.yml` – automatska provera pri svakom slanju koda: Linux sa PostgreSQL-om i Windows.
-- `scripts/`, `docs/postavljanje-windows.md` – registracija Windows servisa i uputstvo za postavljanje.
+- `scripts/`, `docs/postavljanje-windows.md` – pravljenje paketa, registracija Windows servisa i uputstvo za postavljanje.
+
+## Web ekrani
+
+Ekrani za operatere i administratore se prenose sa običnog JavaScript-a (`src/Tms.Api/wwwroot`) na React (`src/Tms.Web`), ekran po ekran, bez promene izgleda i toka rada; izgled se menja kada svi budu preneti. Kiosk za vozače je posebna aplikacija i nije deo ovoga.
+
+- **Stari ekrani** su na adresi servisa (`/`) i ostaju glavni dok se svi ne prenesu.
+- **Novi ekrani** su na `/app`. Preneti su prijava, promena lozinke (i obavezna, pri prvoj prijavi), okvir sa menijem i ekran **Nalozi** (lista po vrsti, detalj sa svim radnjama, železnički deo, novi nalog). Stavke menija koje još nisu prenete otvaraju stari ekran u novoj kartici (oznaka ↗).
+- Prijava je zajednička: isti kolačić važi za stare i nove ekrane.
+
+Rad na novim ekranima (potreban Node.js 22):
+
+```
+dotnet run --project src/Tms.Api      # servis na http://localhost:5080
+cd src/Tms.Web
+npm ci
+npm run dev                           # ekrani na http://localhost:5173/app/, pozivi /api idu servisu
+```
+
+Ostale komande u `src/Tms.Web`: `npm run build` (provera tipova i izgradnja u `src/Tms.Api/wwwroot/app`, odakle ih servis služi), `npm test`, `npm run lint`, `npm run gen:api`. Detalji i uputstvo za prenos sledećeg ekrana su u `src/Tms.Web/README.md`.
+
+Tipovi podataka u ekranima se prave iz opisa API-ja (`/swagger/v1/swagger.json`) i čuvaju u `src/Tms.Web/src/api/schema.d.ts`. Posle izmene API-ja pokrenuti `npm run gen:api` uz pokrenut servis; automatska provera na GitHub-u pada ako se to preskoči.
 
 ## Šta je pokriveno (poglavlja Funkcionalnog opisa)
 
@@ -141,6 +165,7 @@ Ekrani za istoriju izmena i merenja rezervoara nisu napravljeni; podaci su dostu
 - Ekrani za istoriju izmena i za merenja rezervoara kroz vreme (podaci postoje i dostupni su preko API-ja).
 - Bezbednost: ograničenje broja pokušaja prijave po adresi (sada samo po korisničkom imenu); ekran za pregled prijava i odjava (podaci su dostupni preko API-ja).
 - Instalacija na Windows Serveru po `docs/postavljanje-windows.md` nije isprobana na stvarnoj mašini.
+- Web ekrani: na React je prenet samo ekran Nalozi (sa prijavom i okvirom); ostali ekrani su i dalje stari. Novi ekrani su provereni u pregledaču Chrome, ne i u drugim pregledačima.
 - Železnica: prijem železničkih naloga iz ERP-a, slanje rasporeda vagona po mestima u sistem automatike, prijava operatera karticom na terminalu kod vage. ARC kod.
 - Dokumenti o kvalitetu vezani za rezervoar (Dodatak A 5.6), automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
 - Izveštaji izvan dokumenata koji prate nalog; visoka dostupnost.
