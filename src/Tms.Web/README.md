@@ -58,3 +58,5 @@ Ekran koji je na starom frontu imao `live: true` (sam se osvežava):
 - Kartica na ekranima Master podaci i Dnevnik je u adresi (`?vrsta=`, `?kategorija=`).
 - Tipovi kompanije se biraju iz padajućeg spiska sa oznakama, umesto iz liste sa višestrukim izborom.
 - Ekran Korisnici i role ne postoji za korisnika bez tog prava (ni na direktnoj adresi); na starom ekranu se otvarao prazan, sa greškom servisa.
+- Na ekranu Tok vozila je izabrana kartica u adresi (`?kartica=`). Uneti PIN ostaje u polju dok se strana osvežava.
+- Na ekranu Simulator primer naloga iz ERP-a ostaje isti dok se ne pošalje (stari ekran je pri svakom osvežavanju pravio nov), pa se može menjati bez žurbe.

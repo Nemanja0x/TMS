@@ -4,12 +4,14 @@ import { useAuth } from './auth/context'
 import { ForcedPasswordPage } from './auth/ForcedPasswordPage'
 import { LoginPage } from './auth/LoginPage'
 import { Shell } from './layout/Shell'
+import { DriverFlowPage } from './pages/driver/DriverFlowPage'
 import { LogPage } from './pages/log/LogPage'
 import { MasterDataPage, OrdersPage } from './pages/master/EntityView'
 import { OverviewPage } from './pages/overview/OverviewPage'
 import { QueuePage } from './pages/queue/QueuePage'
 import { ShipmentDetailRoute } from './pages/shipments/ShipmentDetail'
 import { ShipmentsPage } from './pages/shipments/ShipmentsPage'
+import { SimulatorPage } from './pages/simulator/SimulatorPage'
 import { StockPage } from './pages/stock/StockPage'
 import { UsersPage } from './pages/users/UsersPage'
 
@@ -42,6 +44,8 @@ export function App() {
             <Route path="zalihe" element={<StockPage />} />
             <Route path="porudzbine" element={<OrdersPage />} />
             <Route path="maticni" element={<MasterDataPage />} />
+            <Route path="vozac" element={<DriverFlowPage />} />
+            <Route path="simulator" element={<SimulatorPage />} />
             <Route path="dnevnik" element={<LogPage />} />
             {can('users.manage') && <Route path="korisnici" element={<UsersPage />} />}
             <Route path="nalozi" element={<ShipmentsPage />}>
