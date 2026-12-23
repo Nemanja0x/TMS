@@ -1,4 +1,4 @@
-import { Button, createTheme, type MantineColorsTuple } from '@mantine/core'
+import { Button, createTheme, InputWrapper, type MantineColorsTuple } from '@mantine/core'
 
 // Zelena iz postojećih ekrana (#0b6e4f) je sedma nijansa; ostale su izvedene iz nje.
 const green: MantineColorsTuple = ['#e8f7f1', '#d3ebe2', '#a5d6c3', '#74c1a3', '#4caf88', '#32a477', '#1f8a62', '#0b6e4f', '#095c42', '#064a35']
@@ -16,5 +16,7 @@ export const theme = createTheme({
   components: {
     // Obično dugme je belo sa okvirom; glavna radnja na ekranu traži variant="filled".
     Button: Button.extend({ defaultProps: { variant: 'default' } }),
+    // Polje forme kao na starim ekranima: naziv iznad polja, napomena ispod (izgled naziva i napomene je u app.css).
+    InputWrapper: InputWrapper.extend({ defaultProps: { inputWrapperOrder: ['label', 'input', 'description', 'error'] } }),
   },
 })

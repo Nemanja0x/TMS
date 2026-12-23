@@ -11,9 +11,9 @@ import { LookupsContext } from '../lib/lookups'
 /** Stavke menija. `to` imaju ekrani koji su preneti; ostale za sada otvaraju stari ekran. */
 type NavItem = { key: string; label: string; to?: string }
 const NAV: NavItem[] = [
-  { key: 'pregled', label: 'Pregled' },
+  { key: 'pregled', label: 'Pregled', to: '/pregled' },
   { key: 'nalozi', label: 'Nalozi', to: '/nalozi' },
-  { key: 'red', label: 'Red čekanja' },
+  { key: 'red', label: 'Red čekanja', to: '/red' },
   { key: 'vozac', label: 'Tok vozila' },
   { key: 'monitor', label: 'Monitor za vozače' },
   { key: 'zalihe', label: 'Zalihe i poravnanje' },

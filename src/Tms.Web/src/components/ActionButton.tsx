@@ -10,9 +10,11 @@ type Props = {
   /** Radnja koja briše ili prekida. */
   danger?: boolean
   small?: boolean
+  /** Naziv za čitače ekrana kada je na dugmetu samo znak (npr. ↑). */
+  label?: string
 }
 
-export function ActionButton({ children, onClick, primary, danger, small }: Props) {
+export function ActionButton({ children, onClick, primary, danger, small, label }: Props) {
   const [busy, setBusy] = useState(false)
   const click = async () => {
     setBusy(true)
@@ -23,7 +25,7 @@ export function ActionButton({ children, onClick, primary, danger, small }: Prop
     }
   }
   return (
-    <Button variant={primary ? 'filled' : 'default'} size={small ? 'compact-sm' : 'sm'} fz={small ? 'xs' : undefined} className={danger ? 'danger' : undefined} loading={busy} onClick={() => void click()}>
+    <Button variant={primary ? 'filled' : 'default'} size={small ? 'compact-sm' : 'sm'} fz={small ? 'xs' : undefined} className={danger ? 'danger' : undefined} loading={busy} aria-label={label} title={label} onClick={() => void click()}>
       {children}
     </Button>
   )

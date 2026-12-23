@@ -4,6 +4,8 @@ import { useAuth } from './auth/context'
 import { ForcedPasswordPage } from './auth/ForcedPasswordPage'
 import { LoginPage } from './auth/LoginPage'
 import { Shell } from './layout/Shell'
+import { OverviewPage } from './pages/overview/OverviewPage'
+import { QueuePage } from './pages/queue/QueuePage'
 import { ShipmentDetailRoute } from './pages/shipments/ShipmentDetail'
 import { ShipmentsPage } from './pages/shipments/ShipmentsPage'
 
@@ -30,11 +32,13 @@ export function App() {
       return (
         <Routes>
           <Route element={<Shell />}>
-            <Route index element={<Navigate to="/nalozi" replace />} />
+            <Route index element={<Navigate to="/pregled" replace />} />
+            <Route path="pregled" element={<OverviewPage />} />
+            <Route path="red" element={<QueuePage />} />
             <Route path="nalozi" element={<ShipmentsPage />}>
               <Route path=":id" element={<ShipmentDetailRoute />} />
             </Route>
-            <Route path="*" element={<Navigate to="/nalozi" replace />} />
+            <Route path="*" element={<Navigate to="/pregled" replace />} />
           </Route>
         </Routes>
       )
