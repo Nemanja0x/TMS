@@ -179,7 +179,8 @@ app.MapFallback("{*path:nonfile}", async ctx =>
 });
 // Ekrani su kratko bili na adresi /app; te adrese vode na iste ekrane na novoj. Može se ukloniti kada ih niko više ne koristi.
 // Odredište je uvek adresa na ovom servisu: kose crte sa početka ostatka putanje se odbacuju, da preusmerenje ne može voditi na drugi sajt.
-app.MapGet("/app/{**path}", (HttpContext ctx, string? path) => Results.LocalRedirect("/" + (path ?? "").TrimStart('/', '\\') + ctx.Request.QueryString));
+app.MapGet("/app/{**path}", (HttpContext ctx, string? path) => Results.LocalRedirect("/" + (path ?? "").TrimStart('/', '\\') + ctx.Request.QueryString))
+    .ExcludeFromDescription(); // adresa ekrana, nije deo API-ja
 if (!app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
     app.Logger.LogWarning("Web ekrani nisu izgrađeni, pa servis ima samo API. Izgradnja: npm ci i npm run build u src/Tms.Web, pre dotnet publish.");
 app.Run();
