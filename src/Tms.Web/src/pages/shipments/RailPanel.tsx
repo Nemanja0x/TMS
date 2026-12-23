@@ -1,16 +1,15 @@
 import { Fragment, useState, type ReactNode } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { NativeSelect } from '@mantine/core'
-import { api, ApiError, OVERRIDE_REQUIRED } from '../../api/client'
+import { api } from '../../api/client'
 import type { Bay, ClaimKind, RailSummary, RailWagonRow, Shipment, WeighingKind } from '../../api/types'
 import { ActionButton } from '../../components/ActionButton'
 import { DataTable, type Column } from '../../components/DataTable'
 import { StatusPill } from '../../components/Pill'
 import { fmt } from '../../lib/format'
 import { byId, useLookups } from '../../lib/lookups'
-import { notifyError, notifyOk } from '../../lib/notify'
 import { ask, askNumber, Cancelled, confirmAction } from '../../lib/prompts'
-import { refreshData, useRun } from '../../lib/useRun'
+import { useRun } from '../../lib/useRun'
+import { useRunWithOverride } from '../../lib/useRunWithOverride'
 import { DeviationText } from './DeviationText'
 
 const CLAIM_LABEL: Record<ClaimKind, string> = { None: 'bez', Theft: 'otuđenje', Supplier: 'prema isporučiocu' }
@@ -19,7 +18,7 @@ const CLAIM_LABEL: Record<ClaimKind, string> = { None: 'bez', Theft: 'otuđenje'
 export function RailPanel({ shipment: s, rail }: { shipment: Shipment; rail: RailSummary }) {
   const L = useLookups()
   const run = useRun()
-  const queryClient = useQueryClient()
+  const runWithOverride = useRunWithOverride()
   const id = s.id
   const loading = s.type === 'RailLoading'
   const open = s.status !== 'Processed' && s.status !== 'Cancelled'
@@ -51,17 +50,7 @@ export function RailPanel({ shipment: s, rail }: { shipment: Shipment; rail: Rai
     })
   const startUnloading = async () => {
     if (!control) return
-    const start = (reason: string | null) => api('POST', `/rail/${id}/start-unloading`, { segmentNumber: control.number, armId: Number(unloadArm), overrideReason: reason })
-    try {
-      await start(null)
-      notifyOk('Istovar pokrenut.')
-      await refreshData(queryClient)
-    } catch (error) {
-      if (!(error instanceof ApiError) || !error.details.includes(OVERRIDE_REQUIRED)) return notifyError(error)
-      const reason = await ask(error.message + '\n\nRazlog premošćenja:')
-      if (!reason) return
-      await run(() => start(reason), 'Blokada premošćena.')
-    }
+    await runWithOverride((overrideReason) => api('POST', `/rail/${id}/start-unloading`, { segmentNumber: control.number, armId: Number(unloadArm), overrideReason }), 'Istovar pokrenut.', 'Blokada premošćena.')
   }
   const enterDensity = () =>
     run(async () => {

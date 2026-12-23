@@ -2,16 +2,16 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Loader, Modal, NativeSelect } from '@mantine/core'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
-import { api, ApiError, OVERRIDE_REQUIRED } from '../../api/client'
+import { api } from '../../api/client'
 import type { ErpPosting, LogEntry, RailSummary, Segment, ShipmentDetail, ShipmentStatus, TankMeasurement, Transaction } from '../../api/types'
 import { ActionButton } from '../../components/ActionButton'
 import { DataTable } from '../../components/DataTable'
 import { Pill, StatusPill } from '../../components/Pill'
 import { dt, fmt, statusLabel } from '../../lib/format'
 import { byId, goodsName, nm, useLookups } from '../../lib/lookups'
-import { notifyError, notifyOk } from '../../lib/notify'
 import { ask } from '../../lib/prompts'
-import { refreshData, useRun } from '../../lib/useRun'
+import { useRun } from '../../lib/useRun'
+import { useRunWithOverride } from '../../lib/useRunWithOverride'
 import { DeviationText } from './DeviationText'
 import { RailPanel } from './RailPanel'
 
@@ -58,6 +58,7 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
   const L = useLookups()
   const run = useRun()
   const queryClient = useQueryClient()
+  const runWithOverride = useRunWithOverride()
   const s = d.shipment
   const id = s.id
   const isRail = s.type === 'RailLoading' || s.type === 'RailReceipt'
@@ -78,19 +79,8 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
     await run(post(`/receipts/${id}/details`, { internalNumber: number, shiftLeader: leader, grossKg: s.grossWeighedKg, tareKg: s.tareWeighedKg }))
   }
   // Istovar može biti blokiran (npr. rezervoar nije spreman); operater sa pravom premošćenja unosi razlog i nastavlja.
-  const startUnloading = async (segment: Segment, armId: number) => {
-    const start = (reason: string | null) => api('POST', `/receipts/${id}/start`, { segmentNumber: segment.number, armId, tankId: segment.tankId, overrideReason: reason })
-    try {
-      await start(null)
-      notifyOk('Istovar pokrenut.')
-      await refreshData(queryClient)
-    } catch (error) {
-      if (!(error instanceof ApiError) || !error.details.includes(OVERRIDE_REQUIRED)) return notifyError(error)
-      const reason = await ask(error.message + '\n\nRazlog premošćenja:')
-      if (!reason) return
-      await run(() => start(reason), 'Blokada premošćena; istovar pokrenut.')
-    }
-  }
+  const startUnloading = (segment: Segment, armId: number) =>
+    runWithOverride((overrideReason) => api('POST', `/receipts/${id}/start`, { segmentNumber: segment.number, armId, tankId: segment.tankId, overrideReason }), 'Istovar pokrenut.', 'Blokada premošćena; istovar pokrenut.')
   const enterWeights = async () => {
     const gross = await ask('BRUTO kg:', s.grossWeighedKg ?? '')
     if (gross === null) return

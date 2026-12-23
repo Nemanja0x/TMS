@@ -1,6 +1,8 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
+import { notifications } from '@mantine/notifications'
+import { settle, snapshot } from '../lib/prompts'
 
 // jsdom nema ove delove pregledača, a Mantine ih koristi.
 Object.defineProperty(window, 'matchMedia', {
@@ -18,4 +20,8 @@ window.HTMLElement.prototype.scrollIntoView = () => {}
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  // Pitanje koje je test ostavio otvoreno i poruke koje još nisu nestale ne smeju da pređu u sledeći test.
+  snapshot().forEach(settle)
+  notifications.clean()
+  notifications.cleanQueue()
 })

@@ -16,7 +16,7 @@ const NAV: NavItem[] = [
   { key: 'red', label: 'Red čekanja', to: '/red' },
   { key: 'vozac', label: 'Tok vozila' },
   { key: 'monitor', label: 'Monitor za vozače' },
-  { key: 'zalihe', label: 'Zalihe i poravnanje' },
+  { key: 'zalihe', label: 'Zalihe i poravnanje', to: '/zalihe' },
   { key: 'porudzbine', label: 'Porudžbine' },
   { key: 'maticni', label: 'Master podaci' },
   { key: 'simulator', label: 'Simulator' },

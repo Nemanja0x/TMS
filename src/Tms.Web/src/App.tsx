@@ -8,6 +8,7 @@ import { OverviewPage } from './pages/overview/OverviewPage'
 import { QueuePage } from './pages/queue/QueuePage'
 import { ShipmentDetailRoute } from './pages/shipments/ShipmentDetail'
 import { ShipmentsPage } from './pages/shipments/ShipmentsPage'
+import { StockPage } from './pages/stock/StockPage'
 
 export function App() {
   const { state } = useAuth()
@@ -35,6 +36,7 @@ export function App() {
             <Route index element={<Navigate to="/pregled" replace />} />
             <Route path="pregled" element={<OverviewPage />} />
             <Route path="red" element={<QueuePage />} />
+            <Route path="zalihe" element={<StockPage />} />
             <Route path="nalozi" element={<ShipmentsPage />}>
               <Route path=":id" element={<ShipmentDetailRoute />} />
             </Route>
