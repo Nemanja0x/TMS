@@ -7,20 +7,21 @@ import type { Lookups } from '../api/types'
 import { useAuth, useMe } from '../auth/context'
 import { PasswordForm } from '../auth/PasswordForm'
 import { LookupsContext } from '../lib/lookups'
+import { fieldDevicesSimulated } from '../lib/modes'
 
-/** Stavke menija. `to` imaju ekrani koji su preneti; ostale za sada otvaraju stari ekran. */
-type NavItem = { key: string; label: string; to?: string }
+/** Stavke menija. Probni alati se vide samo u simulaciji: `devices` dok su uređaji na terenu simulirani, `simulator` dok je bilo koji priključak simuliran. */
+type NavItem = { label: string; to: string; only?: 'devices' | 'simulator' }
 const NAV: NavItem[] = [
-  { key: 'pregled', label: 'Pregled', to: '/pregled' },
-  { key: 'nalozi', label: 'Nalozi', to: '/nalozi' },
-  { key: 'red', label: 'Red čekanja', to: '/red' },
-  { key: 'vozac', label: 'Tok vozila', to: '/vozac' },
-  { key: 'monitor', label: 'Monitor za vozače' },
-  { key: 'zalihe', label: 'Zalihe i poravnanje', to: '/zalihe' },
-  { key: 'porudzbine', label: 'Porudžbine', to: '/porudzbine' },
-  { key: 'maticni', label: 'Master podaci', to: '/maticni' },
-  { key: 'simulator', label: 'Simulator', to: '/simulator' },
-  { key: 'dnevnik', label: 'Dnevnik', to: '/dnevnik' },
+  { label: 'Pregled', to: '/pregled' },
+  { label: 'Nalozi', to: '/nalozi' },
+  { label: 'Red čekanja', to: '/red' },
+  { label: 'Tok vozila', to: '/vozac', only: 'devices' },
+  { label: 'Monitor za vozače', to: '/monitor' },
+  { label: 'Zalihe i poravnanje', to: '/zalihe' },
+  { label: 'Porudžbine', to: '/porudzbine' },
+  { label: 'Master podaci', to: '/maticni' },
+  { label: 'Simulator', to: '/simulator', only: 'simulator' },
+  { label: 'Dnevnik', to: '/dnevnik' },
 ]
 
 /** Okvir aplikacije: meni levo, režim rada i korisnik u dnu, ekran desno. */
@@ -30,7 +31,8 @@ export function Shell() {
   const [passwordOpen, setPasswordOpen] = useState(false)
   const lookups = useQuery({ queryKey: ['lookups'], queryFn: () => api<Lookups>('GET', '/lookups'), staleTime: Infinity })
 
-  const items = [...NAV.filter((item) => item.key !== 'simulator' || system?.simulation), ...(can('users.manage') ? [{ key: 'korisnici', label: 'Korisnici i role', to: '/korisnici' }] : [])]
+  const shown = (item: NavItem) => !item.only || (item.only === 'devices' ? fieldDevicesSimulated(system) : !!system?.simulation)
+  const items: NavItem[] = [...NAV.filter(shown), ...(can('users.manage') ? [{ label: 'Korisnici i role', to: '/korisnici' }] : [])]
   const production = Object.entries(system?.ports ?? {})
     .filter(([, mode]) => mode === 'Production')
     .map(([port]) => port)
@@ -43,18 +45,11 @@ export function Shell() {
           TMS<small>Tank Management Service</small>
         </div>
         <nav>
-          {items.map((item) =>
-            item.to ? (
-              <NavLink key={item.key} to={item.to} className={({ isActive }) => (isActive ? 'on' : undefined)}>
-                {item.label}
-              </NavLink>
-            ) : (
-              <a key={item.key} href={`/#${item.key}`} target="_blank" rel="noopener" className="legacy" title="Još nije prenet: otvara stari ekran u novoj kartici">
-                {item.label}
-                <span aria-hidden="true"> ↗</span>
-              </a>
-            ),
-          )}
+          {items.map((item) => (
+            <NavLink key={item.to} to={item.to} className={({ isActive }) => (isActive ? 'on' : undefined)}>
+              {item.label}
+            </NavLink>
+          ))}
         </nav>
         <div className="side-foot">
           <div className={system?.simulation ? 'mode' : 'mode prod'}>{mode}</div>

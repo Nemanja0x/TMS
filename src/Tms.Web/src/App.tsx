@@ -7,6 +7,7 @@ import { Shell } from './layout/Shell'
 import { DriverFlowPage } from './pages/driver/DriverFlowPage'
 import { LogPage } from './pages/log/LogPage'
 import { MasterDataPage, OrdersPage } from './pages/master/EntityView'
+import { MonitorPage } from './pages/monitor/MonitorPage'
 import { OverviewPage } from './pages/overview/OverviewPage'
 import { QueuePage } from './pages/queue/QueuePage'
 import { ShipmentDetailRoute } from './pages/shipments/ShipmentDetail'
@@ -45,6 +46,7 @@ export function App() {
             <Route path="porudzbine" element={<OrdersPage />} />
             <Route path="maticni" element={<MasterDataPage />} />
             <Route path="vozac" element={<DriverFlowPage />} />
+            <Route path="monitor" element={<MonitorPage />} />
             <Route path="simulator" element={<SimulatorPage />} />
             <Route path="dnevnik" element={<LogPage />} />
             {can('users.manage') && <Route path="korisnici" element={<UsersPage />} />}

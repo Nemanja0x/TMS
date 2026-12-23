@@ -4,6 +4,7 @@ import { NativeSelect, TextInput } from '@mantine/core'
 import { useSearchParams } from 'react-router'
 import { api } from '../../api/client'
 import type { KioskShipment, MeterAuthorization, QueueEntry, QueueView } from '../../api/types'
+import { useAuth } from '../../auth/context'
 import { ActionButton } from '../../components/ActionButton'
 import { DataTable } from '../../components/DataTable'
 import { PageState } from '../../components/PageState'
@@ -11,6 +12,7 @@ import { Pill, StatusPill } from '../../components/Pill'
 import { PageHeader } from '../../layout/PageHeader'
 import { fmt } from '../../lib/format'
 import { LIVE } from '../../lib/live'
+import { fieldDevicesSimulated } from '../../lib/modes'
 import { useLookups } from '../../lib/lookups'
 import { useRun } from '../../lib/useRun'
 import { ShipmentDetailModal } from '../shipments/ShipmentDetail'
@@ -21,8 +23,21 @@ type DeviceReply = { message: string }
 /**
  * Tok jednog vozila kroz terminal bez opreme: zamenjuje kiosk u čekaonici i čitače na terenu
  * (rampa, ostrvo, mesto štampe, izlaz), da se ceo tok može proći ručno.
+ * Postoji samo dok su uređaji na terenu u simulaciji; sa pravim uređajima bi ručno slao njihove događaje pravom sistemu.
  */
 export function DriverFlowPage() {
+  const { system } = useAuth()
+  if (!fieldDevicesSimulated(system))
+    return (
+      <>
+        <PageHeader title="Tok vozila (čekaonica i uređaji)" />
+        <div className="card">Uređaji na terenu su u produkcionom režimu; tok vozila se ne može prolaziti ručno.</div>
+      </>
+    )
+  return <DriverFlow />
+}
+
+function DriverFlow() {
   const L = useLookups()
   const run = useRun()
   const [params, setParams] = useSearchParams()
