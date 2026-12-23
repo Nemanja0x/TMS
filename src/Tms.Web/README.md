@@ -2,15 +2,15 @@
 
 React 19, TypeScript, Vite, [Mantine](https://mantine.dev) (kontrole, prozori, obaveštenja), TanStack Query (čitanje podataka), React Router. Ekrani koriste samo `/api` servisa `Tms.Api`.
 
-Ekrani se prenose sa starih (`src/Tms.Api/wwwroot/app.js`) jedan po jedan, **bez promene izgleda i toka rada**. Izgled se menja tek kada svi budu preneti. Kiosk za vozače je posebna aplikacija.
+Ekrani su preneti sa ranijih (običan JavaScript, uklonjeni) **bez promene izgleda i toka rada**; izgled se menja posebno. Kiosk za vozače je posebna aplikacija.
 
 ## Komande
 
 | Komanda | Šta radi |
 |---|---|
 | `npm ci` | zavisnosti, tačno po `package-lock.json` |
-| `npm run dev` | razvoj: ekrani na http://localhost:5173/app/, pozivi `/api` se prosleđuju servisu na 5080 (servis mora biti pokrenut) |
-| `npm run build` | provera tipova, pa izgradnja u `../Tms.Api/wwwroot/app`; servis ih odatle služi na `/app` |
+| `npm run dev` | razvoj: ekrani na http://localhost:5173, pozivi `/api` se prosleđuju servisu na 5080 (servis mora biti pokrenut) |
+| `npm run build` | provera tipova, pa izgradnja u `../Tms.Api/wwwroot`; servis ih odatle služi na svojoj adresi |
 | `npm test` | testovi (Vitest, Testing Library) |
 | `npm run lint` | provera koda (oxlint) |
 | `npm run gen:api` | pravi `src/api/schema.d.ts` iz opisa API-ja; servis mora biti pokrenut |
@@ -23,33 +23,35 @@ Potreban je Node.js 22.
 - `src/auth` – prijava, obavezna promena lozinke, stanje prijave.
 - `src/layout` – okvir: meni, korisnik, režim rada.
 - `src/components` – delovi koje koriste svi ekrani: `DataTable`, `FieldForm` (forma iz opisa polja), `RowsEditor` (unos redova), `ActionButton`, `Pill`, `PageState` (učitavanje i greška prvog čitanja), `CommitNumberInput` (broj koji se čuva na kraju unosa).
-- `src/lib` – `useRun` (izvrši radnju, javi ishod, osveži podatke), `prompts` (pitanje i potvrda u prozoru aplikacije), `format` (brojevi, vreme, statusi), `lookups` (šifarnici), `live` (osvežavanje na 2 sekunde), `useRunWithOverride` (radnja koju servis može da blokira, uz premošćenje sa razlogom), `notify`.
+- `src/lib` – `useRun` (izvrši radnju, javi ishod, osveži podatke), `prompts` (pitanje i potvrda u prozoru aplikacije), `format` (brojevi, vreme, statusi), `lookups` (šifarnici), `live` (osvežavanje na 2 sekunde), `modes` (da li su uređaji na terenu simulirani), `legacyAddress` (sačuvane adrese ranijih ekrana), `useRunWithOverride` (radnja koju servis može da blokira, uz premošćenje sa razlogom), `notify`.
 - `src/test` – okvir za testove ekrana: lažni servis (`serve`) i prikaz ekrana kao da je korisnik prijavljen (`openScreen`).
 - `src/pages` – ekrani, folder po ekranu. `pages/master/entities.tsx` opisuje porudžbine i master podatke (kolone, polja forme, početne vrednosti); `EntityView` iz tog opisa pravi tabelu i formu, pa nova vrsta zapisa traži samo nov opis.
-- `src/app.css` – raspored i boje preneti iz starog `style.css`.
+- `src/app.css` – raspored i boje, preneti sa ranijih ekrana.
+- `public/.gitkeep` – prazan fajl koji se pri izgradnji kopira u `wwwroot`, da taj folder postoji i u repozitorijumu (ostatak je izgrađen paket i ne čuva se).
 
-## Prenos sledećeg ekrana
+## Dodavanje ekrana
 
-1. U `src/Tms.Api/wwwroot/app.js` naći `pages.<ime>` i funkcije koje koristi.
-2. Napraviti `src/pages/<ime>/` i dodati rutu u `src/App.tsx`.
-3. U `src/layout/Shell.tsx` stavci menija dati `to: '/<ime>'`; tada više ne otvara stari ekran.
-4. Stare pomoćne funkcije imaju zamenu: `table()` → `DataTable`, `form()` → `FieldForm`, `rowsEditor()` → `RowsEditor`, `run()` → `useRun`, `prompt()` / `confirm()` → `ask` / `confirmAction`, `toast()` → `notifyOk` / `notifyError`, `modal()` → Mantine `Modal`.
-5. Podatke čitati kroz `useQuery`. `useRun` posle svake radnje osvežava sve što je na ekranu.
-6. Tekstove, redosled kolona i dugmad ostaviti kakvi jesu, pa uporediti stari i novi ekran nad istim podacima.
+1. Napraviti `src/pages/<ime>/`, dodati rutu u `src/App.tsx` i stavku menija u `src/layout/Shell.tsx`.
+2. Podatke čitati kroz `useQuery`; dok ih nema prikazati `PageState`. Radnje izvršavati kroz `useRun`, koji javlja ishod i osvežava sve što je na ekranu.
+3. Koristiti zajedničke delove: `DataTable`, `FieldForm`, `RowsEditor`, `ActionButton`, `ask` / `confirmAction`, `notifyOk` / `notifyError`, Mantine `Modal`.
+4. Test ekrana pisati sa `serve` i `openScreen` iz `src/test/host.tsx`.
 
-Ekran koji je na starom frontu imao `live: true` (sam se osvežava):
+Ekran koji se sam osvežava:
 
 - upitima dodati `...LIVE` iz `src/lib/live.ts`;
-- dok podataka nema prikazati `PageState`, a posle prvog čitanja uvek crtati poslednje podatke (neuspelo osvežavanje ne prazni ekran);
-- `FieldForm` na takvom ekranu sam preuzima izmenjen zapis dok korisnik ništa nije menjao; unos u toku ne dira, pa čuvanje posle tuđe izmene vraća 409 – tada formi dati nov `key`, da krene od novih vrednosti (primer: `QueuePage`);
-- posle izmene zapisa iz šifarnika (ostrvo, ruka, rezervoar...) pozvati `useRefreshLookups()`, inače sledeća izmena nosi staru verziju zapisa.
+- posle prvog čitanja uvek crtati poslednje podatke (neuspelo osvežavanje ne prazni ekran);
+- `FieldForm` na takvom ekranu sam preuzima izmenjen zapis dok korisnik ništa nije menjao; unos u toku ne dira, pa čuvanje posle tuđe izmene vraća 409 – tada formi dati nov `key`, da krene od novih vrednosti (primer: `QueuePage`).
 
-## Namerne razlike u odnosu na stare ekrane
+Posle izmene zapisa iz šifarnika (ostrvo, ruka, rezervoar, kompanija...) pozvati `useRefreshLookups()`, inače sledeća izmena nosi staru verziju zapisa.
+
+## Razlike u odnosu na ranije ekrane
+
+Za one koji su radili na ranijim ekranima:
 
 - Pitanja i potvrde su u prozoru aplikacije, umesto `prompt()` i `confirm()` pregledača.
 - Odustajanje od pitanja prekida radnju bez poruke o grešci (stari ekran je prikazivao „Otkazano.").
 - Kod reklamacije po vagonu odustajanje u bilo kom koraku prekida celu reklamaciju. Na starom ekranu je odustajanje kod komentara ipak upisivalo reklamaciju.
-- Otvoren nalog ima svoju adresu (`/app/nalozi/12`), pa se može osvežiti ili poslati kolegi; izabrana vrsta naloga je u adresi (`?vrsta=`).
+- Otvoren nalog ima svoju adresu (`/nalozi/12`), pa se može osvežiti ili poslati kolegi; izabrana vrsta naloga je u adresi (`?vrsta=`).
 - Dugme je zauzeto dok radnja traje, pa se ne može pokrenuti dvaput.
 - Ekrani koji se sami osvežavaju ne staju dok je otvoren prozor ili dok korisnik kuca (stari su stajali, jer su pri osvežavanju crtali celu stranu iznova), a staju dok kartica pregledača nije vidljiva.
 - Početna strana je Pregled, kao na starim ekranima.
@@ -60,3 +62,4 @@ Ekran koji je na starom frontu imao `live: true` (sam se osvežava):
 - Ekran Korisnici i role ne postoji za korisnika bez tog prava (ni na direktnoj adresi); na starom ekranu se otvarao prazan, sa greškom servisa.
 - Na ekranu Tok vozila je izabrana kartica u adresi (`?kartica=`). Uneti PIN ostaje u polju dok se strana osvežava.
 - Na ekranu Simulator primer naloga iz ERP-a ostaje isti dok se ne pošalje (stari ekran je pri svakom osvežavanju pravio nov), pa se može menjati bez žurbe.
+- Tok vozila postoji samo dok su uređaji na terenu u simulaciji; raniji ekran je bio dostupan uvek.

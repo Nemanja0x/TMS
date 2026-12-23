@@ -1,5 +1,4 @@
-/* Raspored i boje preneti sa starih ekrana (wwwroot/style.css), da novi i stari izgledaju isto dok traje prelazak.
-   Dugmad, polja, prozori i poruke su Mantine komponente; njihov izgled se podešava u theme.ts. */
+/* Raspored i boje. Dugmad, polja, prozori i poruke su Mantine komponente; njihov izgled se podešava u theme.ts. */
 :root{--ink:#16202a;--muted:#5d6b78;--line:#d9dfe5;--bg:#f3f5f7;--card:#fff;--side:#101a24;--accent:#0b6e4f;--warn:#b45309;--bad:#b42318;--control:#fff1dc;--radius:8px}
 body{background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45}
 .shell{display:flex;min-height:100vh}

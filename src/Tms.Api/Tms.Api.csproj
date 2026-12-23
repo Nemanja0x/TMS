@@ -19,10 +19,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
-  <!-- Novi web ekrani (src/Tms.Web) se grade posebno, u wwwroot/app, i moraju postojati pre objavljivanja: bez njih bi adresa /app
-       na serveru vraćala 404. scripts/Publish-Tms.ps1 radi oba koraka. Objava samo servisa, bez novih ekrana: -p:SkipWebScreens=true. -->
-  <Target Name="RequireWebScreens" BeforeTargets="PrepareForPublish" Condition="!Exists('$(MSBuildProjectDirectory)/wwwroot/app/index.html') And '$(SkipWebScreens)' != 'true'">
-    <Error Text="Novi web ekrani nisu izgrađeni (nema wwwroot/app/index.html). Pokrenite 'npm ci' i 'npm run build' u src/Tms.Web pa ponovite objavljivanje, ili koristite scripts/Publish-Tms.ps1." />
+  <!-- Web ekrani (src/Tms.Web) se grade posebno, u wwwroot, i moraju postojati pre objavljivanja: bez njih bi servis
+       imao samo API. scripts/Publish-Tms.ps1 radi oba koraka. Objava samo servisa, bez ekrana: -p:SkipWebScreens=true. -->
+  <Target Name="RequireWebScreens" BeforeTargets="PrepareForPublish" Condition="!Exists('$(MSBuildProjectDirectory)/wwwroot/index.html') And '$(SkipWebScreens)' != 'true'">
+    <Error Text="Web ekrani nisu izgrađeni (nema wwwroot/index.html). Pokrenite 'npm ci' i 'npm run build' u src/Tms.Web pa ponovite objavljivanje, ili koristite scripts/Publish-Tms.ps1." />
   </Target>
 
 </Project>

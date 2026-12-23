@@ -156,16 +156,38 @@ app.Use(async (ctx, next) =>
 });
 
 app.MapTmsEndpoints(modes);
-// Novi web ekrani (React) su pod /app. Putanje unutar njih rešava sama aplikacija, pa svaka koja nije fajl vodi na njen index.html.
-app.MapFallbackToFile("/app/{*path:nonfile}", "app/index.html", new StaticFileOptions { OnPrepareResponse = CacheStaticFile });
-if (!app.Environment.WebRootFileProvider.GetFileInfo("app/index.html").Exists)
-    app.Logger.LogWarning("Novi web ekrani (/app) nisu izgrađeni, pa ta adresa vraća 404. Izgradnja: npm ci i npm run build u src/Tms.Web, pre dotnet publish.");
+// Web ekrani (React, src/Tms.Web) su jedna strana koja putanje rešava sama (/nalozi/12, /zalihe...), pa svaka adresa
+// koja nije fajl, API ni Swagger vodi na njen index.html. Nepoznata API adresa ostaje greška, da je klijent ne zameni za odgovor.
+app.MapFallback("{*path:nonfile}", async ctx =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/api") || ctx.Request.Path.StartsWithSegments("/swagger") || !(HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method)))
+    {
+        await Fail(ctx, 404, "Nepoznata adresa.", Array.Empty<string>());
+        return;
+    }
+    var index = app.Environment.WebRootFileProvider.GetFileInfo("index.html");
+    if (!index.Exists)
+    {
+        ctx.Response.StatusCode = 404;
+        ctx.Response.ContentType = "text/plain; charset=utf-8";
+        await ctx.Response.WriteAsync("Web ekrani nisu izgrađeni. U folderu src/Tms.Web pokrenuti: npm ci, pa npm run build (ili npm run dev za razvoj).");
+        return;
+    }
+    ctx.Response.ContentType = "text/html; charset=utf-8";
+    ctx.Response.Headers.CacheControl = "no-cache";
+    await ctx.Response.SendFileAsync(index);
+});
+// Ekrani su kratko bili na adresi /app; te adrese vode na iste ekrane na novoj. Može se ukloniti kada ih niko više ne koristi.
+// Odredište je uvek adresa na ovom servisu: kose crte sa početka ostatka putanje se odbacuju, da preusmerenje ne može voditi na drugi sajt.
+app.MapGet("/app/{**path}", (HttpContext ctx, string? path) => Results.LocalRedirect("/" + (path ?? "").TrimStart('/', '\\') + ctx.Request.QueryString));
+if (!app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
+    app.Logger.LogWarning("Web ekrani nisu izgrađeni, pa servis ima samo API. Izgradnja: npm ci i npm run build u src/Tms.Web, pre dotnet publish.");
 app.Run();
 
-// Fajlovi novih ekrana u /app/assets nose otisak sadržaja u imenu i ne menjaju se, pa ih pregledač čuva trajno.
-// Sve ostalo (index.html, stari ekrani) pregledač proverava pri svakom otvaranju, da posle nadogradnje niko ne ostane na staroj verziji.
+// Fajlovi web ekrana u /assets nose otisak sadržaja u imenu i ne menjaju se, pa ih pregledač čuva trajno.
+// index.html pregledač proverava pri svakom otvaranju, da posle nadogradnje niko ne ostane na staroj verziji.
 static void CacheStaticFile(StaticFileResponseContext file) =>
-    file.Context.Response.Headers.CacheControl = file.Context.Request.Path.StartsWithSegments("/app/assets") ? "public, max-age=31536000, immutable" : "no-cache";
+    file.Context.Response.Headers.CacheControl = file.Context.Request.Path.StartsWithSegments("/assets") ? "public, max-age=31536000, immutable" : "no-cache";
 
 static bool SameKey(string expected, string presented) =>
     CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(expected)), SHA256.HashData(Encoding.UTF8.GetBytes(presented)));
