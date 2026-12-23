@@ -17,10 +17,10 @@ const NAV: NavItem[] = [
   { key: 'vozac', label: 'Tok vozila' },
   { key: 'monitor', label: 'Monitor za vozače' },
   { key: 'zalihe', label: 'Zalihe i poravnanje', to: '/zalihe' },
-  { key: 'porudzbine', label: 'Porudžbine' },
-  { key: 'maticni', label: 'Master podaci' },
+  { key: 'porudzbine', label: 'Porudžbine', to: '/porudzbine' },
+  { key: 'maticni', label: 'Master podaci', to: '/maticni' },
   { key: 'simulator', label: 'Simulator' },
-  { key: 'dnevnik', label: 'Dnevnik' },
+  { key: 'dnevnik', label: 'Dnevnik', to: '/dnevnik' },
 ]
 
 /** Okvir aplikacije: meni levo, režim rada i korisnik u dnu, ekran desno. */
@@ -30,7 +30,7 @@ export function Shell() {
   const [passwordOpen, setPasswordOpen] = useState(false)
   const lookups = useQuery({ queryKey: ['lookups'], queryFn: () => api<Lookups>('GET', '/lookups'), staleTime: Infinity })
 
-  const items = [...NAV.filter((item) => item.key !== 'simulator' || system?.simulation), ...(can('users.manage') ? [{ key: 'korisnici', label: 'Korisnici i role' }] : [])]
+  const items = [...NAV.filter((item) => item.key !== 'simulator' || system?.simulation), ...(can('users.manage') ? [{ key: 'korisnici', label: 'Korisnici i role', to: '/korisnici' }] : [])]
   const production = Object.entries(system?.ports ?? {})
     .filter(([, mode]) => mode === 'Production')
     .map(([port]) => port)
