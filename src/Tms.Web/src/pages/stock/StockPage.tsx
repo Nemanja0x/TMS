@@ -60,9 +60,9 @@ export function StockPage() {
     const sublot = sublots.data.filter((s) => s.tankId === t.tankId && s.active && !s.closed).sort((a, b) => b.remainingQuantity - a.remainingQuantity)[0]
     if (!sublot) return notifyError(new Error('Nema aktivnog sublot-a.'))
     if (!internal) return notifyError(new Error('Nema interne kompanije na čiji teret se gubitak knjiži.'))
-    return run(async () => api('POST', '/stock/reconcile/loss', { sublotId: sublot.id, quantity: await quantity(`Gubitak u ${t.name} sa sublot-a ${sublot.number} (L15):`, Math.abs(t.differenceL)), partnerId: internal.id, note: 'poravnanje' }), 'Gubitak proknjižen.')
+    return run(async () => api('POST', '/stock/reconcile/loss', { sublotId: sublot.id, quantity: await quantity(`Gubitak u ${t.name} sa sublot-a ${sublot.number} (L15):`, Math.abs(t.differenceL ?? 0)), partnerId: internal.id, note: 'poravnanje' }), 'Gubitak proknjižen.')
   }
-  const gain = (t: TankOverview) => run(async () => api('POST', '/stock/reconcile/gain', { tankId: t.tankId, quantity: await quantity(`Dobitak u ${t.name} (L15):`, t.differenceL), note: 'poravnanje' }), 'Dobitak proknjižen.')
+  const gain = (t: TankOverview) => run(async () => api('POST', '/stock/reconcile/gain', { tankId: t.tankId, quantity: await quantity(`Dobitak u ${t.name} (L15):`, t.differenceL ?? 0), note: 'poravnanje' }), 'Dobitak proknjižen.')
   const closeSublot = (s: Sublot) => {
     if (!internal) return notifyError(new Error('Nema interne kompanije na koju se ostatak knjiži.'))
     return run(async () => {
@@ -74,7 +74,14 @@ export function StockPage() {
   const startTransfer = (t: TankTransfer) =>
     runWithOverride((overrideReason) => api('POST', `/transfers/${t.id}/start`, overrideReason ? { overrideReason } : {}), 'Transfer pokrenut; preuzeta početna merenja.', 'Blokada premošćena.')
 
-  const difference = (t: TankOverview) => (Math.abs(t.differenceL) >= 1 ? <Pill tone={t.differenceL < 0 ? 'bad' : 'warn'}>{fmt(t.differenceL, 1)}</Pill> : <span className="muted">{fmt(t.differenceL, 1)}</span>)
+  // Rezervoar bez merenja (neispravan merač, prekid veze sa automatikom) nema razliku: knjiženo stanje ostaje, poravnanje se ne nudi.
+  const diff = (t: TankOverview) => t.differenceL ?? null
+  const difference = (t: TankOverview) => {
+    const d = diff(t)
+    if (d === null) return <span className="muted" title={t.measurementError ?? undefined}>–</span>
+    return Math.abs(d) >= 1 ? <Pill tone={d < 0 ? 'bad' : 'warn'}>{fmt(d, 1)}</Pill> : <span className="muted">{fmt(d, 1)}</span>
+  }
+  const unmeasured = tanks.data.filter((t) => t.measurementError)
   const sublotNumber = (id: number) => sublots.data.find((x) => x.id === id)?.number || '#' + id
   const assignOptions = (materialId: number, needed: number) => sublots.data.filter((s) => s.materialId === materialId && s.active && !s.closed && s.remainingQuantity >= needed)
 
@@ -83,6 +90,15 @@ export function StockPage() {
       {header}
       <div className="card">
         <h2>Rezervoari: knjiženo i izmereno</h2>
+        {unmeasured.length > 0 && (
+          <p className="notice-line" role="alert" title={unmeasured[0].measurementError ?? undefined}>
+            {/* Kada nema nijednog merenja, uzrok je veza sa automatikom i piše u gornjoj traci; kada nema nekih, uzrok se ispisuje ovde. */}
+            {unmeasured.length === tanks.data.length
+              ? 'Merenja rezervoara trenutno nisu dostupna.'
+              : `Merenje nije dostupno za: ${unmeasured.map((t) => t.name).join(', ')}. ${[...new Set(unmeasured.map((t) => t.measurementError))].join(' ')}`}{' '}
+            Knjiženo stanje je prikazano; poravnanje se nudi tek kada merenje postoji.
+          </p>
+        )}
         <DataTable<TankOverview>
           rows={tanks.data}
           rowKey={(t) => t.tankId}
@@ -113,12 +129,12 @@ export function StockPage() {
               title: 'Poravnanje',
               render: (t) => (
                 <div className="row">
-                  {t.differenceL <= -1 && (
+                  {(diff(t) ?? 0) <= -1 && (
                     <ActionButton small onClick={() => loss(t)}>
                       Gubitak
                     </ActionButton>
                   )}
-                  {t.differenceL >= 1 && (
+                  {(diff(t) ?? 0) >= 1 && (
                     <ActionButton small onClick={() => gain(t)}>
                       Dobitak
                     </ActionButton>

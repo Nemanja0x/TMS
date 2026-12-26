@@ -17,5 +17,6 @@
     <ProjectReference Include="..\..\src\Tms.Api\Tms.Api.csproj" />
     <ProjectReference Include="..\..\src\Tms.Application\Tms.Application.csproj" />
     <ProjectReference Include="..\..\src\Tms.Infrastructure\Tms.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\tools\Tms.PlantEmulator\Tms.PlantEmulator.csproj" />
   </ItemGroup>
 </Project>

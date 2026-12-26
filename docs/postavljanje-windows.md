@@ -107,7 +107,7 @@ Sve stanje je u bazi `tms`. Redovno praviti kopiju alatom `pg_dump` i povremeno 
 
 ## 8. Nadogradnja
 
-Zaustaviti servis, zameniti sadržaj `C:\TMS` novom objavom (sačuvati `appsettings.Production.json`), pokrenuti servis. Folder `C:\TMS\wwwroot` pre toga obrisati, jer fajlovi ekrana pri svakoj izgradnji dobijaju nova imena, pa bi stari ostajali pored novih. Ako se to preskoči, ekrani rade ispravno, a servis pri pokretanju upiše u dnevnik koji su ostaci ranije objave ostali. Pregledači operatera novu verziju ekrana uzimaju sami, pri sledećem otvaranju ili osvežavanju strane. Nove migracije se primenjuju pri pokretanju. Pre nadogradnje napraviti rezervnu kopiju baze. Nadogradnja baze iz faze 3 na fazu 4 (verzije zapisa, istorija izmena, merenja rezervoara) je isprobana nad bazom sa podacima, na Linux-u; isto važi za nadogradnju kojom se PIN-ovi vozača prevode u heš i za onu koja uvodi rok važenja lozinki (postojeći korisnici se njome ne primoravaju na promenu lozinke; rok im teče od nadogradnje). Ta nadogradnja ima dva koraka: migracija sklanja čitljive PIN-ove u privremenu kolonu, a servis ih pri prvom pokretanju prevodi u heš i kolonu briše (i kada je `AutoMigrate` isključen). Rezervne kopije napravljene pre toga i dalje sadrže čitljive PIN-ove, pa ih treba čuvati kao poverljive ili posle provere obrisati.
+Zaustaviti servis, zameniti sadržaj `C:\TMS` novom objavom (sačuvati `appsettings.Production.json` i, ako se koristi zaštićena veza sa automatikom, folder `pki`), pokrenuti servis. Folder `C:\TMS\wwwroot` pre toga obrisati, jer fajlovi ekrana pri svakoj izgradnji dobijaju nova imena, pa bi stari ostajali pored novih. Ako se to preskoči, ekrani rade ispravno, a servis pri pokretanju upiše u dnevnik koji su ostaci ranije objave ostali. Pregledači operatera novu verziju ekrana uzimaju sami, pri sledećem otvaranju ili osvežavanju strane. Nove migracije se primenjuju pri pokretanju. Pre nadogradnje napraviti rezervnu kopiju baze. Nadogradnja baze iz faze 3 na fazu 4 (verzije zapisa, istorija izmena, merenja rezervoara) je isprobana nad bazom sa podacima, na Linux-u; isto važi za nadogradnju kojom se PIN-ovi vozača prevode u heš i za onu koja uvodi rok važenja lozinki (postojeći korisnici se njome ne primoravaju na promenu lozinke; rok im teče od nadogradnje). Ta nadogradnja ima dva koraka: migracija sklanja čitljive PIN-ove u privremenu kolonu, a servis ih pri prvom pokretanju prevodi u heš i kolonu briše (i kada je `AutoMigrate` isključen). Rezervne kopije napravljene pre toga i dalje sadrže čitljive PIN-ove, pa ih treba čuvati kao poverljive ili posle provere obrisati.
 
 ## 9. Kiosk za vozače
 
@@ -143,3 +143,12 @@ Ako servis ključ ne prihvati (povučen je ili zamenjen), kiosk prestaje da prim
 **Provera:** `.\scripts\Test-TmsService.ps1 -Url http://localhost:5080 -KioskKey "<ključ>"` gleda da li servis isporučuje kiosk, da li prihvata ključ i da li taj ključ zaista ne otvara ostatak API-ja.
 
 Kiosk koristi istu adresu kao ekrani operatera, pa za njega važi sve iz odeljka o HTTPS-u; ključ uređaja ne sme da putuje običnim HTTP-om van servera.
+
+## 10. Veza sa sistemom automatike (OPC UA)
+
+Podešavanja, spisak signala i proba bez opreme su u `docs/opc-ua.md`. Na serveru treba još:
+
+- **Mreža:** server servisa mora da dosegne OPC UA server automatike na njegovom portu (obično 4840); veza ide od servisa ka automatici, pa se na serveru servisa ne otvara nijedan ulazni port.
+- **Sertifikati:** folder `pki` (podrazumevano `C:\TMS\pki`) sadrži sertifikat i privatni ključ servisa i sertifikate servera kojima se veruje. Treba da ga čita i menja samo nalog pod kojim servis radi. Pri nadogradnji ga sačuvati, kao i `appsettings.Production.json`: nov sertifikat bi morao ponovo da se prijavi na serveru automatike.
+- **Lozinka korisnika automatike** je u `appsettings.Production.json`; za taj fajl važi isto ograničenje pristupa.
+- **Provera:** posle pokretanja u Dnevniku (kategorija Sistem) piše „Veza sa sistemom automatike je uspostavljena.” ili razlog zašto nije. Isto se vidi na adresi `/api/integration/automation` posle prijave.
