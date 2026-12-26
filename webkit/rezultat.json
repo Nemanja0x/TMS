@@ -1,0 +1,232 @@
+{
+ "pregledač": "webkit",
+ "provera": 45,
+ "palo": [],
+ "stavke": [
+  {
+   "provera": "prijava kroz formu",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "provera": "tamna tema se uključuje",
+   "ok": true,
+   "info": "dark"
+  },
+  {
+   "provera": "tema se pamti posle ponovnog učitavanja",
+   "ok": true,
+   "info": "dark"
+  },
+  {
+   "provera": "svetla tema se vraća",
+   "ok": true,
+   "info": "rgb(242, 244, 248) / rgb(20, 25, 34)"
+  },
+  {
+   "provera": "light: /pregled",
+   "ok": true,
+   "info": "naslov='Pregled pretakališta' višak=0 tema=light slova=True greške=[]"
+  },
+  {
+   "provera": "light: /nalozi",
+   "ok": true,
+   "info": "naslov='Nalozi' višak=0 tema=light slova=True greške=[]"
+  },
+  {
+   "provera": "light: /red",
+   "ok": true,
+   "info": "naslov='Red čekanja' višak=0 tema=light slova=True greške=[]"
+  },
+  {
+   "provera": "light: /vozac",
+   "ok": true,
+   "info": "naslov='Tok vozila (čekaonica i uređaji)' višak=0 tema=light slova=True greške=[]"
+  },
+  {
+   "provera": "light: /monitor",
+   "ok": true,
+   "info": "naslov='Monitor za vozače' višak=0 tema=light slova=True greške=[]"
+  },
+  {
+   "provera": "light: /zalihe",
+   "ok": true,
+   "info": "naslov='Zalihe i poravnanje' višak=0 tema=light slova=True greške=[]"
+  },
+  {
+   "provera": "light: /porudzbine",
+   "ok": true,
+   "info": "naslov='Porudžbine' višak=0 tema=light slova=True greške=[]"
+  },
+  {
+   "provera": "light: /maticni",
+   "ok": true,
+   "info": "naslov='Master podaci i oprema' višak=0 tema=light slova=True greške=[]"
+  },
+  {
+   "provera": "light: /simulator",
+   "ok": true,
+   "info": "naslov='Simulator opreme' višak=0 tema=light slova=True greške=[]"
+  },
+  {
+   "provera": "light: /dnevnik",
+   "ok": true,
+   "info": "naslov='Dnevnik događaja' višak=0 tema=light slova=True greške=[]"
+  },
+  {
+   "provera": "light: /korisnici",
+   "ok": true,
+   "info": "naslov='Korisnici i role' višak=0 tema=light slova=True greške=[]"
+  },
+  {
+   "provera": "dark: /pregled",
+   "ok": true,
+   "info": "naslov='Pregled pretakališta' višak=0 tema=dark slova=True greške=[]"
+  },
+  {
+   "provera": "dark: /nalozi",
+   "ok": true,
+   "info": "naslov='Nalozi' višak=0 tema=dark slova=True greške=[]"
+  },
+  {
+   "provera": "dark: /red",
+   "ok": true,
+   "info": "naslov='Red čekanja' višak=0 tema=dark slova=True greške=[]"
+  },
+  {
+   "provera": "dark: /vozac",
+   "ok": true,
+   "info": "naslov='Tok vozila (čekaonica i uređaji)' višak=0 tema=dark slova=True greške=[]"
+  },
+  {
+   "provera": "dark: /monitor",
+   "ok": true,
+   "info": "naslov='Monitor za vozače' višak=0 tema=dark slova=True greške=[]"
+  },
+  {
+   "provera": "dark: /zalihe",
+   "ok": true,
+   "info": "naslov='Zalihe i poravnanje' višak=0 tema=dark slova=True greške=[]"
+  },
+  {
+   "provera": "dark: /porudzbine",
+   "ok": true,
+   "info": "naslov='Porudžbine' višak=0 tema=dark slova=True greške=[]"
+  },
+  {
+   "provera": "dark: /maticni",
+   "ok": true,
+   "info": "naslov='Master podaci i oprema' višak=0 tema=dark slova=True greške=[]"
+  },
+  {
+   "provera": "dark: /simulator",
+   "ok": true,
+   "info": "naslov='Simulator opreme' višak=0 tema=dark slova=True greške=[]"
+  },
+  {
+   "provera": "dark: /dnevnik",
+   "ok": true,
+   "info": "naslov='Dnevnik događaja' višak=0 tema=dark slova=True greške=[]"
+  },
+  {
+   "provera": "dark: /korisnici",
+   "ok": true,
+   "info": "naslov='Korisnici i role' višak=0 tema=dark slova=True greške=[]"
+  },
+  {
+   "provera": "nalog se širi preko liste",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "provera": "nalog se zatvara",
+   "ok": true,
+   "info": "[]"
+  },
+  {
+   "provera": "meni Roba vodi na Zalihe",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "provera": "upit: interni broj upisan",
+   "ok": true,
+   "info": "[]"
+  },
+  {
+   "provera": "obrazac novog naloga",
+   "ok": true,
+   "info": "izbora=4"
+  },
+  {
+   "provera": "čekaonica: PIN i redni broj",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "provera": "Pregled uživo: količina raste bez osvežavanja",
+   "ok": true,
+   "info": "50 -> 150"
+  },
+  {
+   "provera": "tok vozila bez grešaka",
+   "ok": true,
+   "info": "[]"
+  },
+  {
+   "provera": "širina 1280: /pregled bez viška",
+   "ok": true,
+   "info": "0"
+  },
+  {
+   "provera": "širina 1280: /nalozi bez viška",
+   "ok": true,
+   "info": "0"
+  },
+  {
+   "provera": "širina 1280: /zalihe bez viška",
+   "ok": true,
+   "info": "0"
+  },
+  {
+   "provera": "širina 1024: /pregled bez viška",
+   "ok": true,
+   "info": "0"
+  },
+  {
+   "provera": "širina 1024: /nalozi bez viška",
+   "ok": true,
+   "info": "0"
+  },
+  {
+   "provera": "širina 1024: /zalihe bez viška",
+   "ok": true,
+   "info": "0"
+  },
+  {
+   "provera": "širina 390: /pregled bez viška",
+   "ok": true,
+   "info": "0"
+  },
+  {
+   "provera": "širina 390: /nalozi bez viška",
+   "ok": true,
+   "info": "0"
+  },
+  {
+   "provera": "širina 390: /zalihe bez viška",
+   "ok": true,
+   "info": "0"
+  },
+  {
+   "provera": "telefon: meni se otvara dugmetom",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "provera": "lozinka i odjava",
+   "ok": true,
+   "info": ""
+  }
+ ]
+}
