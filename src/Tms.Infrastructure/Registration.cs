@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Tms.Application;
@@ -7,6 +8,7 @@ using Tms.Domain;
 using Microsoft.EntityFrameworkCore;
 using Tms.Infrastructure.Persistence;
 using Tms.Infrastructure.Persistence.Postgres;
+using Tms.Infrastructure.OpcUa;
 using Tms.Infrastructure.Production;
 using Tms.Infrastructure.Simulation;
 
@@ -63,6 +65,17 @@ public static class InfrastructureRegistration
         Add<IDocumentPrinter, SimulatedDocumentPrinter, NetworkDocumentPrinter>("Printer");
         Add<IRailScale, SimulatedRailScale, OpcUaRailScale>("RailScale");
         if (modes.Ports["RailScale"] == IntegrationMode.Simulation) services.AddSingleton<ISimulationHooks, SimulatedArrivals>(); else services.AddSingleton<ISimulationHooks, NoSimulationHooks>();
+        // Priključci na sistem automatike dele jednu OPC UA vezu. Ona se pravi samo ako je bar jedan od njih u produkciji.
+        if (OpcUaPlant.AutomationPorts.Any(port => modes.Ports[port] == IntegrationMode.Production))
+        {
+            var opcUa = config.GetSection("Integration:OpcUa").Get<OpcUaOptions>() ?? new OpcUaOptions();
+            services.AddSingleton(opcUa);
+            services.AddSingleton<SignalMap>();
+            services.TryAddSingleton<IOpcUaLink, WorkstationOpcUaLink>();
+            services.AddSingleton<FieldOperations>();
+            services.AddSingleton<OpcUaPlant>();
+            services.AddHostedService(sp => sp.GetRequiredService<OpcUaPlant>());
+        }
         services.AddHostedService<FieldLoopService>();
         return services;
 

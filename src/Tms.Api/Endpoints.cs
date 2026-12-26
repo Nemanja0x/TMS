@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Tms.Application;
 using Tms.Domain;
 using Tms.Infrastructure;
+using Tms.Infrastructure.OpcUa;
 using Tms.Infrastructure.Simulation;
 
 namespace Tms.Api;
@@ -123,6 +124,9 @@ public static class Endpoints
             name = "Tank Management Service", version = "0.1.0",
             ports = modes.Ports.ToDictionary(p => p.Key, p => p.Value.ToString()), simulation = modes.AnySimulated
         }).WithMetadata(new AnonymousAccess());
+        // Stanje veze sa sistemom automatike (OPC UA); kada nijedan priključak na automatiku nije u produkciji, veze nema ni u planu.
+        api.MapGet("/integration/automation", (IServiceProvider sp) => sp.GetService<OpcUaPlant>()?.Status
+            ?? new OpcUaStatusInfo(false, "Disabled", "", null, null, true, Array.Empty<string>()));
         api.MapGet("/routes", (IEnumerable<EndpointDataSource> sources) => sources.SelectMany(x => x.Endpoints).OfType<RouteEndpoint>().Where(e => e.RoutePattern.RawText?.StartsWith("/api") == true)
             .Select(e => new { method = string.Join(",", e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? new[] { "GET" }), route = e.RoutePattern.RawText, permission = e.Metadata.GetMetadata<NeedPermission>()?.Permission })
             .OrderBy(x => x.route).ToList());
