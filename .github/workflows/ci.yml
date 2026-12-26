@@ -100,3 +100,46 @@ jobs:
       - name: Objava za Windows (web ekrani + servis, provera da se paket pravi)
         shell: pwsh
         run: ./scripts/Publish-Tms.ps1 -Output publish
+      # Instalacija po uputstvu (docs/postavljanje-windows.md), u Windows PowerShell-u 5.1 kakav je na serveru: baza, podešavanja,
+      # registracija servisa i provera da ekrani i API odgovaraju. Zatim pokretanje servisa dok baza nije dostupna, kao posle
+      # ponovnog pokretanja mašine: servis mora da sačeka bazu i da se javi sam, bez ručnog pokretanja.
+      - name: Instalacija po uputstvu (Windows servis nad PostgreSQL-om)
+        if: env.TMS_TEST_POSTGRES != ''
+        shell: powershell
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          Write-Host "$($os.Caption) $($os.Version); PowerShell $($PSVersionTable.PSVersion)"
+          $pg = (Get-Service -Name 'postgresql*' | Select-Object -First 1).Name
+          $psql = Join-Path $env:PGBIN 'psql.exe'
+          $env:PGPASSWORD = 'root'
+          & $psql -U postgres -h localhost -v ON_ERROR_STOP=1 -c "CREATE USER tms WITH PASSWORD 'Proba-Baze-2026'" -c "CREATE DATABASE tms OWNER tms"
+          if ($LASTEXITCODE -ne 0) { throw 'Baza nije napravljena.' }
+          $install = (Resolve-Path publish).Path
+          $settings = @{
+            Persistence = @{ Provider = 'Postgres'; AutoMigrate = $true }
+            ConnectionStrings = @{ Tms = 'Host=localhost;Database=tms;Username=tms;Password=Proba-Baze-2026' }
+            Integration = @{ Mode = 'Simulation' }
+            Seed = @{ Demo = $false }
+            Security = @{ InitialAdminPassword = 'ProbnaLozinka-2026' }
+            Swagger = @{ Enabled = $false }
+          }
+          $settings | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 (Join-Path $install 'appsettings.Production.json')
+          try {
+            ./scripts/Install-TmsService.ps1 -InstallPath $install -Url http://localhost:5080
+            ./scripts/Test-TmsService.ps1 -AdminPassword 'ProbnaLozinka-2026'
+            Write-Host '--- Pokretanje dok baza nije dostupna'
+            Stop-Service TMS
+            Stop-Service $pg
+            Start-Service TMS
+            Start-Sleep -Seconds 8
+            if ((Get-Service TMS).Status -ne 'Running') { throw 'Servis nije ostao pokrenut dok čeka bazu.' }
+            Start-Service $pg
+            ./scripts/Test-TmsService.ps1 -AdminPassword 'ProbnaLozinka-2026'
+          }
+          finally {
+            if ((Get-Service $pg).Status -ne 'Running') { Start-Service $pg }
+            Stop-Service TMS -ErrorAction SilentlyContinue
+            sc.exe delete TMS | Out-Null
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-10) } -ErrorAction SilentlyContinue |
+              Where-Object { $_.ProviderName -match 'TMS|\.NET Runtime' -and $_.LevelDisplayName -ne 'Information' } | Select-Object -First 8 | Format-List TimeCreated, ProviderName, Message
+          }

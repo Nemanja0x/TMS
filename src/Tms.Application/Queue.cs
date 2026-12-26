@@ -15,7 +15,8 @@ public class QueueService
     public QueueService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, IPresetController controller, DocumentService documents, Audit audit, Microsoft.Extensions.Options.IOptions<SecurityOptions> security)
     { _store = store; _journal = journal; _dir = dir; _devices = devices; _controller = controller; _documents = documents; _audit = audit; _pinPolicy = security.Value.Pin; }
 
-    public QueueSettings Settings() => _store.Set<QueueSettings>().FirstOrDefault() ?? _store.Add(new QueueSettings());
+    // Podešavanja su jedan red; redosled se zadaje da upit bude određen (i da baza pri svakom pokretanju ne upisuje upozorenje u dnevnik).
+    public QueueSettings Settings() => _store.Set<QueueSettings>().OrderBy(s => s.Id).FirstOrDefault() ?? _store.Add(new QueueSettings());
     // Uslov "otvorena stavka" je napisan nad statusom da ga baza može izvršiti; završene stavke se ne čitaju.
     private IQueryable<QueueEntry> OpenQuery() => _store.Set<QueueEntry>().Where(e => e.Status != QueueStatus.Completed && e.Status != QueueStatus.Removed && e.Status != QueueStatus.TimedOut);
     public List<QueueEntry> Open() => OpenQuery().ToList().OrderBy(e => e.Status == QueueStatus.Waiting ? 1 : 0).ThenBy(e => e.Rank).ToList();
