@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { NativeSelect, TextInput } from '@mantine/core'
 import { useSearchParams } from 'react-router'
 import { api } from '../../api/client'
-import type { KioskShipment, MeterAuthorization, QueueEntry, QueueView } from '../../api/types'
+import type { KioskConfirmation, KioskShipment, MeterAuthorization, QueueView } from '../../api/types'
 import { useAuth } from '../../auth/context'
 import { ActionButton } from '../../components/ActionButton'
 import { DataTable } from '../../components/DataTable'
@@ -109,7 +109,7 @@ function DriverFlow() {
               {k.pinRequired && (
                 <TextInput w={120} placeholder="PIN" inputMode="numeric" aria-label={`PIN vozača za nalog ${k.number}`} value={pins[k.shipmentId] ?? ''} onChange={(e) => setPins({ ...pins, [k.shipmentId]: e.currentTarget.value })} />
               )}
-              <ActionButton primary onClick={() => run(() => api<QueueEntry>('POST', '/kiosk/confirm', { shipmentId: k.shipmentId, pin: k.pinRequired ? (pins[k.shipmentId] ?? '') : '' }), (r) => `Redni broj ${r.queueNumber}.`)}>
+              <ActionButton primary onClick={() => run(() => api<KioskConfirmation>('POST', '/kiosk/confirm', { shipmentId: k.shipmentId, pin: k.pinRequired ? (pins[k.shipmentId] ?? '') : '' }), (r) => `Redni broj ${r.queueNumber}.`)}>
                 Potvrđujem podatke
               </ActionButton>
               <span className="muted">{k.pinRequired ? 'PIN vozača se ne prikazuje; demo PIN-ovi su u README-u.' : 'Vozač nema PIN.'}</span>
@@ -192,7 +192,13 @@ function DriverFlow() {
       <div className="card row">
         <span>Vozilo (kartica):</span>
         <NativeSelect aria-label="Vozilo (kartica)" value={tag} onChange={(e) => setParams({ kartica: e.currentTarget.value })} data={tagged.map((u) => ({ value: u.tagSerial!, label: `${u.registrationNumber} · ${u.tagSerial}` }))} />
-        <span className="muted">Ova strana zamenjuje kiosk u čekaonici i čitače na terenu, da se tok može proći bez opreme.</span>
+        <span className="muted">
+          Ova strana zamenjuje čitače na terenu i kiosk u čekaonici, da se tok može proći bez opreme. Sam kiosk, kako ga vidi vozač, je na adresi{' '}
+          <a href="/kiosk/" target="_blank" rel="noreferrer">
+            /kiosk/
+          </a>
+          .
+        </span>
       </div>
       {mine ? inQueue(mine) : waitingRoom()}
       {openShipment !== null && <ShipmentDetailModal id={openShipment} onClose={() => setOpenShipment(null)} />}

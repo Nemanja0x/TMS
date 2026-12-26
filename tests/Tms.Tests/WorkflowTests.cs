@@ -746,6 +746,72 @@ public class MemoryWorkflowTests : WorkflowTests
 {
     protected override ServiceProvider Build() => Create(new());
 
+    [Fact(DisplayName = "kiosk: greške PIN-a nose oznake po kojima kiosk bira ekran i ispisuje brojeve")]
+    public async Task KioskOznakePina()
+    {
+        using var sp = Build(); var queue = sp.GetRequiredService<QueueService>();
+        var shipmentId = queue.CheckIn("TAG-1001").Single().ShipmentId;
+        for (var i = 1; i <= 4; i++)
+        {
+            var wrong = await Assert.ThrowsAsync<TmsException>(() => queue.ConfirmAsync(shipmentId, "0000", "TAG-1001"));
+            Eq(403, wrong.StatusCode); True(wrong.Details.SequenceEqual(new[] { "PIN_INVALID", $"PIN_LEFT_{5 - i}" }), $"pogrešan PIN: oznake su {string.Join(",", wrong.Details)}");
+        }
+        var fifth = await Assert.ThrowsAsync<TmsException>(() => queue.ConfirmAsync(shipmentId, "0000", "TAG-1001"));
+        True(fifth.Details.SequenceEqual(new[] { "PIN_LOCKED", "PIN_MINUTES_5" }), $"unos kojim se PIN blokira: oznake su {string.Join(",", fifth.Details)}");
+        var locked = await Assert.ThrowsAsync<TmsException>(() => queue.ConfirmAsync(shipmentId, "1234", "TAG-1001"));
+        Eq(429, locked.StatusCode); True(locked.Details.SequenceEqual(new[] { "PIN_LOCKED", "PIN_MINUTES_5" }), $"blokiran PIN: oznake su {string.Join(",", locked.Details)}");
+        // Nepoznata kartica se prepoznaje po statusu 404.
+        Eq(404, Assert.Throws<TmsException>(() => queue.CheckIn("NEMA-TAKVE")).StatusCode);
+    }
+
+    [Fact(DisplayName = "kiosk: potvrda važi samo za nalog vozila sa očitane kartice; tuđa kartica ne troši pokušaje PIN-a")]
+    public async Task KioskKarticaINalog()
+    {
+        using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var queue = sp.GetRequiredService<QueueService>();
+        var marko = store.Set<Person>().ToList().First(p => p.FullName == "Marko Petrović");
+        var shipmentId = queue.CheckIn("TAG-1001").Single().ShipmentId;
+        // Tuđa, nepostojeća i prazna kartica: nalog se ne potvrđuje ni sa ispravnim PIN-om, a pogrešan PIN se ne broji.
+        foreach (var tag in new[] { "TAG-1002", "NEMA-TAKVE", "", "  " })
+        {
+            var ex = await Assert.ThrowsAsync<TmsException>(() => queue.ConfirmAsync(shipmentId, tag == "" ? "1234" : "0000", tag));
+            Eq(404, ex.StatusCode, $"kartica '{tag}':"); True(ex.Details.SequenceEqual(new[] { KioskCodes.NotOnCard }), "nema oznake NOT_ON_CARD");
+        }
+        // Nalog koji ne postoji izgleda isto kao tuđ nalog.
+        Eq(404, (await Assert.ThrowsAsync<TmsException>(() => queue.ConfirmAsync(999_999, "1234", "TAG-1001"))).StatusCode);
+        await store.SaveChangesAsync();
+        Eq(0, store.Get<Person>(marko.Id).PinFailedAttempts, "pokušaji PIN-a posle tuđih kartica:"); True(!queue.CheckIn("TAG-1001").Any(k => k.ShipmentId != shipmentId), "spisak naloga se promenio");
+        // Sa svojom karticom i PIN-om nalog ulazi u red; drugi put je već u redu.
+        var entry = await queue.ConfirmAsync(shipmentId, "1234", " TAG-1001 "); True(entry.QueueNumber > 0, "nalog nije dobio redni broj");
+        var again = await Assert.ThrowsAsync<TmsException>(() => queue.ConfirmAsync(shipmentId, "1234", "TAG-1001"));
+        Eq(409, again.StatusCode); True(again.Details.SequenceEqual(new[] { KioskCodes.AlreadyQueued }), "nema oznake ALREADY_QUEUED");
+    }
+
+    [Fact(DisplayName = "kiosk: podaci za kiosk - spisak kartica ide samo kiosku sa simuliranim čitačem; vremena su u granicama")]
+    public void KioskPodaci()
+    {
+        // Podrazumevano: uređaji se simuliraju, pa se i kartica bira na ekranu.
+        using (var sp = Build())
+        {
+            var info = sp.GetRequiredService<KioskService>().Info();
+            True(info.Simulation && info.CardReader == KioskService.ReaderSimulation, "uz simulirane uređaje čitač nije simuliran");
+            True(info.DemoCards.Any(c => c.TagSerial == "TAG-1001" && c.Registration == "NI 123-AA"), "nema kartice TAG-1001 u spisku za simulaciju");
+            Eq(60, info.IdleSeconds); Eq(20, info.ResultSeconds); Eq("", info.Terminal);
+        }
+        // Zadat čitač: spisak kartica se ne izdaje, ma šta bilo sa uređajima.
+        using (var sp = Create(new() { ["Kiosk:CardReader"] = "keyboard", ["Kiosk:TerminalName"] = " Terminal Niš ", ["Kiosk:IdleSeconds"] = "3", ["Kiosk:ResultSeconds"] = "9000" }))
+        {
+            var info = sp.GetRequiredService<KioskService>().Info();
+            Eq(KioskService.ReaderKeyboard, info.CardReader); Eq(0, info.DemoCards.Count); Eq("Terminal Niš", info.Terminal);
+            Eq(15, info.IdleSeconds, "donja granica čekanja"); Eq(120, info.ResultSeconds, "gornja granica završne poruke");
+        }
+        // Uređaji u produkciji: čitač je pravi i kada nije zadat.
+        using (var sp = Create(new() { ["Integration:FieldDevices"] = "Production" }))
+        {
+            var info = sp.GetRequiredService<KioskService>().Info();
+            True(!info.Simulation && info.CardReader == KioskService.ReaderKeyboard && info.DemoCards.Count == 0, "uz prave uređaje kiosk je dobio simulaciju čitača ili spisak kartica");
+        }
+    }
+
     [Fact(DisplayName = "memorija: snimak sa čitljivim PIN-om se pri učitavanju prevodi u heš i više se ne upisuje čitljiv")]
     public void StariSnimakSaPinom()
     {

@@ -25,4 +25,9 @@
     <Error Text="Web ekrani nisu izgrađeni (nema wwwroot/index.html). Pokrenite 'npm ci' i 'npm run build' u src/Tms.Web pa ponovite objavljivanje, ili koristite scripts/Publish-Tms.ps1." />
   </Target>
 
+  <!-- Isto važi za kiosk za vozače (src/Tms.Kiosk, gradi se u wwwroot/kiosk). Objava bez kioska: -p:SkipKiosk=true. -->
+  <Target Name="RequireKiosk" BeforeTargets="PrepareForPublish" Condition="!Exists('$(MSBuildProjectDirectory)/wwwroot/kiosk/index.html') And '$(SkipKiosk)' != 'true' And '$(SkipWebScreens)' != 'true'">
+    <Error Text="Kiosk za vozače nije izgrađen (nema wwwroot/kiosk/index.html). Pokrenite 'npm ci' i 'npm run build' u src/Tms.Kiosk pa ponovite objavljivanje, ili koristite scripts/Publish-Tms.ps1." />
+  </Target>
+
 </Project>

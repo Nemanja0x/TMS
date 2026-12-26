@@ -29,6 +29,8 @@ public static class InfrastructureRegistration
     {
         services.Configure<TmsOptions>(config.GetSection("Tms"));
         services.Configure<SecurityOptions>(config.GetSection("Security"));
+        services.Configure<KioskOptions>(config.GetSection("Kiosk"));
+        services.AddScoped<KioskService>();
         // Skladište: "Memory" (podrazumevano, za simulaciju i razvoj) ili "Postgres".
         if (string.Equals(config["Persistence:Provider"], "Postgres", StringComparison.OrdinalIgnoreCase))
         {

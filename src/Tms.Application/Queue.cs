@@ -6,6 +6,17 @@ namespace Tms.Application;
 public record KioskShipment(int ShipmentId, string Number, string Status, string? Driver, bool PinRequired, string Vehicle,
     IReadOnlyList<KioskSegment> Segments, IReadOnlyList<string> Problems);
 public record KioskSegment(int Compartment, string Product, decimal QuantityL15, string Customer, string? Address);
+/// <summary>Ishod potvrde na kiosku: redni broj i, ako je vozilo odmah pozvano, ostrvo.</summary>
+public record KioskConfirmation(int QueueNumber, string Status, string? Bay);
+/// <summary>Oznake u detaljima greške po kojima kiosk bira ekran. Pišu se velikim slovima; ekrani takve oznake ne prikazuju čoveku.</summary>
+public static class KioskCodes
+{
+    public const string PinInvalid = "PIN_INVALID", PinLocked = "PIN_LOCKED", AlreadyQueued = "ALREADY_QUEUED", NotOnCard = "NOT_ON_CARD";
+    /// <summary>Uz PIN_INVALID: koliko pokušaja je ostalo do blokade.</summary>
+    public static string Left(int attempts) => $"PIN_LEFT_{attempts}";
+    /// <summary>Uz PIN_LOCKED: koliko minuta još traje blokada.</summary>
+    public static string Minutes(int minutes) => $"PIN_MINUTES_{minutes}";
+}
 
 /// <summary>Čekaonica (kiosk) i automatski red čekanja (3.9, procedura utovara koraci 03-05).</summary>
 public class QueueService
@@ -60,10 +71,17 @@ public class QueueService
     }
     private bool ShipmentInQueue(int id) => OpenEntryFor(id) is not null;
 
-    /// <summary>Vozač PIN-om potvrđuje podatke; nalog ulazi u red i dobija redni broj.</summary>
-    public async Task<QueueEntry> ConfirmAsync(int shipmentId, string? pin, CancellationToken ct = default)
+    /// <summary>
+    /// Vozač PIN-om potvrđuje podatke; nalog ulazi u red i dobija redni broj.
+    /// Kada je zadata kartica (<paramref name="tagSerial"/>), potvrđuje se samo nalog vozila sa te kartice. Provera ide pre PIN-a,
+    /// pa se sa kioska ne može ni pogađati PIN, ni blokirati PIN vozača čija kartica nije očitana.
+    /// </summary>
+    public async Task<QueueEntry> ConfirmAsync(int shipmentId, string? pin, string? tagSerial = null, CancellationToken ct = default)
     {
-        var s = _store.Get<Shipment>(shipmentId);
+        var s = _store.Find<Shipment>(shipmentId);
+        if (tagSerial is not null && (s is null || string.IsNullOrWhiteSpace(tagSerial) || _dir.VehicleByTag(tagSerial.Trim())?.Id != s.VehicleId))
+            throw new TmsException("Nalog nije među nalozima vozila sa ove kartice.", 404, new[] { KioskCodes.NotOnCard });
+        s ??= _store.Get<Shipment>(shipmentId);
         var driver = _store.Find<Person>(s.DriverId);
         if (driver is { HasPin: true }) CheckPin(driver, pin);
         return await EnqueueAsync(shipmentId, false, ct);
@@ -77,16 +95,17 @@ public class QueueService
     {
         var now = _journal.Now;
         if (driver.PinLockedUntilUtc is { } until && until > now)
-            throw new TmsException($"PIN je blokiran zbog previše pogrešnih unosa. Pokušajte ponovo za {Math.Max(1, (int)Math.Ceiling((until - now).TotalMinutes))} min ili se obratite dispečeru.", 429);
+            throw new TmsException($"PIN je blokiran zbog previše pogrešnih unosa. Pokušajte ponovo za {Math.Max(1, (int)Math.Ceiling((until - now).TotalMinutes))} min ili se obratite dispečeru.", 429,
+                new[] { KioskCodes.PinLocked, KioskCodes.Minutes(Math.Max(1, (int)Math.Ceiling((until - now).TotalMinutes))) });
         if (PasswordHasher.Verify((pin ?? "").Trim(), driver.PinHash!)) { driver.PinFailedAttempts = 0; driver.PinLockedUntilUtc = null; return; }
-        if (_pinPolicy.MaxAttempts <= 0) throw new TmsException("PIN nije ispravan.", 403);
+        if (_pinPolicy.MaxAttempts <= 0) throw new TmsException("PIN nije ispravan.", 403, new[] { KioskCodes.PinInvalid });
         driver.PinFailedAttempts++; driver.PinLockedUntilUtc = null;
         var left = _pinPolicy.MaxAttempts - driver.PinFailedAttempts;
-        if (left > 0) throw new TmsException($"PIN nije ispravan. Preostalo pokušaja: {left}.", 403) { KeepChanges = true };
+        if (left > 0) throw new TmsException($"PIN nije ispravan. Preostalo pokušaja: {left}.", 403, new[] { KioskCodes.PinInvalid, KioskCodes.Left(left) }) { KeepChanges = true };
         var minutes = Math.Max(1, _pinPolicy.LockMinutes);
         driver.PinFailedAttempts = 0; driver.PinLockedUntilUtc = now.AddMinutes(minutes);
         _journal.Write(LogCategory.System, $"PIN vozača {driver.FullName} je blokiran na {minutes} min posle {_pinPolicy.MaxAttempts} pogrešnih unosa.");
-        throw new TmsException($"PIN nije ispravan. Unos je blokiran na {minutes} min; dispečer ga može odblokirati ranije.", 403) { KeepChanges = true };
+        throw new TmsException($"PIN nije ispravan. Unos je blokiran na {minutes} min; dispečer ga može odblokirati ranije.", 403, new[] { KioskCodes.PinLocked, KioskCodes.Minutes(minutes) }) { KeepChanges = true };
     }
 
     /// <summary>Dispečer skida blokadu PIN-a pre isteka (vozač se javio i potvrđen je njegov identitet).</summary>
@@ -108,7 +127,7 @@ public class QueueService
         var s = _store.Get<Shipment>(shipmentId);
         if (s.Type != ShipmentType.TruckLoading) throw new TmsException("U red čekanja ulaze samo nalozi za utovar.");
         if (s.Status is not (ShipmentStatus.Created or ShipmentStatus.PartiallyLoaded)) throw TmsException.Conflict($"Nalog u statusu {s.Status} ne može u red čekanja.");
-        if (ShipmentInQueue(s.Id)) throw TmsException.Conflict("Nalog je već u redu čekanja.");
+        if (ShipmentInQueue(s.Id)) throw new TmsException("Nalog je već u redu čekanja.", 409, new[] { KioskCodes.AlreadyQueued });
         var problems = AdmissionRules.Check(s, _store.Find<Person>(s.DriverId), _dir.UnitsOf(s.VehicleId), _journal.Now);
         if (problems.Count > 0) throw new TmsException("Nalog ne može biti otvoren vozaču.", 409, problems);
 

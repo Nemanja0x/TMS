@@ -95,7 +95,7 @@ app.Use(async (ctx, next) =>
     op.ClientAgent = ctx.Request.Headers.UserAgent.ToString();
 
     // Ko zove: prijavljen korisnik (kolačić) ili mašinski klijent (API ključ: uređaji, ERP).
-    var viaCookie = false;
+    var viaCookie = false; var viaKey = false;
     if (ctx.User.Identity?.IsAuthenticated == true && int.TryParse(ctx.User.FindFirst("uid")?.Value, out var uid) && store.Find<User>(uid) is { Active: true } user)
     {
         op.Name = user.FullName; op.UserId = user.Id; viaCookie = true;
@@ -110,14 +110,21 @@ app.Use(async (ctx, next) =>
     }
     else if (ctx.Request.Headers["X-Api-Key"].FirstOrDefault() is { Length: > 0 } presented && apiKeys.FirstOrDefault(k => k.Key.Length > 0 && SameKey(k.Key, presented)) is { } key)
     {
-        op.Name = key.Name;
+        op.Name = key.Name; viaKey = true;
         foreach (var p in key.Permissions) op.Permissions.Add(p);
     }
 
     if (endpoint?.Metadata.GetMetadata<AnonymousAccess>() is null && op.Name is null) { await Fail(ctx, 401, "Potrebna je prijava.", Array.Empty<string>()); return; }
     // Zahtevi koji menjaju podatke uz kolačić moraju nositi zaglavlje koje strana sa drugog sajta ne može da postavi.
     if (viaCookie && !HttpMethods.IsGet(ctx.Request.Method) && !ctx.Request.Headers.ContainsKey("X-Tms-Client")) { await Fail(ctx, 400, "Nedostaje zaglavlje X-Tms-Client.", Array.Empty<string>()); return; }
-    if (endpoint?.Metadata.GetMetadata<NeedPermission>() is { } need && !op.Has(need.Permission))
+    // Ključ sa samo uskim pravima (kiosk) ne vidi ni rute otvorene svakom prijavljenom: sme samo ono što njegovo pravo izričito otvara.
+    if (viaKey && op.Permissions.Count > 0 && op.Permissions.All(Permissions.IsNarrow)
+        && endpoint?.Metadata.GetMetadata<NeedPermission>() is null && endpoint?.Metadata.GetMetadata<AnonymousAccess>() is null)
+    {
+        await Fail(ctx, 403, "Ključ uređaja nema pristup ovoj adresi.", Array.Empty<string>());
+        return;
+    }
+    if (endpoint?.Metadata.GetMetadata<NeedPermission>() is { } need && !op.Has(need.Permission) && !(need.Alternative is { } other && op.Has(other)))
     {
         var description = Permissions.All.FirstOrDefault(p => p.Key == need.Permission).Description ?? need.Permission;
         await Fail(ctx, 403, $"Nemate pravo za ovu radnju: {description}.", Array.Empty<string>());
@@ -166,12 +173,16 @@ app.MapFallback("{*path:nonfile}", async ctx =>
         await Fail(ctx, 404, "Nepoznata adresa.", Array.Empty<string>());
         return;
     }
-    var index = app.Environment.WebRootFileProvider.GetFileInfo("index.html");
+    // Kiosk za vozače (src/Tms.Kiosk) je posebna aplikacija na adresi /kiosk/; njene adrese vode na njen index.html, ne na ekrane operatera.
+    var kiosk = ctx.Request.Path.StartsWithSegments("/kiosk");
+    var index = app.Environment.WebRootFileProvider.GetFileInfo(kiosk ? "kiosk/index.html" : "index.html");
     if (!index.Exists)
     {
         ctx.Response.StatusCode = 404;
         ctx.Response.ContentType = "text/plain; charset=utf-8";
-        await ctx.Response.WriteAsync("Web ekrani nisu izgrađeni. U folderu src/Tms.Web pokrenuti: npm ci, pa npm run build (ili npm run dev za razvoj).");
+        await ctx.Response.WriteAsync(kiosk
+            ? "Kiosk nije izgrađen. U folderu src/Tms.Kiosk pokrenuti: npm ci, pa npm run build (ili npm run dev za razvoj)."
+            : "Web ekrani nisu izgrađeni. U folderu src/Tms.Web pokrenuti: npm ci, pa npm run build (ili npm run dev za razvoj).");
         return;
     }
     ctx.Response.ContentType = "text/html; charset=utf-8";
@@ -180,6 +191,8 @@ app.MapFallback("{*path:nonfile}", async ctx =>
 });
 if (!app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists)
     app.Logger.LogWarning("Web ekrani nisu izgrađeni, pa servis ima samo API. Izgradnja: npm ci i npm run build u src/Tms.Web, pre dotnet publish.");
+else if (!app.Environment.WebRootFileProvider.GetFileInfo("kiosk/index.html").Exists)
+    app.Logger.LogWarning("Kiosk za vozače nije izgrađen, pa adresa /kiosk/ ne radi. Izgradnja: npm ci i npm run build u src/Tms.Kiosk, pre dotnet publish.");
 // Posle nadogradnje u kojoj wwwroot nije obrisan ostaju fajlovi ranijih ekrana. Ne koriste se, ali ne treba da stoje na serveru.
 var leftovers = new[] { "app.js", "style.css", "app/index.html" }.Where(f => app.Environment.WebRootFileProvider.GetFileInfo(f).Exists).ToList();
 if (leftovers.Count > 0)
@@ -189,7 +202,8 @@ app.Run();
 // Fajlovi web ekrana u /assets nose otisak sadržaja u imenu i ne menjaju se, pa ih pregledač čuva trajno.
 // index.html pregledač proverava pri svakom otvaranju, da posle nadogradnje niko ne ostane na staroj verziji.
 static void CacheStaticFile(StaticFileResponseContext file) =>
-    file.Context.Response.Headers.CacheControl = file.Context.Request.Path.StartsWithSegments("/assets") ? "public, max-age=31536000, immutable" : "no-cache";
+    file.Context.Response.Headers.CacheControl = file.Context.Request.Path.StartsWithSegments("/assets") || file.Context.Request.Path.StartsWithSegments("/kiosk/assets")
+        ? "public, max-age=31536000, immutable" : "no-cache";
 
 static bool SameKey(string expected, string presented) =>
     CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(expected)), SHA256.HashData(Encoding.UTF8.GetBytes(presented)));

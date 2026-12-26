@@ -9,10 +9,12 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.11" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
     <PackageReference Include="Xunit.SkippableFact" Version="1.4.13" />
+    <ProjectReference Include="..\..\src\Tms.Api\Tms.Api.csproj" />
     <ProjectReference Include="..\..\src\Tms.Application\Tms.Application.csproj" />
     <ProjectReference Include="..\..\src\Tms.Infrastructure\Tms.Infrastructure.csproj" />
   </ItemGroup>
