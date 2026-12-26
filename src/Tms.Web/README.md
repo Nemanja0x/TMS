@@ -23,7 +23,7 @@ Potreban je Node.js 22.
 - `src/auth` – prijava, obavezna promena lozinke, stanje prijave.
 - `src/layout` – okvir: gornja traka sa menijem (`Shell`), znak (`Brand`), izbor teme (`ThemeSwitch`), naslov strane (`PageHeader`).
 - `src/components` – delovi koje koriste svi ekrani: `DataTable`, `FieldForm` (forma iz opisa polja), `RowsEditor` (unos redova), `ActionButton`, `Pill`, `PageState` (učitavanje i greška prvog čitanja), `CommitNumberInput` (broj koji se čuva na kraju unosa), `TabBar` (kartice za izbor vrste).
-- `src/lib` – `useRun` (izvrši radnju, javi ishod, osveži podatke), `prompts` (pitanje i potvrda u prozoru aplikacije), `format` (brojevi, vreme, statusi), `lookups` (šifarnici), `live` (osvežavanje na 2 sekunde), `modes` (da li su uređaji na terenu simulirani), `legacyAddress` (sačuvane adrese ranijih ekrana), `useRunWithOverride` (radnja koju servis može da blokira, uz premošćenje sa razlogom), `notify`.
+- `src/lib` – `useRun` (izvrši radnju, javi ishod, osveži podatke), `prompts` (pitanje i potvrda u prozoru aplikacije), `format` (brojevi, vreme, statusi), `lookups` (šifarnici), `live` (osvežavanje na 2 sekunde), `modes` (da li su uređaji na terenu simulirani), `legacyAddress` (sačuvane adrese ranijih ekrana), `useRunWithOverride` (radnja koju servis može da blokira, uz premošćenje sa razlogom; razlog se traži samo od korisnika sa pravom premošćenja, ostali dobijaju razlog blokade i ko može da je premosti), `notify`.
 - `src/test` – okvir za testove ekrana: lažni servis (`serve`) i prikaz ekrana kao da je korisnik prijavljen (`openScreen`).
 - `src/pages` – ekrani, folder po ekranu. `pages/master/entities.tsx` opisuje porudžbine i master podatke (kolone, polja forme, početne vrednosti); `EntityView` iz tog opisa pravi tabelu i formu, pa nova vrsta zapisa traži samo nov opis.
 - `src/theme.ts` – izgled Mantine komponenti u obe teme (boje, zaobljenost, slova).
@@ -49,6 +49,7 @@ Potreban je Node.js 22.
 Ekran koji se sam osvežava:
 
 - upitima dodati `...LIVE` iz `src/lib/live.ts`;
+- to važi za svaki upit ekrana, ne samo za glavni: otvoren železnički nalog čita vagone i obračun posebnim upitom, pa se i on ponavlja dok nalog nije obrađen;
 - posle prvog čitanja uvek crtati poslednje podatke (neuspelo osvežavanje ne prazni ekran);
 - `FieldForm` na takvom ekranu sam preuzima izmenjen zapis dok korisnik ništa nije menjao; unos u toku ne dira, pa čuvanje posle tuđe izmene vraća 409 – tada formi dati nov `key`, da krene od novih vrednosti (primer: `QueuePage`).
 
@@ -70,7 +71,7 @@ Za one koji su radili na ranijim ekranima:
 - Kartica na ekranima Master podaci i Dnevnik je u adresi (`?vrsta=`, `?kategorija=`).
 - Tipovi kompanije se biraju iz padajućeg spiska sa oznakama, umesto iz liste sa višestrukim izborom.
 - Ekran Korisnici i role ne postoji za korisnika bez tog prava (ni na direktnoj adresi); na starom ekranu se otvarao prazan, sa greškom servisa.
-- Na ekranu Tok vozila je izabrana kartica u adresi (`?kartica=`). Uneti PIN ostaje u polju dok se strana osvežava.
+- Na ekranu Tok vozila je izabrana kartica u adresi (`?kartica=`). Uneti PIN ostaje u polju dok se strana osvežava. Vozaču koji nema PIN polje se ne prikazuje.
 - Na ekranu Simulator primer naloga iz ERP-a ostaje isti dok se ne pošalje (stari ekran je pri svakom osvežavanju pravio nov), pa se može menjati bez žurbe.
 - Tok vozila postoji samo dok su uređaji na terenu u simulaciji; raniji ekran je bio dostupan uvek.
 - Meni je gore, u dve grupe; nalog se otvara pored liste; Pregled je tabla sa redom po mestu i ne ispisuje „spremna“ uz ruku.
