@@ -37,7 +37,7 @@ Potreban je Node.js 22.
 - Zajednički oblici su klase u `app.css`: `card` (površina), `pill` (status, uz `ok` / `warn` / `bad` / `info`), `plate` (tablica vozila), `tabs` i `tab` (kroz `TabBar`), `sub` (sitniji drugi red u ćeliji), `bar` (napredak).
 - U tamnoj temi je glavna boja svetla, pa je tekst na njoj taman; to je za dugmad i polja za potvrdu rešeno u `app.css`. Novu Mantine komponentu u glavnoj boji proveriti u obe teme.
 - Slova su `@fontsource-variable/manrope` (npm paket); fajlovi slova ulaze u izgrađene ekrane.
-- Ekran proveriti u obe teme i na užem prozoru: ispod 1100 px otvoren nalog zamenjuje listu, ispod 900 px meni se otvara dugmetom.
+- Ekran proveriti u obe teme i na užem prozoru: ispod 1320 px ime korisnika nije ispisano u traci (ostaje u meniju pod znakom korisnika), da traka na 1280 px stane u jedan red; ispod 1100 px otvoren nalog zamenjuje listu, a traka prelazi u dva reda; ispod 900 px meni se otvara dugmetom.
 
 ## Dodavanje ekrana
 
