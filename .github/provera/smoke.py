@@ -117,7 +117,7 @@ def run():
         # 7. Obrazac: nov nalog se otvara i zatvara
         def form():
             pg.goto(B + '/nalozi'); pg.get_by_role('button', name=re.compile('Novi nalog')).click()
-            d = pg.get_by_role('dialog'); expect(d).to_be_visible(); n = d.locator('select').count(); shot('obrazac')
+            d = pg.get_by_role('dialog'); expect(d).to_be_visible(); expect(d.locator('select').first).to_be_visible(); n = d.locator('select').count(); shot('obrazac')
             pg.keyboard.press('Escape'); settle(400); check('obrazac novog naloga', n >= 2 and pg.get_by_role('dialog').count() == 0, f'izbora={n}')
         step('obrazac novog naloga', form)
 
