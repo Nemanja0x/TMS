@@ -1,0 +1,269 @@
+name: Provera pregledača i Windows servisa (privremeno)
+
+# Jednokratna provera na GitHub-ovim mašinama; živi samo na grani provera-pregledaca.
+on:
+  push:
+    branches: [provera-pregledaca]
+
+permissions:
+  contents: write
+
+jobs:
+  pregledaci:
+    name: Pregledači (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            browsers: firefox webkit
+            safari: false
+          - os: macos-latest
+            browsers: webkit firefox
+            safari: true
+    runs-on: ${{ matrix.os }}
+    env:
+      DOTNET_NOLOGO: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/Tms.Web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Web ekrani i servis
+        shell: bash
+        run: |
+          (cd src/Tms.Web && npm ci --no-audit --no-fund && npm run build)
+          dotnet build src/Tms.Api -c Release
+      - name: Pregledači
+        shell: bash
+        run: |
+          pip install playwright selenium
+          python -m playwright install --with-deps ${{ matrix.browsers }}
+      - name: Prolaz kroz ekrane
+        shell: bash
+        run: |
+          start() {
+            (cd src/Tms.Api && Security__InitialAdminPassword='ProbnaLozinka-2026' exec dotnet bin/Release/net8.0/Tms.Api.dll --urls http://localhost:5080) > service.log 2>&1 &
+            echo $! > service.pid
+            for i in $(seq 1 60); do curl -sf http://localhost:5080/api/system -o /dev/null && return 0; sleep 1; done
+            echo "::error::Servis se nije pokrenuo."; cat service.log; return 1
+          }
+          stop() { kill "$(cat service.pid)" 2>/dev/null || true; sleep 2; }
+          status=0
+          for b in ${{ matrix.browsers }}; do
+            echo "::group::$b"
+            start && python .github/provera/smoke.py "$b" --vehicle 1 --flow || status=1
+            stop
+            echo "::endgroup::"
+          done
+          exit $status
+      - name: Safari (pravi pregledač)
+        if: ${{ matrix.safari }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          (cd src/Tms.Api && Security__InitialAdminPassword='ProbnaLozinka-2026' exec dotnet bin/Release/net8.0/Tms.Api.dll --urls http://localhost:5080) > service-safari.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:5080/api/system -o /dev/null && break; sleep 1; done
+          # Prva prijava i promena početne lozinke (kao što radi smoke.py)
+          curl -sf -c jar -H 'Content-Type: application/json' -H 'X-Tms-Client: provera' -d '{"username":"admin","password":"ProbnaLozinka-2026"}' http://localhost:5080/api/auth/login -o /dev/null
+          curl -sf -b jar -H 'Content-Type: application/json' -H 'X-Tms-Client: provera' -d '{"current":"ProbnaLozinka-2026","new":"Nova-Lozinka-2026x"}' http://localhost:5080/api/auth/password -o /dev/null
+          sw_vers
+          sudo safaridriver --enable || true
+          python .github/provera/safari.py
+      - name: Slike na granu provera-slike-${{ matrix.os }}
+        if: always()
+        shell: bash
+        run: |
+          pip install pillow > /dev/null
+          python - <<'PY'
+          import glob, os
+          from PIL import Image
+          os.makedirs('slike', exist_ok=True)
+          for f in glob.glob('provera-izlaz/*/*.png'):
+              im = Image.open(f).convert('RGB'); w = min(im.width, 1200); im = im.resize((w, int(im.height * w / im.width)))
+              out = os.path.join('slike', os.path.basename(os.path.dirname(f))); os.makedirs(out, exist_ok=True)
+              im.save(os.path.join(out, os.path.basename(f)[:-4] + '.jpg'), quality=72)
+          for f in glob.glob('provera-izlaz/*/rezultat.json'):
+              out = os.path.join('slike', os.path.basename(os.path.dirname(f))); os.makedirs(out, exist_ok=True)
+              open(os.path.join(out, 'rezultat.json'), 'wb').write(open(f, 'rb').read())
+          PY
+          cd slike && git init -q && git checkout -q -b slike && git add -A
+          git -c user.name=provera -c user.email=provera@users.noreply.github.com commit -qm "Slike provere" || exit 0
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:provera-slike-${{ matrix.os }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pregledaci-${{ matrix.os }}
+          path: |
+            provera-izlaz
+            service*.log
+
+  windows:
+    name: Windows Server (servis, PostgreSQL, Edge i Firefox)
+    runs-on: windows-latest
+    env:
+      DOTNET_NOLOGO: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/Tms.Web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Sistem
+        shell: powershell
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          Write-Host "$($os.Caption) $($os.Version); PowerShell $($PSVersionTable.PSVersion)"
+          Get-Service -Name 'postgresql*' | Format-Table Name, Status, StartType
+      - name: PostgreSQL
+        shell: powershell
+        run: |
+          $svc = Get-Service -Name 'postgresql*' | Select-Object -First 1
+          Set-Service -Name $svc.Name -StartupType Manual
+          Start-Service -Name $svc.Name
+          $env:PGPASSWORD = 'root'
+          $psql = Join-Path $env:PGBIN 'psql.exe'
+          & $psql -U postgres -h localhost -v ON_ERROR_STOP=1 -c "select version()" -c "CREATE USER tms WITH PASSWORD 'Proba-Baze-2026'" -c "CREATE DATABASE tms OWNER tms" -c "CREATE DATABASE tms_demo OWNER tms"
+          if ($LASTEXITCODE -ne 0) { throw 'Baza nije napravljena.' }
+      - name: Objava (uputstvo, korak 3)
+        shell: powershell
+        run: ./scripts/Publish-Tms.ps1 -Output C:\TMS
+      - name: Podešavanja i registracija servisa (uputstvo, koraci 4 i 5)
+        shell: powershell
+        run: |
+          $settings = @{
+            Persistence = @{ Provider = 'Postgres'; AutoMigrate = $true }
+            ConnectionStrings = @{ Tms = 'Host=localhost;Database=tms;Username=tms;Password=Proba-Baze-2026' }
+            Integration = @{ Mode = 'Simulation' }
+            Seed = @{ Demo = $false }
+            Security = @{ InitialAdminPassword = 'ProbnaLozinka-2026' }
+            Swagger = @{ Enabled = $false }
+          }
+          $settings | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 C:\TMS\appsettings.Production.json
+          $took = Measure-Command { ./scripts/Install-TmsService.ps1 -InstallPath C:\TMS -Url http://localhost:5080 | Out-Host }
+          Write-Host "Registracija i prvo pokretanje (sa migracijama prazne baze): $([int]$took.TotalSeconds) s"
+          ./scripts/Test-TmsService.ps1 -AdminPassword 'ProbnaLozinka-2026'
+      - name: Servis - nalog, automatsko pokretanje, oporavak, baza
+        shell: powershell
+        run: |
+          $svc = Get-CimInstance Win32_Service -Filter "Name='TMS'"
+          Write-Host "Nalog: $($svc.StartName); pokretanje: $($svc.StartMode); putanja: $($svc.PathName)"
+          if ($svc.StartMode -ne 'Auto') { throw 'Servis nije na automatskom pokretanju.' }
+          sc.exe qfailure TMS
+          $env:PGPASSWORD = 'Proba-Baze-2026'
+          $tables = & (Join-Path $env:PGBIN 'psql.exe') -U tms -h localhost -d tms -t -A -c "select count(*) from information_schema.tables where table_schema='public'"
+          Write-Host "Tabela u bazi tms: $tables"
+          if ([int]$tables -lt 10) { throw 'Migracije nisu primenjene.' }
+          # Swagger je isključen podešavanjem
+          $swagger = try { (Invoke-WebRequest http://localhost:5080/swagger/v1/swagger.json -UseBasicParsing).Content } catch { '' }
+          if ($swagger -match '"openapi"') { throw 'Opis API-ja (Swagger) je dostupan iako je isključen.' }
+          # Promena početne lozinke, pa ponovno pokretanje servisa: nova lozinka važi, početna više ne
+          $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+          $h = @{ 'X-Tms-Client' = 'provera' }
+          Invoke-WebRequest http://localhost:5080/api/auth/login -Method Post -ContentType 'application/json' -Headers $h -WebSession $s -UseBasicParsing -Body (@{ username = 'admin'; password = 'ProbnaLozinka-2026' } | ConvertTo-Json) | Out-Null
+          Invoke-WebRequest http://localhost:5080/api/auth/password -Method Post -ContentType 'application/json' -Headers $h -WebSession $s -UseBasicParsing -Body (@{ current = 'ProbnaLozinka-2026'; new = 'Nova-Lozinka-2026x' } | ConvertTo-Json) | Out-Null
+          Restart-Service TMS
+          ./scripts/Test-TmsService.ps1 -AdminPassword 'Nova-Lozinka-2026x'
+          try { ./scripts/Test-TmsService.ps1 -AdminPassword 'ProbnaLozinka-2026' | Out-Null; $old = $true } catch { $old = $false }
+          if ($old) { throw 'Početna lozinka i dalje važi posle promene.' }
+          Write-Host 'Posle ponovnog pokretanja važi nova lozinka; početna je odbijena.'
+          # Pad procesa: servis se sam vraća (prva radnja oporavka je posle 5 s)
+          $id = (Get-CimInstance Win32_Service -Filter "Name='TMS'").ProcessId
+          Stop-Process -Id $id -Force
+          Start-Sleep -Seconds 12
+          ./scripts/Test-TmsService.ps1
+          Write-Host 'Posle nasilnog prekida procesa servis se sam vratio.'
+      - name: Baza nedostupna pri pokretanju servisa (kao posle ponovnog pokretanja mašine)
+        shell: powershell
+        run: |
+          $pg = (Get-Service -Name 'postgresql*' | Select-Object -First 1).Name
+          Write-Host '--- Kratak prekid: baza se javlja posle 20 s'
+          Stop-Service TMS; Stop-Service $pg
+          $took = Measure-Command { Start-Service TMS }
+          Write-Host "Pokretanje bez baze: $([int]$took.TotalSeconds) s; stanje: $((Get-Service TMS).Status)"
+          Start-Sleep -Seconds 20
+          Write-Host "Posle 20 s bez baze: $((Get-Service TMS).Status)"
+          Start-Service $pg
+          $took = Measure-Command { ./scripts/Test-TmsService.ps1 -AdminPassword 'Nova-Lozinka-2026x' | Out-Host }
+          Write-Host "Servis se javio $([int]$took.TotalSeconds) s posle povratka baze."
+          Write-Host '--- Dug prekid: baza se javlja posle isteka čekanja (StartupWaitSeconds = 20), pa Windows ponovo pokreće servis'
+          Stop-Service TMS
+          $path = 'C:\TMS\appsettings.Production.json'
+          $settings = Get-Content $path -Raw | ConvertFrom-Json
+          $settings.Persistence | Add-Member -NotePropertyName StartupWaitSeconds -NotePropertyValue 20
+          $settings | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 $path
+          Stop-Service $pg
+          Start-Service TMS
+          Start-Sleep -Seconds 50
+          Write-Host "Posle 50 s bez baze: $((Get-Service TMS).Status)"
+          Start-Service $pg
+          $took = Measure-Command { ./scripts/Test-TmsService.ps1 -AdminPassword 'Nova-Lozinka-2026x' -WaitSeconds 150 | Out-Host }
+          Write-Host "Servis se javio $([int]$took.TotalSeconds) s posle povratka baze."
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddMinutes(-6) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'TMS|Tank Management' } | Select-Object -First 12 | Format-List TimeCreated, Id, Message
+      - name: Demo podaci nad PostgreSQL-om, pa Edge i Firefox
+        shell: powershell
+        run: |
+          Stop-Service TMS
+          $path = 'C:\TMS\appsettings.Production.json'
+          $settings = Get-Content $path -Raw | ConvertFrom-Json
+          $settings.ConnectionStrings.Tms = 'Host=localhost;Database=tms_demo;Username=tms;Password=Proba-Baze-2026'
+          $settings.Seed.Demo = $true
+          $settings | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 $path
+          Start-Service TMS
+          ./scripts/Test-TmsService.ps1 -AdminPassword 'ProbnaLozinka-2026'
+          pip install playwright
+          python -m playwright install firefox
+          $env:PYTHONIOENCODING = 'utf-8'
+          $failed = $false
+          python .github/provera/smoke.py msedge --vehicle 1 --flow; if ($LASTEXITCODE -ne 0) { $failed = $true }
+          python .github/provera/smoke.py firefox --vehicle 2 --flow; if ($LASTEXITCODE -ne 0) { $failed = $true }
+          if ($failed) { throw 'Prolaz kroz ekrane nije prošao.' }
+      - name: Uklanjanje servisa
+        if: always()
+        shell: powershell
+        run: |
+          Stop-Service TMS -ErrorAction SilentlyContinue
+          sc.exe delete TMS
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-30) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -match 'TMS|\.NET Runtime|Application Error' } | Select-Object -First 15 | Format-List TimeCreated, ProviderName, LevelDisplayName, Message
+      - name: Slike na granu provera-slike-windows
+        if: always()
+        shell: bash
+        run: |
+          pip install pillow > /dev/null
+          python - <<'PY'
+          import glob, os
+          from PIL import Image
+          os.makedirs('slike', exist_ok=True)
+          for f in glob.glob('provera-izlaz/*/*.png'):
+              im = Image.open(f).convert('RGB'); w = min(im.width, 1200); im = im.resize((w, int(im.height * w / im.width)))
+              out = os.path.join('slike', os.path.basename(os.path.dirname(f))); os.makedirs(out, exist_ok=True)
+              im.save(os.path.join(out, os.path.basename(f)[:-4] + '.jpg'), quality=72)
+          for f in glob.glob('provera-izlaz/*/rezultat.json'):
+              out = os.path.join('slike', os.path.basename(os.path.dirname(f))); os.makedirs(out, exist_ok=True)
+              open(os.path.join(out, 'rezultat.json'), 'wb').write(open(f, 'rb').read())
+          PY
+          cd slike && git init -q && git checkout -q -b slike && git add -A
+          git -c user.name=provera -c user.email=provera@users.noreply.github.com commit -qm "Slike provere" || exit 0
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:provera-slike-windows
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: provera-izlaz
