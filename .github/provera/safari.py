@@ -37,9 +37,17 @@ def step(name, fn):
 scheme = lambda: js("return document.documentElement.getAttribute('data-mantine-color-scheme')")
 overflow = lambda: js('return document.documentElement.scrollWidth - window.innerWidth')
 
+# Kontrolna strana bez aplikacije: ako ni ona nije nacrtana na slici ekrana, mašina ne crta sadržaj Safarija i slike ne govore ništa o aplikaciji.
+try:
+    subprocess.run(['osascript', '-e', 'tell application "Safari" to activate'], check=False, timeout=10)
+    drv.get('data:text/html,<body style="margin:0;background:white"><h1 style="font:700 90px sans-serif;margin:60px">KONTROLA 123</h1><div style="width:600px;height:200px;margin:60px;background:crimson"></div></body>')
+    time.sleep(3); screen('kontrola')
+    print('kontrolna strana:', js('return document.querySelector("h1").getBoundingClientRect().width'))
+except Exception as e: print('kontrolna strana nije uspela:', e)
+
 def login():
     drv.get(B + '/'); wait(lambda: one('input[name=username]')).send_keys('admin'); one('input[name=password]').send_keys(PW)
-    screen('prijava'); one('button[type=submit]').click(); wait(lambda: one('header.top')); check('prijava kroz formu', True)
+    time.sleep(3); screen('prijava'); one('button[type=submit]').click(); wait(lambda: one('header.top')); check('prijava kroz formu', True)
 step('prijava kroz formu', login)
 
 def theme(label, mode):
