@@ -53,6 +53,21 @@ describe('ekran Tok vozila', () => {
     expect(actions(calls)[0]).toMatchObject({ path: '/kiosk/confirm', body: { shipmentId: 104, pin: '1234' } })
   })
 
+  it('vozilo sa dva naloga i vozačem bez PIN-a: svaki nalog ima svoju potvrdu, a PIN se ne traži', async () => {
+    const two = [
+      { ...kiosk[0], pinRequired: false, problems: [] },
+      { ...kiosk[0], shipmentId: 105, number: 'U-000005', pinRequired: false, problems: [] },
+    ]
+    const calls = open([], { 'POST /kiosk/check-in': () => two, 'POST /kiosk/confirm': () => ({ queueNumber: 8 }) })
+    const user = userEvent.setup()
+    expect(await screen.findByText('U-000005')).toBeInTheDocument()
+    expect(screen.getAllByText('Vozač nema PIN.')).toHaveLength(2)
+    expect(screen.queryByPlaceholderText('PIN')).not.toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: 'Potvrđujem podatke' })[1])
+    expect(await screen.findByText('Redni broj 8.')).toBeInTheDocument()
+    expect(actions(calls)[0]).toMatchObject({ path: '/kiosk/confirm', body: { shipmentId: 105, pin: '' } })
+  })
+
   it('nudi se samo vozilo sa karticom; izbor drugog vozila očitava njegovu karticu', async () => {
     const calls = open([entry('Called')])
     const user = userEvent.setup()

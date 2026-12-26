@@ -127,7 +127,9 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
   const id = s.id
   const isRail = s.type === 'RailLoading' || s.type === 'RailReceipt'
   const isLoad = s.type === 'TruckLoading' || s.type === 'RailLoading'
-  const rail = useQuery({ queryKey: ['rail', id], queryFn: () => api<RailSummary>('GET', `/rail/${id}/summary`), enabled: isRail })
+  // Vagoni i obračun se čitaju posebno, pa se i oni osvežavaju dok je nalog otvoren: inače bi red vagona ostao na „Toči se" i kad je pretakanje gotovo.
+  const settled = s.status === 'Processed' || s.status === 'Cancelled'
+  const rail = useQuery({ queryKey: ['rail', id], queryFn: () => api<RailSummary>('GET', `/rail/${id}/summary`), enabled: isRail, refetchInterval: settled ? false : LIVE.refetchInterval })
   // Izabrana ruka za istovar, po broju segmenta.
   const [armChoice, setArmChoice] = useState<Record<number, string>>({})
 
