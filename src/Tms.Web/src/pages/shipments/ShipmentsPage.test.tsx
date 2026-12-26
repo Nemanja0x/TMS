@@ -63,6 +63,22 @@ describe('ekran Nalozi', () => {
     expect(within(dialog).queryByRole('button', { name: 'Obriši' })).not.toBeInTheDocument()
   })
 
+  it('otvoren nalog i lista se osvežavaju sami: status koji promeni točenje vidi se bez radnje na ekranu', async () => {
+    let loaded = false
+    const now = (status: string) => ({ ...detail.shipment, status })
+    serve({
+      'GET /shipments?type=TruckLoading': () => [{ ...row, shipment: loaded ? now('Loaded') : row.shipment }],
+      'GET /shipments/1': () => ({ ...detail, shipment: loaded ? now('Loaded') : detail.shipment }),
+    })
+    open('/nalozi/1')
+    const panel = await screen.findByRole('region', { name: 'Nalog U-000001' })
+    expect(await within(panel).findByText('Kreirano')).toBeInTheDocument()
+    loaded = true
+    expect(await within(panel).findByText('Utovareno', {}, { timeout: 4000 })).toBeInTheDocument()
+    const line = screen.getByRole('link', { name: 'U-000001' }).closest('tr') as HTMLElement
+    expect(await within(line).findByText('Utovareno', {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+
   it('detalj stoji pored liste: lista ostaje, izabrani red je označen, a zatvaranje vraća punu listu', async () => {
     serve({ 'GET /shipments?type=TruckLoading': () => [row], 'GET /shipments/1': () => ({ ...detail, log: [{ id: 5, atUtc: '2026-01-01T10:00:00Z', message: 'Nalog kreiran', operator: 'operater' }] }) })
     open('/nalozi/1')
@@ -75,6 +91,13 @@ describe('ekran Nalozi', () => {
     const user = userEvent.setup()
     await user.click(await within(panel).findByRole('tab', { name: 'Dnevnik naloga' }))
     expect(await within(panel).findByText('Nalog kreiran')).toBeInTheDocument()
+    // Nalog se može raširiti preko liste i vratiti pored nje.
+    const expand = within(panel).getByRole('button', { name: 'Raširi nalog preko liste' })
+    await user.click(expand)
+    expect(expand).toHaveAttribute('aria-pressed', 'true')
+    expect(panel.closest('.split')).toHaveClass('wide')
+    await user.click(expand)
+    expect(panel.closest('.split')).not.toHaveClass('wide')
     await user.click(within(panel).getByRole('button', { name: 'Zatvori nalog' }))
     expect(screen.queryByRole('region', { name: 'Nalog U-000001' })).not.toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Prevoznik' })).toBeInTheDocument()

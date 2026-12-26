@@ -9,7 +9,9 @@ import { StatusPill } from '../../components/Pill'
 import { TabBar } from '../../components/TabBar'
 import { PageHeader } from '../../layout/PageHeader'
 import { fmt } from '../../lib/format'
+import { LIVE } from '../../lib/live'
 import { goodsName, useLookups } from '../../lib/lookups'
+import type { SplitContext } from './ShipmentDetail'
 import { ShipmentForm } from './ShipmentForm'
 import { isShipmentType, SHIPMENT_TABS } from './tabs'
 
@@ -26,7 +28,10 @@ export function ShipmentsPage() {
   const opened = useMatch('/nalozi/:id')
   const openId = opened ? Number(opened.params.id) : null
   const [creating, setCreating] = useState(false)
-  const list = useQuery({ queryKey: ['shipments', type], queryFn: () => api<ShipmentRow[]>('GET', '/shipments?type=' + type) })
+  // Otvoren nalog može da se raširi preko liste (široke tabele vagona i segmenata); izbor važi dok se ne napusti ekran.
+  const [wide, setWide] = useState(false)
+  // Lista se osvežava sama, kao i otvoren nalog pored nje: točenje menja status naloga bez radnje na ovom ekranu.
+  const list = useQuery({ queryKey: ['shipments', type], queryFn: () => api<ShipmentRow[]>('GET', '/shipments?type=' + type), ...LIVE })
 
   const detail = (id: number) => ({ pathname: `/nalozi/${id}`, search: params.toString() })
   // Kontrolni (zbirni) segment se ne računa u količine naloga.
@@ -64,7 +69,7 @@ export function ShipmentsPage() {
           ordered,
           { title: 'Realizovano L15', num: true, render: (r) => fmt(originals(r).reduce((a, s) => a + s.loadedQuantity, 0)) },
         ]
-      : [number, status, vehicle, ordered]
+      : [number, status, vehicle]
 
   return (
     <>
@@ -78,17 +83,18 @@ export function ShipmentsPage() {
           </Button>
         }
       />
-      <div className={openId === null ? 'split' : 'split open'}>
+      <div className={openId === null ? 'split' : wide ? 'split open wide' : 'split open'}>
         <div className="card split-list">
-          {list.isPending ? (
-            <Loader size="sm" />
-          ) : list.isError ? (
-            <>Greška pri učitavanju: {list.error.message}</>
-          ) : (
+          {/* Posle prvog čitanja uvek se crta poslednja lista; neuspelo osvežavanje je ne prazni. */}
+          {list.data ? (
             <DataTable columns={columns} rows={list.data} rowKey={(r) => r.shipment.id} rowClass={(r) => (r.shipment.id === openId ? 'selected' : undefined)} />
+          ) : list.isPending ? (
+            <Loader size="sm" />
+          ) : (
+            <>Greška pri učitavanju: {list.error.message}</>
           )}
         </div>
-        <Outlet />
+        <Outlet context={{ wide, setWide } satisfies SplitContext} />
       </div>
       {creating && <ShipmentForm type={type} onClose={() => setCreating(false)} />}
     </>

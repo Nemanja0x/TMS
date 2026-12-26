@@ -114,7 +114,7 @@ Ekrani za operatere i administratore su u `src/Tms.Web` (React). Tok rada je pre
 - Meni je u gornjoj traci: dnevni rad je uvek vidljiv, a ostalo je u grupama **Roba** (Zalihe i poravnanje, Porudžbine) i **Sistem** (Master podaci, Simulator, Dnevnik, Korisnici i role). Lozinka i odjava su pod imenom korisnika.
 - **Dve teme**, svetla i tamna, biraju se prekidačem u gornjoj traci. Izbor se pamti u pregledaču (po računaru i pregledaču, ne po korisniku). Monitor za vozače je taman u obe teme.
 - Pregled pretakališta je tabla sa redom po mestu. Uz ruku se ispisuje samo ono što odstupa (isključena) ili se dešava (točenje, komora koja po planu sledi); uobičajeno stanje se ne ispisuje. Pored table su vozila koja čekaju poziv i vozila koja su pozvana ili na ostrvima.
-- Na ekranu Nalozi se izabrani nalog otvara pored liste, a ne preko nje.
+- Na ekranu Nalozi se izabrani nalog otvara pored liste, a ne preko nje; može se raširiti preko liste. Lista i otvoren nalog se osvežavaju sami.
 - Slova (Manrope) se isporučuju uz ekrane, pa izgled ne zavisi od pristupa internetu.
 - Servis ih služi sa svoje adrese (`/`). Sačuvane adrese ranijih ekrana (`/#nalozi`) i privremene adrese `/app/...` vode na iste ekrane.
 

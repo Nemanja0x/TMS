@@ -75,3 +75,5 @@ Za one koji su radili na ranijim ekranima:
 - Tok vozila postoji samo dok su uređaji na terenu u simulaciji; raniji ekran je bio dostupan uvek.
 - Meni je gore, u dve grupe; nalog se otvara pored liste; Pregled je tabla sa redom po mestu i ne ispisuje „spremna“ uz ruku.
 - Sa Pregleda se nalog otvara klikom na njegov broj.
+- Lista naloga i otvoren nalog se osvežavaju sami (nalog dok nije obrađen ili poništen), pa se završeno točenje vidi bez ponovnog otvaranja.
+- Otvoren nalog se dugmetom u zaglavlju može raširiti preko liste, zbog širokih tabela vagona i segmenata.
