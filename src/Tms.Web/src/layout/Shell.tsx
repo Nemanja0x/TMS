@@ -105,7 +105,7 @@ export function Shell() {
           <ThemeSwitch />
           <Menu position="bottom-end">
             <Menu.Target>
-              <button type="button" className="user-btn">
+              <button type="button" className="user-btn" aria-label={`Korisnik ${me.firstName} ${me.lastName}`}>
                 <span className="avatar" aria-hidden="true">
                   {initials}
                 </span>
@@ -119,6 +119,9 @@ export function Shell() {
               </button>
             </Menu.Target>
             <Menu.Dropdown>
+              <Menu.Label>
+                {me.firstName} {me.lastName}, {me.role}
+              </Menu.Label>
               <Menu.Item onClick={() => setPasswordOpen(true)}>Lozinka</Menu.Item>
               <Menu.Item onClick={() => void logout()}>Odjava</Menu.Item>
             </Menu.Dropdown>

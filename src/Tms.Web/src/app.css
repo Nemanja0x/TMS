@@ -70,7 +70,7 @@ table.data tr.control td{background:var(--control)}
 table.data tr.dim td{color:var(--muted)}
 table.data tr.selected td{background:var(--pri-bg)}
 .nowrap td,.nowrap th{white-space:nowrap}
-.data a{color:var(--pri);font-weight:700}
+.data a{color:var(--pri);font-weight:700;white-space:nowrap}
 .sub{display:block;font-size:12.5px;color:var(--muted)}
 
 /* Oznake statusa i tablica vozila */
@@ -176,10 +176,13 @@ pre.payload{background:var(--subtle);border:1px solid var(--line);border-radius:
 .split{display:flex;gap:20px;align-items:flex-start}
 .split-list{flex:1 1 0;min-width:0;padding:8px 10px}
 .split.open .split-list{flex:0 0 430px}
+.split.open .plate{white-space:normal}
+.split.wide .split-list{display:none}
 .detail{flex:1 1 0;min-width:0}
-.detail-head{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-bottom:12px;padding-right:38px}
+.detail-head{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-bottom:12px;padding-right:72px}
 .detail-head h2{margin:0;font-size:22px;letter-spacing:-.01em}
-.detail-head .icon-btn{position:absolute;top:0;right:0}
+.detail-tools{position:absolute;top:0;right:0;display:flex;gap:2px}
+.icon-btn[aria-pressed=true]{background:var(--pri-bg);color:var(--pri)}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px 16px;margin:0}
 .facts dt{font-size:12.5px;color:var(--muted)}
 .facts dd{margin:0;font-weight:600}
@@ -188,7 +191,9 @@ pre.payload{background:var(--subtle);border:1px solid var(--line);border-radius:
 .detail-tabs .count{margin-left:6px;color:var(--muted);font-weight:500}
 .detail-panel{padding-top:10px}
 
-@media (max-width:1100px){.split.open .split-list{display:none}}
+/* Na prozoru širine 1280 traka staje u jedan red tek bez ispisanog imena korisnika; ime je tada u meniju pod znakom korisnika. */
+@media (max-width:1320px){.user-name{display:none}}
+@media (max-width:1100px){.split.open .split-list,.expand-btn{display:none}}
 @media (max-width:900px){
   .top{padding:10px 14px}
   .burger{display:inline-flex;margin-left:auto}

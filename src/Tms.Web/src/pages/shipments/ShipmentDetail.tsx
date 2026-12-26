@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Loader, Modal, NativeSelect, Tabs } from '@mantine/core'
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Navigate, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { api } from '../../api/client'
 import type { ErpPosting, LogEntry, RailSummary, Segment, ShipmentDetail, ShipmentStatus, TankMeasurement, Transaction } from '../../api/types'
 import { ActionButton } from '../../components/ActionButton'
@@ -13,6 +13,7 @@ import { ask } from '../../lib/prompts'
 import { useRun } from '../../lib/useRun'
 import { useRunWithOverride } from '../../lib/useRunWithOverride'
 import { DeviationText } from './DeviationText'
+import { LIVE } from '../../lib/live'
 import { RailPanel } from './RailPanel'
 import { SHIPMENT_TABS } from './tabs'
 
@@ -27,6 +28,26 @@ export function ShipmentDetailRoute() {
   return <ShipmentDetailPanel key={shipmentId} id={shipmentId} onClose={() => navigate(list)} />
 }
 
+/**
+ * Čitanje naloga. Dok nalog nije završen, čita se ponovo na 2 sekunde: točenje i vaganje menjaju nalog bez radnje na ekranu,
+ * pa bi otvoren nalog inače ostao na stanju od pre točenja.
+ */
+function useShipmentDetail(id: number) {
+  return useQuery({
+    queryKey: ['shipment', id],
+    queryFn: () => api<ShipmentDetail>('GET', '/shipments/' + id),
+    refetchInterval: (query) => (['Processed', 'Cancelled'].includes(query.state.data?.shipment.status ?? '') ? false : LIVE.refetchInterval),
+  })
+}
+
+/** Šta lista naloga daje otvorenom nalogu: da li je raširen preko liste i prekidač za to. */
+export type SplitContext = { wide: boolean; setWide: (wide: boolean) => void }
+
+const ExpandIcon = () => (
+  <svg aria-hidden="true" width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M7.5 1.5h4v4M5.5 11.5h-4v-4M11.5 1.5l-4 4M1.5 11.5l4-4" />
+  </svg>
+)
 const CloseIcon = () => (
   <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
     <path d="M1.5 1.5l9 9m0-9l-9 9" />
@@ -36,7 +57,8 @@ const CloseIcon = () => (
 /** Izabrani nalog na ekranu Nalozi: stoji pored liste, pa lista ostaje vidljiva dok se radi sa nalogom. */
 function ShipmentDetailPanel({ id, onClose }: { id: number; onClose: () => void }) {
   const [params, setParams] = useSearchParams()
-  const detail = useQuery({ queryKey: ['shipment', id], queryFn: () => api<ShipmentDetail>('GET', '/shipments/' + id) })
+  const { wide, setWide } = useOutletContext<SplitContext>()
+  const detail = useShipmentDetail(id)
   const s = detail.data?.shipment
   // Nalog otvoren sa drugog ekrana (npr. sa Pregleda) može biti druge vrste od liste; lista tada prelazi na njegovu vrstu.
   const type = s?.type
@@ -50,11 +72,18 @@ function ShipmentDetailPanel({ id, onClose }: { id: number; onClose: () => void 
         <h2>{s ? s.number : 'Nalog'}</h2>
         {s && <StatusPill status={s.status} />}
         {s && <span className="muted">{SHIPMENT_TABS.find(([key]) => key === s.type)?.[1]}</span>}
-        <button type="button" className="icon-btn" aria-label="Zatvori nalog" title="Zatvori nalog" onClick={onClose}>
-          <CloseIcon />
-        </button>
+        <div className="detail-tools">
+          {/* Široke tabele (vagoni, segmenti) ne staju pored liste na manjem ekranu; nalog se tada raširi preko nje. */}
+          <button type="button" className="icon-btn expand-btn" aria-pressed={wide} aria-label="Raširi nalog preko liste" title={wide ? 'Prikaži listu' : 'Raširi nalog preko liste'} onClick={() => setWide(!wide)}>
+            <ExpandIcon />
+          </button>
+          <button type="button" className="icon-btn" aria-label="Zatvori nalog" title="Zatvori nalog" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        </div>
       </div>
-      {detail.isPending ? <Loader size="sm" /> : detail.isError ? <>Greška pri učitavanju: {detail.error.message}</> : <ShipmentDetailBody d={detail.data} onClose={onClose} />}
+      {/* Posle prvog čitanja uvek se crta poslednje stanje; neuspelo osvežavanje ne prazni nalog. */}
+      {detail.data ? <ShipmentDetailBody d={detail.data} onClose={onClose} /> : detail.isPending ? <Loader size="sm" /> : <>Greška pri učitavanju: {detail.error.message}</>}
     </section>
   )
 }
@@ -62,7 +91,7 @@ function ShipmentDetailPanel({ id, onClose }: { id: number; onClose: () => void 
 /** Isti nalog u prozoru, za ekrane sa kojih se nalog samo pogleda (red čekanja, tok vozila). */
 
 export function ShipmentDetailModal({ id, onClose }: { id: number; onClose: () => void }) {
-  const detail = useQuery({ queryKey: ['shipment', id], queryFn: () => api<ShipmentDetail>('GET', '/shipments/' + id) })
+  const detail = useShipmentDetail(id)
   const title = detail.data ? (
     <>
       Nalog {detail.data.shipment.number} <StatusPill status={detail.data.shipment.status} />
@@ -72,7 +101,7 @@ export function ShipmentDetailModal({ id, onClose }: { id: number; onClose: () =
   )
   return (
     <Modal opened onClose={onClose} size={1280} title={title} yOffset={40}>
-      {detail.isPending ? <Loader size="sm" /> : detail.isError ? <>Greška pri učitavanju: {detail.error.message}</> : <ShipmentDetailBody d={detail.data} onClose={onClose} />}
+      {detail.data ? <ShipmentDetailBody d={detail.data} onClose={onClose} /> : detail.isPending ? <Loader size="sm" /> : <>Greška pri učitavanju: {detail.error.message}</>}
     </Modal>
   )
 }
@@ -98,7 +127,9 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
   const id = s.id
   const isRail = s.type === 'RailLoading' || s.type === 'RailReceipt'
   const isLoad = s.type === 'TruckLoading' || s.type === 'RailLoading'
-  const rail = useQuery({ queryKey: ['rail', id], queryFn: () => api<RailSummary>('GET', `/rail/${id}/summary`), enabled: isRail })
+  // Vagoni i obračun se čitaju posebno, pa se i oni osvežavaju dok je nalog otvoren: inače bi red vagona ostao na „Toči se" i kad je pretakanje gotovo.
+  const settled = s.status === 'Processed' || s.status === 'Cancelled'
+  const rail = useQuery({ queryKey: ['rail', id], queryFn: () => api<RailSummary>('GET', `/rail/${id}/summary`), enabled: isRail, refetchInterval: settled ? false : LIVE.refetchInterval })
   // Izabrana ruka za istovar, po broju segmenta.
   const [armChoice, setArmChoice] = useState<Record<number, string>>({})
 

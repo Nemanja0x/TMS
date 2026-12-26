@@ -140,6 +140,27 @@ describe('ekran Zalihe i poravnanje', () => {
     expect((await rowWith(/^Transferi/, 'TR-4')).getByText('R-1 · #99')).toBeInTheDocument()
   })
 
+  it('blokiran start bez prava premošćenja: razlog se ne traži, a poruka kaže ko može da premosti', async () => {
+    const calls = open({})
+    const plain = globalThis.fetch
+    const bodies: unknown[] = []
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== '/api/transfers/1/start') return plain(input, init)
+      bodies.push(JSON.parse(String(init?.body)))
+      return new Response(JSON.stringify({ error: 'Rezervoar R-2 nije spreman za prijem.', details: ['OVERRIDE_REQUIRED'] }), { status: 409 })
+    }) as typeof fetch
+    try {
+      const user = userEvent.setup()
+      await user.click((await rowWith(/^Transferi/, 'TR-1')).getByRole('button', { name: 'Start' }))
+      expect(await screen.findByText('Rezervoar R-2 nije spreman za prijem. Za premošćenje je potrebno posebno pravo (vođa smene).')).toBeInTheDocument()
+      expect(screen.queryByText(/Razlog premošćenja:/)).not.toBeInTheDocument()
+      expect(bodies).toEqual([{}])
+      expect(calls.length).toBeGreaterThan(0)
+    } finally {
+      globalThis.fetch = plain
+    }
+  })
+
   it('start transfera koji servis blokira: razlog premošćenja pa ponovni start', async () => {
     const bodies: unknown[] = []
     const calls = serve({
@@ -159,7 +180,7 @@ describe('ekran Zalihe i poravnanje', () => {
       return body.overrideReason ? new Response('{}', { status: 200 }) : new Response(JSON.stringify({ error: 'Rezervoar R-2 nije spreman za prijem.', details: ['OVERRIDE_REQUIRED'] }), { status: 409 })
     }) as typeof fetch
     try {
-      openScreen(<Route path="zalihe" element={<StockPage />} />, { path: '/zalihe', lookups })
+      openScreen(<Route path="zalihe" element={<StockPage />} />, { path: '/zalihe', lookups, permissions: ['override'] })
       const user = userEvent.setup()
       await user.click((await rowWith(/^Transferi/, 'TR-1')).getByRole('button', { name: 'Start' }))
       expect(await screen.findByText(/Rezervoar R-2 nije spreman za prijem\.\s+Razlog premošćenja:/)).toBeInTheDocument()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route } from 'react-router'
 import { openScreen, serve } from '../../test/host'
@@ -63,6 +63,38 @@ describe('ekran Nalozi', () => {
     expect(within(dialog).queryByRole('button', { name: 'Obriši' })).not.toBeInTheDocument()
   })
 
+  it('otvoren nalog i lista se osvežavaju sami: status koji promeni točenje vidi se bez radnje na ekranu', async () => {
+    let loaded = false
+    const now = (status: string) => ({ ...detail.shipment, status })
+    serve({
+      'GET /shipments?type=TruckLoading': () => [{ ...row, shipment: loaded ? now('Loaded') : row.shipment }],
+      'GET /shipments/1': () => ({ ...detail, shipment: loaded ? now('Loaded') : detail.shipment }),
+    })
+    open('/nalozi/1')
+    const panel = await screen.findByRole('region', { name: 'Nalog U-000001' })
+    expect(await within(panel).findByText('Kreirano')).toBeInTheDocument()
+    loaded = true
+    expect(await within(panel).findByText('Utovareno', {}, { timeout: 4000 })).toBeInTheDocument()
+    const line = screen.getByRole('link', { name: 'U-000001' }).closest('tr') as HTMLElement
+    expect(await within(line).findByText('Utovareno', {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+
+  it('železnički nalog: red vagona prati pretakanje bez radnje na ekranu', async () => {
+    let done = false
+    const none = { measuredL15: null, measuredKg: null, diffL15: null, diffKg: null, percent: null, exceedsAllowed: null }
+    const wagon = () => ({ segmentNumber: 1, sequence: 1, wagon: '33 72 7840 004-5', position: '2/1', orderedL15: 60000, declaredGrossKg: null, declaredTareKg: null, declaredNetKg: null, weighedGrossKg: null, weighedTareKg: 23680, weighedNetKg: null, weighedVolumeL15: null, meteredL15: done ? 60000 : 0, claim: 'None', claimComment: null, postMassKg: null, postVolumeL15: null, status: done ? 'Done' : 'Active' })
+    const summary = () => ({ wagons: [wagon()], density15: 745, densitySource: 'proizvod', meteredTotalL15: done ? 60000 : 0, tankControlL: null, weighedNetTotalKg: null, weighedVolumeTotalL15: null, postMassTotalKg: null, postVolumeTotalL15: null, allWeighed: false, declaredTotalL15: 60000, declaredTotalKg: null, allowedL15: 90, allowedKg: null, meter: none, scale: none, tankDensityBefore: 745, tankDensityAfterComputed: null })
+    const rail = { ...row, registration: 'Kompozicija 2', shipment: { ...shipment, id: 6, number: 'VU-000001', type: 'RailLoading', status: 'InProgress', segments: [{ ...segment(1, 1, 60000), status: 'Active' }] } }
+    serve({ 'GET /shipments?type=TruckLoading': () => [], 'GET /shipments?type=RailLoading': () => [rail], 'GET /shipments/6': () => ({ ...detail, ...rail }), 'GET /rail/6/summary': summary })
+    open('/nalozi/6')
+    const panel = await screen.findByRole('region', { name: 'Nalog VU-000001' })
+    const line = async () => within((await within(panel).findByText('33 72 7840 004-5')).closest('tr') as HTMLElement)
+    expect((await line()).getByText('Toči se')).toBeInTheDocument()
+    done = true
+    // Obračun i vagoni se čitaju posebnim pozivom; i on se ponavlja dok je nalog otvoren.
+    await waitFor(async () => expect((await line()).getByText('Gotovo')).toBeInTheDocument(), { timeout: 4000 })
+  })
+
   it('detalj stoji pored liste: lista ostaje, izabrani red je označen, a zatvaranje vraća punu listu', async () => {
     serve({ 'GET /shipments?type=TruckLoading': () => [row], 'GET /shipments/1': () => ({ ...detail, log: [{ id: 5, atUtc: '2026-01-01T10:00:00Z', message: 'Nalog kreiran', operator: 'operater' }] }) })
     open('/nalozi/1')
@@ -75,6 +107,13 @@ describe('ekran Nalozi', () => {
     const user = userEvent.setup()
     await user.click(await within(panel).findByRole('tab', { name: 'Dnevnik naloga' }))
     expect(await within(panel).findByText('Nalog kreiran')).toBeInTheDocument()
+    // Nalog se može raširiti preko liste i vratiti pored nje.
+    const expand = within(panel).getByRole('button', { name: 'Raširi nalog preko liste' })
+    await user.click(expand)
+    expect(expand).toHaveAttribute('aria-pressed', 'true')
+    expect(panel.closest('.split')).toHaveClass('wide')
+    await user.click(expand)
+    expect(panel.closest('.split')).not.toHaveClass('wide')
     await user.click(within(panel).getByRole('button', { name: 'Zatvori nalog' }))
     expect(screen.queryByRole('region', { name: 'Nalog U-000001' })).not.toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Prevoznik' })).toBeInTheDocument()

@@ -52,4 +52,12 @@ describe('meni', () => {
   it('Korisnici i role samo uz pravo upravljanja korisnicima', async () => {
     expect(await menu({ simulation: false, permissions: ['users.manage'] })).toEqual([...ALWAYS, 'Korisnici i role'])
   })
+
+  it('meni korisnika nosi ime i ulogu, jer se na užem prozoru ime u traci ne ispisuje', async () => {
+    await menu({ simulation: false })
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Korisnik Olga Operater' }))
+    const items = await screen.findAllByRole('menuitem', { hidden: true })
+    expect(items.map((item) => item.textContent)).toEqual(['Lozinka', 'Odjava'])
+    expect(document.querySelector('[role="menu"]')).toHaveTextContent('Olga Operater, Operater')
+  })
 })

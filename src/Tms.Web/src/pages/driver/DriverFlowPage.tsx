@@ -105,8 +105,11 @@ function DriverFlow() {
               </div>
             )}
             <div className="row" style={{ marginTop: 10 }}>
-              <TextInput w={120} placeholder="PIN" inputMode="numeric" aria-label={`PIN vozača za nalog ${k.number}`} value={pins[k.shipmentId] ?? ''} onChange={(e) => setPins({ ...pins, [k.shipmentId]: e.currentTarget.value })} />
-              <ActionButton primary onClick={() => run(() => api<QueueEntry>('POST', '/kiosk/confirm', { shipmentId: k.shipmentId, pin: pins[k.shipmentId] ?? '' }), (r) => `Redni broj ${r.queueNumber}.`)}>
+              {/* Vozaču bez PIN-a polje se ne nudi; potvrda tada ide bez njega. */}
+              {k.pinRequired && (
+                <TextInput w={120} placeholder="PIN" inputMode="numeric" aria-label={`PIN vozača za nalog ${k.number}`} value={pins[k.shipmentId] ?? ''} onChange={(e) => setPins({ ...pins, [k.shipmentId]: e.currentTarget.value })} />
+              )}
+              <ActionButton primary onClick={() => run(() => api<QueueEntry>('POST', '/kiosk/confirm', { shipmentId: k.shipmentId, pin: k.pinRequired ? (pins[k.shipmentId] ?? '') : '' }), (r) => `Redni broj ${r.queueNumber}.`)}>
                 Potvrđujem podatke
               </ActionButton>
               <span className="muted">{k.pinRequired ? 'PIN vozača se ne prikazuje; demo PIN-ovi su u README-u.' : 'Vozač nema PIN.'}</span>
