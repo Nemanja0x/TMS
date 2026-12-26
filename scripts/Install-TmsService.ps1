@@ -5,7 +5,9 @@
   Pokrenuti kao administrator, posle objave servisa u ciljni folder (web ekrani + servis):
     .\scripts\Publish-Tms.ps1 -Output C:\TMS
   Podešavanja se upisuju u C:\TMS\appsettings.Production.json (videti docs/postavljanje-windows.md).
-  NAPOMENA: skripta nije isprobana na Windows Serveru u okviru izrade; proveriti je na probnoj mašini.
+  Posle registracije proveriti instalaciju skriptom Test-TmsService.ps1.
+  Skripta se pri svakoj izmeni proverava na Windows Serveru 2025 (posao „Windows" u .github/workflows/ci.yml); na serveru
+  naručioca je prvi put treba proći na probnoj mašini.
 #>
 param(
   [string]$InstallPath = 'C:\TMS',
