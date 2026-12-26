@@ -36,16 +36,20 @@ Svaka tačka na kojoj servis dodiruje spoljni svet je interfejs (port) u `src/Tm
 
 | Port | Šta predstavlja | Simulacija | Produkcija |
 |---|---|---|---|
-| `IPresetController` | računari protoka na rukama | `SimulatedPresetController` | `OpcUaPresetController` – **nije napisan** |
-| `ITankGauging` | merenje nivoa (TIS/TGS) | `SimulatedTankGauging` | `OpcUaTankGauging` – **nije napisan** |
+| `IPresetController` | računari protoka na rukama | `SimulatedPresetController` | `OpcUaPresetController` – napisan, **proveren samo nad probnim serverom** |
+| `ITankGauging` | merenje nivoa (TIS/TGS) | `SimulatedTankGauging` | `OpcUaTankGauging` – isto |
 | `IErpGateway` | knjiženje u SAP | `SimulatedErpGateway` | `SapErpGateway` – **nije napisan** |
-| `IFieldDevices` | rampe, semafori, displej | `SimulatedFieldDevices` | `OpcUaFieldDevices` – **nije napisan** |
+| `IFieldDevices` | rampe, semafori, čitači, kamera | `SimulatedFieldDevices` | `OpcUaFieldDevices` – napisan, **proveren samo nad probnim serverom** |
 | `IDocumentPrinter` | štampa | `SimulatedDocumentPrinter` | `NetworkDocumentPrinter` – **nije napisan** |
-| `IRailScale` | železnička vaga | `SimulatedRailScale` | `OpcUaRailScale` – **nije napisan** (masa se može uneti ručno) |
+| `IRailScale` | železnička vaga | `SimulatedRailScale` | `OpcUaRailScale` – isto kao ostali OPC UA adapteri (masa se može uneti i ručno) |
 
 Skladište (`ITmsStore`) se bira nezavisno od režima integracije, podešavanjem `Persistence:Provider`: `Memory` (`InMemoryStore`) ili `Postgres` (`EfStore`).
 
-Produkcioni adapteri su mesta za priključenje: dok nisu napisani, poziv vraća jasnu grešku (HTTP 501), a ne lažni uspeh. Događaji sa opreme (kartice, LPR, merni listići) ulaze kroz `FieldEventService` / `IFieldEvents`, isto u oba režima.
+Adapteri koji nisu napisani su mesta za priključenje: poziv vraća jasnu grešku (HTTP 501), a ne lažni uspeh. Događaji sa opreme (kartice, LPR, merni listići) ulaze kroz `FieldEventService` / `IFieldEvents`, isto u oba režima.
+
+**Sistem automatike (OPC UA).** Četiri priključka (računari protoka, rezervoari, uređaji na terenu, vaga) dele jednu OPC UA vezu, koja se otvara čim je bar jedan od njih u produkciji (`Integration:OpcUa:EndpointUrl`). Veza se sama vraća posle prekida, merni listić se potvrđuje automatici tek kada je proknjižen, a kada veze nema ili automatika ne osvežava podatke, servis ne odobrava i ne meri, i to pokaže operateru u gornjoj traci. Adrese signala se zadaju u podešavanjima, pa spisak adresa sa terminala znači popunjavanje mape, ne nov razvoj. Redosled razmene sa računarom protoka je pretpostavljen i nije proveren nad automatikom terminala. Sve je opisano u `docs/opc-ua.md`, zajedno sa spiskom signala za inženjere automatike.
+
+**Proba bez opreme.** `tools/Tms.PlantEmulator` je probni OPC UA server koji glumi automatiku (isti signali, potvrda komande, točenje, listić, kvarovi po komandi): `dotnet run --project tools/Tms.PlantEmulator -- --port 4840`. To je druga vrsta simulacije od one ugrađene u servis: ovde servis radi produkcionim adapterom i pravim protokolom, a simuliran je samo sagovornik.
 
 Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistemu automatike. Ovaj servis odobrava i evidentira; ne zamenjuje PLC.
 
@@ -104,7 +108,8 @@ Ekrani za istoriju izmena i merenja rezervoara nisu napravljeni; podaci su dostu
 - `Tms.Api` – HTTP API i Swagger. Služi i web ekrane, iz foldera `wwwroot` u koji ih gradi `Tms.Web`.
 - `Tms.Web` – web ekrani: React, TypeScript, Vite, Mantine. Koriste samo `/api`. Videti „Web ekrani".
 - `Tms.Kiosk` – kiosk za vozače: posebna aplikacija (React, TypeScript, Vite), gradi se u `wwwroot/kiosk`. Videti „Kiosk za vozače".
-- `tests/Tms.Tests` – xUnit: pravila domena, korisnici i celi tokovi nad simuliranom opremom, isti testovi nad oba skladišta.
+- `tools/Tms.PlantEmulator` – probni OPC UA server za probu veze sa automatikom bez opreme; nije deo paketa servisa.
+- `tests/Tms.Tests` – xUnit: pravila domena, korisnici i celi tokovi nad simuliranom opremom, isti testovi nad oba skladišta; OPC UA veza i adapteri nad probnim serverom.
 - `.github/workflows/ci.yml` – automatska provera pri svakom slanju koda: Linux sa PostgreSQL-om i Windows.
 - `scripts/`, `docs/postavljanje-windows.md` – pravljenje paketa, registracija Windows servisa, provera instalacije (`Test-TmsService.ps1`) i uputstvo za postavljanje.
 
@@ -191,7 +196,7 @@ Rad na kiosku (potreban Node.js 22): `npm run dev` u `src/Tms.Kiosk` (kiosk na h
 
 ## Šta nije urađeno
 
-- Produkcioni adapteri (OPC UA, SAP, štampa, vaga) – videti tabelu portova.
+- Produkcioni adapteri za SAP i štampu – videti tabelu portova. OPC UA adapteri su napisani, ali nisu provereni nad automatikom terminala: adrese signala i redosled razmene sa računarom protoka čekaju spisak adresa (videti `docs/opc-ua.md`, „Poznata ograničenja”).
 - Kiosk za vozače: širi obim (izbor jezika, bezbednosno obaveštenje, položaj u redu i poziv, listić, preuzimanje dokumenata), čitač kartica preko automatike. Razlozi odbijanja stižu od servisa kao tekst na srpskom; za više jezika treba da stižu kao oznake. Kiosk je proveren u pregledaču Chrome sa simuliranim čitačem i sa čitačem oponašanim brzim kucanjem; nije proveren na stvarnom uređaju sa ekranom na dodir i pravim čitačem.
 - Ekrani za istoriju izmena i za merenja rezervoara kroz vreme (podaci postoje i dostupni su preko API-ja).
 - Bezbednost: ograničenje broja pokušaja prijave po adresi (sada samo po korisničkom imenu); ekran za pregled prijava i odjava (podaci su dostupni preko API-ja).
