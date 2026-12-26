@@ -3,11 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { Burger, Loader, Menu, Modal } from '@mantine/core'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { api } from '../api/client'
-import type { Lookups } from '../api/types'
+import type { AutomationStatus, Lookups } from '../api/types'
 import { useAuth, useMe } from '../auth/context'
 import { PasswordForm } from '../auth/PasswordForm'
 import { LookupsContext } from '../lib/lookups'
-import { fieldDevicesSimulated } from '../lib/modes'
+import { fieldDevicesSimulated, usesAutomation } from '../lib/modes'
 import { Brand } from './Brand'
 import { ThemeSwitch } from './ThemeSwitch'
 
@@ -58,6 +58,10 @@ export function Shell() {
   // Na uskom ekranu se meni otvara dugmetom; izbor stavke ga zatvara.
   const [navOpen, setNavOpen] = useState(false)
   const lookups = useQuery({ queryKey: ['lookups'], queryFn: () => api<Lookups>('GET', '/lookups'), staleTime: Infinity })
+  // Veza sa sistemom automatike: pita se samo kada servis radi sa pravom automatikom, a ispisuje samo kada nešto nije u redu.
+  const automation = useQuery({ queryKey: ['automation'], queryFn: () => api<AutomationStatus>('GET', '/integration/automation'), enabled: usesAutomation(system), refetchInterval: 5000 })
+  const link = automation.data
+  const linkProblem = !link?.enabled ? null : link.state !== 'Connected' ? 'Automatika: nema veze' : !link.dataAlive ? 'Automatika: podaci stoje' : null
 
   const shown = (item: NavItem) => (!item.only || (item.only === 'devices' ? fieldDevicesSimulated(system) : !!system?.simulation)) && (!item.permission || can(item.permission))
   const under = (item: NavItem) => pathname === item.to || pathname.startsWith(item.to + '/')
@@ -99,6 +103,11 @@ export function Shell() {
           })}
         </nav>
         <div className="top-right">
+          {linkProblem && (
+            <span className="mode down" role="status" title={link?.problem ?? undefined}>
+              {linkProblem}
+            </span>
+          )}
           <span className={system?.simulation ? 'mode' : 'mode prod'} title={mode}>
             {mode}
           </span>

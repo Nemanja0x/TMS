@@ -61,3 +61,46 @@ describe('meni', () => {
     expect(document.querySelector('[role="menu"]')).toHaveTextContent('Olga Operater, Operater')
   })
 })
+
+describe('veza sa sistemom automatike', () => {
+  const status = { enabled: true, state: 'Connected', endpoint: 'opc.tcp://pcs7:4840', sinceUtc: null, problem: null, dataAlive: true, ports: ['FieldDevices'] }
+  function open(automation: unknown, mode: Partial<Mode> = { simulation: true, fieldDevices: 'Production' }) {
+    const calls = serve({ 'GET /lookups': () => emptyLookups, 'GET /integration/automation': () => automation })
+    openScreen(
+      <Route element={<Shell />}>
+        <Route path="pregled" element={<p>ekran</p>} />
+      </Route>,
+      { path: '/pregled', ...mode },
+    )
+    return calls
+  }
+
+  it('prekid veze se vidi u traci, sa razlogom', async () => {
+    open({ ...status, state: 'Disconnected', dataAlive: false, problem: 'Nema veze sa sistemom automatike. Povezivanje nije uspelo: server nije odgovorio na vreme.' })
+    const alert = await screen.findByRole('status')
+    expect(alert).toHaveTextContent('Automatika: nema veze')
+    expect(alert).toHaveAttribute('title', 'Nema veze sa sistemom automatike. Povezivanje nije uspelo: server nije odgovorio na vreme.')
+  })
+
+  it('server odgovara, ali automatika ne osvežava podatke: i to je upozorenje', async () => {
+    open({ ...status, dataAlive: false, problem: 'Automatika ne osvežava podatke već 22 s (brojač Plant.Heartbeat stoji).' })
+    const alert = await screen.findByRole('status')
+    expect(alert).toHaveTextContent('Automatika: podaci stoje')
+    expect(alert).toHaveAttribute('title', 'Automatika ne osvežava podatke već 22 s (brojač Plant.Heartbeat stoji).')
+  })
+
+  it('dok je veza u redu, u traci ne piše ništa o njoj', async () => {
+    const calls = open(status)
+    await screen.findByText('ekran')
+    await waitFor(() => expect(calls.some((c) => c.path === '/integration/automation')).toBe(true))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('u simulaciji se za vezu i ne pita', async () => {
+    const calls = open(status, { simulation: true })
+    await screen.findByText('ekran')
+    await new Promise((r) => setTimeout(r, 30))
+    expect(calls.some((c) => c.path === '/integration/automation')).toBe(false)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+})

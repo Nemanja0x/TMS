@@ -39,6 +39,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/integration/automation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Infrastructure.OpcUa.OpcUaStatusInfo"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/routes": {
         parameters: {
             query?: never;
@@ -5460,15 +5495,16 @@ export interface components {
             /** Format: double */
             unassignedL: number;
             /** Format: double */
-            measuredL: number;
+            measuredL?: number | null;
             /** Format: double */
-            levelMm: number;
+            levelMm?: number | null;
             /** Format: double */
-            temperatureC: number;
+            temperatureC?: number | null;
             /** Format: double */
-            differenceL: number;
+            differenceL?: number | null;
             /** Format: int32 */
             openSublots: number;
+            measurementError?: string | null;
         };
         "Tms.Application.TankSnapshotRow": {
             /** Format: int32 */
@@ -6296,6 +6332,16 @@ export interface components {
             /** Format: int32 */
             resultSeconds: number;
             demoCards: components["schemas"]["Tms.Infrastructure.KioskCard"][];
+        };
+        "Tms.Infrastructure.OpcUa.OpcUaStatusInfo": {
+            enabled: boolean;
+            state: string;
+            endpoint: string;
+            /** Format: date-time */
+            sinceUtc?: string | null;
+            problem?: string | null;
+            dataAlive: boolean;
+            ports: string[];
         };
         "Tms.Infrastructure.Simulation.DeviceEvent": {
             /** Format: date-time */

@@ -60,6 +60,26 @@ describe('ekran Zalihe i poravnanje', () => {
     expect((await rowWith(/^Rezervoari/, 'R-2')).getByText('800')).toBeInTheDocument()
   })
 
+  it('rezervoar bez merenja ostaje u pregledu sa knjiženim stanjem i razlogom; poravnanje mu se ne nudi', async () => {
+    const reason = 'Merenje rezervoara R-2 nije dostupno: signal Level ima kvalitet BadSensorFailure.'
+    open({ 'GET /stock/tanks': () => [data.tanks[0], { ...data.tanks[1], measuredL: null, levelMm: null, temperatureC: null, differenceL: null, measurementError: reason }] })
+    const row = await rowWith(/^Rezervoari/, 'R-2')
+    expect(row.getByText('50.000')).toBeInTheDocument()
+    expect(row.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(`Merenje nije dostupno za: R-2. ${reason} Knjiženo stanje je prikazano`)
+    // Rezervoar čije merenje radi se poravnava kao i inače.
+    expect((await rowWith(/^Rezervoari/, 'R-1')).getByRole('button', { name: 'Gubitak' })).toBeInTheDocument()
+  })
+
+  it('kada nema nijednog merenja (prekid veze sa automatikom), pregled i dalje pokazuje knjiženo stanje', async () => {
+    const reason = 'Merenje rezervoara R-1 nije dostupno. Nema veze sa sistemom automatike.'
+    open({ 'GET /stock/tanks': () => data.tanks.map((t) => ({ ...t, measuredL: null, levelMm: null, temperatureC: null, differenceL: null, measurementError: reason })) })
+    expect((await rowWith(/^Rezervoari/, 'R-1')).getByText('50.000')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Merenja rezervoara trenutno nisu dostupna. Knjiženo stanje je prikazano')
+    expect(screen.getByRole('alert')).toHaveAttribute('title', reason)
+    expect(screen.queryByRole('button', { name: 'Gubitak' })).not.toBeInTheDocument()
+  })
+
   it('gubitak ide na aktivan sublot sa najviše robe, na teret interne kompanije', async () => {
     const calls = open({ 'POST /stock/reconcile/loss': () => ({}) })
     const user = userEvent.setup()

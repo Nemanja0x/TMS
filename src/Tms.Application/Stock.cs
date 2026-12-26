@@ -3,8 +3,9 @@ using Tms.Domain.Rules;
 
 namespace Tms.Application;
 
+/// <param name="MeasurementError">Zašto merenja nema (merač ili veza sa automatikom); tada su izmerene vrednosti i razlika prazne, a knjiženo stanje i dalje važi.</param>
 public record TankOverview(int TankId, string Name, int MaterialId, string Material, decimal CapacityL, bool InService,
-    decimal BookedL, decimal UnassignedL, decimal MeasuredL, decimal LevelMm, decimal TemperatureC, decimal DifferenceL, int OpenSublots);
+    decimal BookedL, decimal UnassignedL, decimal? MeasuredL, decimal? LevelMm, decimal? TemperatureC, decimal? DifferenceL, int OpenSublots, string? MeasurementError = null);
 
 /// <summary>Upravljanje zalihama: sublot-ovi, knjiženje, poravnanje (3.8).</summary>
 public class StockService
@@ -113,11 +114,15 @@ public class StockService
         var result = new List<TankOverview>();
         foreach (var tank in _store.Set<Tank>().OrderBy(t => t.Id).ToList())
         {
-            var reading = await _gauging.ReadAsync(tank, ct);
+            // Merenje koje trenutno nije dostupno (neispravan merač, prekid veze sa automatikom) ne sakriva knjiženo stanje:
+            // rezervoar ostaje u pregledu bez izmerenih vrednosti, sa razlogom.
+            TankReading? reading = null; string? error = null;
+            try { reading = await _gauging.ReadAsync(tank, ct); }
+            catch (TmsException ex) when (ex.StatusCode == 503) { error = ex.Message; }
             var booked = Booked(tank.Id); var unassigned = Unassigned(tank.Id);
             result.Add(new TankOverview(tank.Id, tank.Name, tank.MaterialId, _store.Find<Material>(tank.MaterialId)?.Name ?? "-", tank.CapacityL, tank.InService,
-                booked, unassigned, reading.VolumeL, reading.LevelMm, reading.TemperatureC, reading.VolumeL - (booked - unassigned),
-                _store.Set<Sublot>().Count(s => s.TankId == tank.Id && !s.Closed)));
+                booked, unassigned, reading?.VolumeL, reading?.LevelMm, reading?.TemperatureC, reading is null ? null : reading.VolumeL - (booked - unassigned),
+                _store.Set<Sublot>().Count(s => s.TankId == tank.Id && !s.Closed), error));
         }
         return result;
     }
