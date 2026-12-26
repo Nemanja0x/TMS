@@ -2,7 +2,9 @@
 
 Servis je .NET 8 aplikacija koja radi kao Windows servis, a podatke čuva u PostgreSQL-u instaliranom na istoj ili drugoj mašini. Docker nije potreban.
 
-**Šta je provereno, a šta nije.** Izgradnja, testovi i pravljenje paketa za Windows proveravaju se automatski na GitHub-u (posao „Windows" u `.github/workflows/ci.yml`). Sama instalacija na Windows Serveru po ovom uputstvu **nije isprobana**; prvi put je treba proći na probnoj mašini.
+**Šta je provereno, a šta nije.** Pri svakoj izmeni se na GitHub-u automatski (posao „Windows" u `.github/workflows/ci.yml`) prolaze koraci 2 do 5 ovog uputstva, na mašini sa Windows Serverom 2025, u Windows PowerShell-u 5.1 i nad PostgreSQL-om 17: izgradnja, testovi, pravljenje paketa, baza, podešavanja, registracija servisa, odgovor ekrana i API-ja, i pokretanje servisa dok baza još nije dostupna. Jednom je (decembar 2026) na istoj mašini provereno i sledeće: ponovno pokretanje servisa čuva podatke, posle nasilnog prekida procesa Windows sam vraća servis, a ekrani rade u Edge-u i Firefox-u nad tako instaliranim servisom.
+
+Na serveru naručioca instalacija **nije isprobana**. Tamo treba proveriti ono što ova mašina ne pokazuje: HTTPS posrednik (odeljak 6), zaštitni zid i pristup sa radnih stanica, nalog pod kojim servis radi ako nije `LocalSystem`, i pravo ponovno pokretanje mašine.
 
 ## 1. Preduslovi
 
@@ -78,7 +80,15 @@ U PowerShell-u pokrenutom kao administrator:
 .\scripts\Install-TmsService.ps1 -InstallPath C:\TMS -Url http://localhost:5080
 ```
 
-Skripta registruje servis `TMS`, podešava automatsko pokretanje i ponovno pokretanje posle pada.
+Skripta registruje servis `TMS`, podešava automatsko pokretanje i ponovno pokretanje posle pada. Posle nje proveriti instalaciju:
+
+```
+.\scripts\Test-TmsService.ps1 -Url http://localhost:5080
+```
+
+Provera ništa ne menja: gleda da li servis radi, da li ekrani i API odgovaraju i da li API bez prijave odbija pristup. Sa `-AdminPassword` proverava i prijavu korisnika `admin`.
+
+**Pokretanje posle ponovnog pokretanja mašine.** Servis sme da krene pre baze: Windows-u se javlja odmah, a zahteve počinje da prima tek kada pripremi bazu. Dok baza nije dostupna pokušava ponovo na 5 sekundi i to upisuje u dnevnik; ako se baza ne javi za 120 sekundi (`Persistence:StartupWaitSeconds`), servis se gasi sa greškom, a Windows ga pokreće ponovo (posle 5 s, 30 s, pa na svakih 60 s). Ručno pokretanje zato nije potrebno ni kada PostgreSQL kasni. Greška koja nije nedostupna baza (pogrešna lozinka, neispravna migracija) se ne ponavlja u istom pokretanju; razlog je u dnevniku događaja Windows-a (Application; izvori `Tms.Api`, `TMS` i `.NET Runtime`), gde servis upisuje upozorenja i greške.
 
 ## 6. HTTPS
 

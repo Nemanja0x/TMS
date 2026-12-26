@@ -103,7 +103,7 @@ Ekrani za istoriju izmena i merenja rezervoara nisu napravljeni; podaci su dostu
 - `Tms.Web` – web ekrani: React, TypeScript, Vite, Mantine. Koriste samo `/api`. Videti „Web ekrani".
 - `tests/Tms.Tests` – xUnit: pravila domena, korisnici i celi tokovi nad simuliranom opremom, isti testovi nad oba skladišta.
 - `.github/workflows/ci.yml` – automatska provera pri svakom slanju koda: Linux sa PostgreSQL-om i Windows.
-- `scripts/`, `docs/postavljanje-windows.md` – pravljenje paketa, registracija Windows servisa i uputstvo za postavljanje.
+- `scripts/`, `docs/postavljanje-windows.md` – pravljenje paketa, registracija Windows servisa, provera instalacije (`Test-TmsService.ps1`) i uputstvo za postavljanje.
 
 ## Web ekrani
 
@@ -184,7 +184,7 @@ Persistence__Provider=Postgres
 ConnectionStrings__Tms=Host=localhost;Database=tms;Username=tms;Password=...
 ```
 
-(ili ista podešavanja u `appsettings.Production.json`). Tabele se prave pri pokretanju, primenom migracija; to se isključuje sa `Persistence:AutoMigrate=false`, a migracije se tada primenjuju ručno:
+(ili ista podešavanja u `appsettings.Production.json`). Servis pri pokretanju čeka bazu koja se još nije javila (najviše `Persistence:StartupWaitSeconds` sekundi, podrazumevano 120), pa sme da krene pre PostgreSQL-a; HTTP otvara tek kada je baza pripremljena. Tabele se prave pri pokretanju, primenom migracija; to se isključuje sa `Persistence:AutoMigrate=false`, a migracije se tada primenjuju ručno:
 
 ```
 dotnet tool install --global dotnet-ef --version 8.0.11

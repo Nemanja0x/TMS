@@ -42,25 +42,13 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 });
 builder.Services.AddTmsApplication();
 builder.Services.AddTmsInfrastructure(builder.Configuration);
+// Priprema skladišta (migracije baze, početni podaci, prvi administrator) radi pri pokretanju, pre otvaranja HTTP-a; videti StartupInitializer.
+builder.Services.AddHostedService<StartupInitializer>();
 
 var app = builder.Build();
 var modes = app.Services.GetRequiredService<IntegrationModes>();
 var apiKeys = app.Configuration.GetSection("Security:ApiKeys").Get<List<ApiKeyEntry>>() ?? new();
 
-// Priprema skladišta (migracije baze), početni podaci, prvi administrator i usklađivanje simulacije sa stanjem skladišta.
-await app.Services.GetRequiredService<IStoreBootstrap>().InitializeAsync();
-using (var scope = app.Services.CreateScope())
-{
-    var store = scope.ServiceProvider.GetRequiredService<ITmsStore>();
-    await store.BeginAsync();
-    var fresh = !store.Set<Company>().Any() && app.Configuration.GetValue("Seed:Demo", true);
-    if (fresh) SeedData.Run(scope.ServiceProvider);
-    if (modes.AnySimulated) SimulationBootstrap.Sync(scope.ServiceProvider, fresh);
-    var generated = scope.ServiceProvider.GetRequiredService<UserService>().EnsureInitialSetup(app.Configuration["Security:InitialAdminPassword"]);
-    await store.CommitAsync();
-    if (generated is not null)
-        app.Logger.LogWarning("Kreiran je početni korisnik 'admin' sa lozinkom: {Password}  (prikazuje se samo sada; promenite je posle prve prijave)", generated);
-}
 app.Logger.LogInformation("Skladište: {Store}", string.Equals(app.Configuration["Persistence:Provider"], "Postgres", StringComparison.OrdinalIgnoreCase) ? "PostgreSQL" : "memorija");
 foreach (var (port, mode) in modes.Ports)
     app.Logger.LogInformation("Port {Port}: {Mode}", port, mode == IntegrationMode.Simulation ? "SIMULACIJA" : "PRODUKCIJA");
