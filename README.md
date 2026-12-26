@@ -107,10 +107,15 @@ Ekrani za istoriju izmena i merenja rezervoara nisu napravljeni; podaci su dostu
 
 ## Web ekrani
 
-Ekrani za operatere i administratore su u `src/Tms.Web` (React). Preneti su sa ranijih ekrana u običnom JavaScript-u bez promene izgleda i toka rada; raniji ekrani su uklonjeni. Kiosk za vozače je posebna aplikacija i nije deo ovoga.
+Ekrani za operatere i administratore su u `src/Tms.Web` (React). Tok rada je prenet sa ranijih ekrana u običnom JavaScript-u, koji su uklonjeni; izgled je nov. Kiosk za vozače je posebna aplikacija i nije deo ovoga.
 
 - Ekrani: Pregled pretakališta, Nalozi, Red čekanja, Monitor za vozače, Zalihe i poravnanje, Porudžbine, Master podaci, Dnevnik, Korisnici i role (samo uz pravo upravljanja korisnicima).
 - Probni alati postoje samo u simulaciji: **Simulator** dok je bar jedan priključak simuliran, **Tok vozila** dok su simulirani uređaji na terenu (`FieldDevices`). Sa pravim uređajima Tok vozila ne postoji, jer bi ručno slao njihove događaje pravom sistemu.
+- Meni je u gornjoj traci: dnevni rad je uvek vidljiv, a ostalo je u grupama **Roba** (Zalihe i poravnanje, Porudžbine) i **Sistem** (Master podaci, Simulator, Dnevnik, Korisnici i role). Lozinka i odjava su pod imenom korisnika.
+- **Dve teme**, svetla i tamna, biraju se prekidačem u gornjoj traci. Izbor se pamti u pregledaču (po računaru i pregledaču, ne po korisniku). Monitor za vozače je taman u obe teme.
+- Pregled pretakališta je tabla sa redom po mestu. Uz ruku se ispisuje samo ono što odstupa (isključena) ili se dešava (točenje, komora koja po planu sledi); uobičajeno stanje se ne ispisuje. Pored table su vozila koja čekaju poziv i vozila koja su pozvana ili na ostrvima.
+- Na ekranu Nalozi se izabrani nalog otvara pored liste, a ne preko nje.
+- Slova (Manrope) se isporučuju uz ekrane, pa izgled ne zavisi od pristupa internetu.
 - Servis ih služi sa svoje adrese (`/`). Sačuvane adrese ranijih ekrana (`/#nalozi`) i privremene adrese `/app/...` vode na iste ekrane.
 
 Rad na ekranima (potreban Node.js 22):

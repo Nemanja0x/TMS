@@ -1,112 +1,201 @@
-/* Raspored i boje. Dugmad, polja, prozori i poruke su Mantine komponente; njihov izgled se podešava u theme.ts. */
-:root{--ink:#16202a;--muted:#5d6b78;--line:#d9dfe5;--bg:#f3f5f7;--card:#fff;--side:#101a24;--accent:#0b6e4f;--warn:#b45309;--bad:#b42318;--control:#fff1dc;--radius:8px}
+/* Raspored i boje ekrana. Dugmad, polja, prozori i poruke su Mantine komponente; njihov izgled se podešava u theme.ts. */
+
+/* Boje imaju vrednost za svaku temu; ekrani koriste samo ove promenljive, nikad boju napisanu na licu mesta. */
+:root{
+  --ink:#1a2230;--muted:#5a6577;--line:#e2e6ed;--bg:#f2f4f8;--surface:#fff;--subtle:#f5f6fa;--neutral-bg:#eceff4;
+  --pri:#2a50c8;--pri-ink:#fff;--pri-bg:#e8eefc;
+  --ok:#136c43;--ok-bg:#e0f3e9;--warn:#8f5200;--warn-bg:#fcefd8;--bad:#b3261e;--bad-bg:#fde7e4;--bad-line:#e6b5b1;
+  --stop:#cf3b33;--go:#2fae6e;--control:#fff4dd;
+  --shadow:0 1px 2px rgba(26,34,48,.05),0 8px 24px rgba(26,34,48,.06);--lift:0 1px 2px rgba(26,34,48,.16);
+  --radius:16px
+}
+:root[data-mantine-color-scheme=dark]{
+  --ink:#e9edf3;--muted:#9da8b8;--line:#2e3847;--bg:#141922;--surface:#1c232e;--subtle:#232b38;--neutral-bg:#2a3341;
+  --pri:#9db4ff;--pri-ink:#121a30;--pri-bg:#26335a;
+  --ok:#7fdcae;--ok-bg:#173a2b;--warn:#f2c078;--warn-bg:#40321a;--bad:#ff9d94;--bad-bg:#472320;--bad-line:#7a3b37;
+  --stop:#ef6258;--go:#54cf90;--control:#3a301c;
+  --shadow:none;--lift:0 1px 2px rgba(0,0,0,.4)
+}
 body{background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45}
-.shell{display:flex;min-height:100vh}
+.shell{display:flex;flex-direction:column;min-height:100vh}
 .center{min-height:60vh;display:grid;place-items:center}
 
-/* Meni */
-aside{width:218px;flex:none;background:var(--side);color:#c9d3dc;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
-.brand{padding:18px 18px 14px;font-size:22px;font-weight:700;color:#fff;letter-spacing:.04em}
-.brand small{display:block;font-size:11px;font-weight:400;color:#8ea0b0;letter-spacing:0}
-aside nav{flex:1;overflow:auto;padding:6px 8px}
-aside nav a{display:block;padding:8px 12px;border-radius:6px;color:inherit;text-decoration:none;margin-bottom:2px}
-aside nav a:hover{background:#1b2a38;color:#fff}
-aside nav a.on{background:var(--accent);color:#fff}
-.side-foot{padding:12px 14px;border-top:1px solid #22313f;font-size:12px}
-.mode{padding:6px 8px;border-radius:6px;background:#3b2a06;color:#ffd58a;font-weight:600}
-.mode.prod{background:#0d3324;color:#9ce6c4}
-.user{margin-top:10px;color:#c9d3dc}.user strong{display:block;color:#fff}.user .row{margin-top:8px}
-.side-btn{font:inherit;font-size:12px;background:#1b2a38;border:1px solid #2c3e50;color:#c9d3dc;border-radius:6px;padding:4px 9px;cursor:pointer}
-.side-btn:hover{border-color:#9aa7b3}
-.side-btn:focus-visible,aside nav a:focus-visible,.data a:focus-visible{outline:2px solid #2a7de1;outline-offset:1px}
+/* Gornja traka: znak, meni, režim rada, tema, korisnik */
+.top{position:sticky;top:0;z-index:100;background:var(--surface);border-bottom:1px solid var(--line);padding:10px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 2px}
+.brand{display:flex;align-items:center;gap:10px;margin-right:18px}
+.brand-mark{width:30px;height:30px;flex:none;border-radius:10px;background:var(--pri);color:var(--pri-ink);display:flex;align-items:center;justify-content:center}
+.brand-name{font-size:18px;font-weight:800;letter-spacing:.02em;line-height:1.15}
+.brand-name small{display:block;font-size:12px;font-weight:500;letter-spacing:0;color:var(--muted)}
+.top-nav{display:flex;flex-wrap:wrap;align-items:center;gap:2px}
+.top-nav a,.nav-group{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:0;border-radius:999px;background:none;color:var(--muted);font:inherit;font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer}
+.top-nav a:hover,.nav-group:hover{background:var(--neutral-bg);color:var(--ink)}
+.top-nav a.on,.nav-group.on{background:var(--pri-bg);color:var(--pri);font-weight:700}
+.top-right{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.mode{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 11px;border-radius:999px;font-size:12.5px;font-weight:700;background:var(--warn-bg);color:var(--warn)}
+.mode.prod{background:var(--ok-bg);color:var(--ok)}
+.user-btn{display:flex;align-items:center;gap:8px;padding:2px 8px 2px 2px;border:0;border-radius:999px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.user-btn:hover{background:var(--neutral-bg)}
+.avatar{width:30px;height:30px;flex:none;border-radius:50%;background:var(--pri-bg);color:var(--pri);font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.user-name{display:flex;flex-direction:column;line-height:1.2}
+.user-name strong{font-weight:700}.user-name small{font-size:12px;color:var(--muted)}
+.burger{display:none}
+.top-nav a:focus-visible,.nav-group:focus-visible,.user-btn:focus-visible,.tab:focus-visible,.data a:focus-visible,.icon-btn:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
 
 /* Ekran */
-main{flex:1;min-width:0;padding:0 26px 40px}
-.page-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 0 14px;flex-wrap:wrap}
-.page-actions{display:flex;gap:8px;flex-wrap:wrap}
+main{flex:1;min-width:0;padding:0 24px 40px}
+.page-header{display:flex;align-items:center;gap:10px 20px;padding:22px 0 16px;flex-wrap:wrap}
+.page-header .tabs{margin-bottom:0}
+.page-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 .page-error{margin-top:20px}
-h1{font-size:22px;margin:0}
-h2{font-size:15px;margin:0 0 10px}
-h3{font-size:13px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:16px}
+h1{font-size:24px;font-weight:800;letter-spacing:-.01em;margin:0}
+h2{font-size:15px;font-weight:800;margin:0 0 10px}
+h3{font-size:14px;font-weight:700;margin:16px 0 8px}
+a{color:var(--pri)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin-bottom:16px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .muted{color:var(--muted)}
 .empty{color:var(--muted);padding:14px 4px}
-.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.tabs{display:inline-flex;flex-wrap:wrap;gap:2px;max-width:100%;padding:4px;margin-bottom:14px;background:var(--neutral-bg);border-radius:18px}
+.tab{padding:5px 13px;border:0;border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected=true]{background:var(--surface);color:var(--ink);font-weight:700;box-shadow:var(--lift)}
 
 /* Tabele */
 .scroll{overflow-x:auto}
-table.data{font-size:14px}
-table.data th{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap}
+table.data{font-size:14px;--table-border-color:var(--line)}
+table.data th{font-size:12.5px;color:var(--muted);font-weight:600;white-space:nowrap}
 table.data td{vertical-align:top}
 table.data .num{text-align:right;font-variant-numeric:tabular-nums}
 table.data tr.control td{background:var(--control)}
 table.data tr.dim td{color:var(--muted)}
+table.data tr.selected td{background:var(--pri-bg)}
 .nowrap td,.nowrap th{white-space:nowrap}
-.data a{color:var(--accent)}
+.data a{color:var(--pri);font-weight:700}
+.sub{display:block;font-size:12.5px;color:var(--muted)}
 
-/* Oznake statusa */
-.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:#e7ecf0;color:#34424f;white-space:nowrap}
-.pill.ok{background:#d9f2e6;color:#0b5c41}.pill.warn{background:#ffeccc;color:#8a4a04}.pill.bad{background:#fde0dc;color:#8f1b12}.pill.info{background:#dce9fb;color:#174a8b}
+/* Oznake statusa i tablica vozila */
+.pill{display:inline-block;padding:3px 11px;border-radius:999px;font-size:12.5px;font-weight:700;background:var(--neutral-bg);color:var(--muted);white-space:nowrap}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.warn{background:var(--warn-bg);color:var(--warn)}.pill.bad{background:var(--bad-bg);color:var(--bad)}.pill.info{background:var(--pri-bg);color:var(--pri)}
+.plate{display:inline-block;padding:1px 8px;border:1.5px solid var(--ink);border-radius:7px;font-size:13px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
 
 /* Forme */
-.mantine-InputWrapper-label{font-size:12px;font-weight:400;color:var(--muted);margin-bottom:4px}
-.mantine-InputWrapper-description{font-size:12px;color:var(--muted);margin-top:2px}
+.mantine-InputWrapper-label{font-size:12.5px;font-weight:500;color:var(--muted);margin-bottom:4px}
+.mantine-InputWrapper-description{font-size:12.5px;color:var(--muted);margin-top:2px}
 form.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
 form.f .wide{grid-column:1/-1}
 form.f .check{padding-top:26px}
 .json textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
 .kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0}
 .kv dt{color:var(--muted)}.kv dd{margin:0}
-.detail-actions{margin:14px 0}
 .notice-list{margin:6px 0 0;padding-left:18px}
 .prompt-label{white-space:pre-wrap}
 
-/* Monitor za vozače */
-.board{background:#0d141b;color:#e9eef2;border-radius:10px;padding:20px;overflow-x:auto}
+/* Monitor za vozače: tabla za veliki ekran u čekaonici, tamna u obe teme */
+.board{background:#0f151d;color:#e9edf3;border-radius:var(--radius);padding:22px;overflow-x:auto}
 .board table{border-collapse:collapse;width:100%}
-.board th,.board td{text-align:left;padding:7px 10px;border-bottom:1px solid #22313f;vertical-align:top}
-.board th{font-size:12px;color:#8ea0b0;font-weight:600;white-space:nowrap}
+.board th,.board td{text-align:left;padding:8px 10px;border-bottom:1px solid #2a3442;vertical-align:top}
+.board th{font-size:12.5px;color:#9da8b8;font-weight:600;white-space:nowrap}
 .board td{font-size:18px}
-.board .msg{background:#3b2a06;color:#ffd58a;padding:10px 14px;border-radius:8px;margin-bottom:14px;font-size:16px}
+.board .msg{background:#40321a;color:#f2c078;padding:10px 14px;border-radius:12px;margin-bottom:14px;font-size:16px}
 .board tr.Called td{color:#63e0a4}
-.board tr.Waiting td{color:#ffd58a}
+.board tr.Waiting td{color:#f2c078}
 
 /* Tok vozila i simulator */
 .problems{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-pre.payload{background:#f3f5f7;border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto;font-size:12px;max-height:260px;margin:0}
+pre.payload{background:var(--subtle);border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto;font-size:12px;max-height:260px;margin:0}
 
 /* Prava uloge */
 .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:6px 16px}
 
 /* Prijava */
-.login{position:fixed;inset:0;background:var(--side);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
-.login-box{background:#fff;border-radius:10px;padding:8px 26px 26px;width:min(380px,100%);display:grid;gap:14px}
+.login{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+.login-box{background:var(--surface);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow);padding:26px;width:min(390px,100%);display:grid;gap:14px}
 .login-box.wide{width:min(520px,100%)}
-.login-box .brand{color:var(--ink);padding:18px 0 4px}.login-box .brand small{color:var(--muted)}
-.login-box p{margin:0}
+.login-box .brand{margin:0 0 6px}
+.login-box .brand-mark{width:38px;height:38px;border-radius:12px}
+.login-box .brand-name{font-size:20px}
+.login-box h2,.login-box p{margin:0}
 .login-error{color:var(--bad);min-height:20px}
 
-@media (max-width:860px){.shell{flex-direction:column}aside{width:100%;height:auto;position:static}aside nav{display:flex;flex-wrap:wrap}main{padding:0 14px 30px}}
-
-/* Dugmad: obična debljina slova, kao na starim ekranima */
-.mantine-Button-root{font-weight:400}
-
+/* Dugmad */
+.mantine-Button-root{font-weight:600}
+/* U tamnoj temi je glavna boja svetla, pa tekst i znak na njoj moraju biti tamni; Mantine to ne menja sam po temi. */
+.mantine-Button-root[data-variant=filled]{--button-color:var(--mantine-primary-color-contrast)!important}
+.mantine-Checkbox-root{--checkbox-icon-color:var(--mantine-primary-color-contrast)!important}
 /* Dugme za radnju koja briše ili prekida */
-.mantine-Button-root.danger{color:var(--bad);border-color:#e8b4ae}
+.mantine-Button-root.danger{color:var(--bad);border-color:var(--bad-line)}
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:none;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer}
+.icon-btn:hover{background:var(--neutral-bg);color:var(--ink)}
 
 /* Prozori */
-.mantine-Modal-title{font-weight:700;font-size:15px}
+.mantine-Modal-title{font-weight:800;font-size:16px}
 
-/* Pregled pretakališta i red čekanja */
+/* Mreže kartica i traka napretka */
 .grid{display:grid;gap:16px}
-.g2{grid-template-columns:repeat(auto-fit,minmax(360px,1fr))}
-.g4{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
-.bar{height:8px;background:#e3e8ed;border-radius:4px;overflow:hidden;min-width:80px}
-.bar i{display:block;height:100%;background:var(--accent)}
-.bay h2{display:flex;justify-content:space-between;align-items:center}
-.lights{display:flex;gap:10px;font-size:12px;color:var(--muted);font-weight:400}
-.light{display:inline-block;width:11px;height:11px;border-radius:50%;background:#c4332a;margin-right:4px;vertical-align:-1px}
-.light.Green{background:#1faa6c}
-.arm{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line)}
-.arm .bar{grid-column:1/-1;margin-top:4px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr))}
+.bar{height:8px;background:var(--neutral-bg);border-radius:999px;overflow:hidden;min-width:80px}
+.bar i{display:block;height:100%;background:var(--pri);border-radius:999px}
+
+/* Pregled pretakališta: tabla sa redom po mestu, pored nje red čekanja */
+.overview{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+/* position: skriveni natpisi za čitače ekrana ostaju unutar table i kad se ona pomera vodoravno. */
+.places{position:relative;flex:5 1 700px;min-width:0;padding:0;overflow-x:auto}
+.places-in{min-width:880px}
+.place-head,.place{display:grid;grid-template-columns:140px 220px minmax(0,1fr);padding:6px 8px}
+.place-head{padding-top:11px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.place-head>div{padding:0 12px}
+.place{border-top:1px solid var(--line)}
+.place>div{padding:8px 12px}
+.place h2{margin:0;font-size:17px;line-height:1.25}
+.lights{display:flex;gap:10px;padding-top:4px;font-size:12.5px;color:var(--muted)}
+.light{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--stop);margin-right:5px}
+.light.Green{background:var(--go)}
+.place-vehicles{display:flex;flex-direction:column;align-items:flex-start;gap:7px}
+.place-vehicle{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px}
+.place .arms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:2px 4px}
+.arm{min-width:0;display:flex;flex-direction:column;padding:6px 10px 8px;border-radius:12px;font-size:13px}
+.arm.live{background:var(--pri-bg)}
+.arm.planned{background:var(--subtle)}
+.arm-product{color:var(--muted)}
+.arm-note{font-weight:600}
+.arm-off{font-weight:700;color:var(--bad)}
+.arm-qty{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;padding-top:4px}
+.arm-qty strong{font-size:20px;font-weight:800;line-height:1.2;color:var(--pri);font-variant-numeric:tabular-nums}
+.arm-qty span{font-size:12.5px;color:var(--muted);white-space:nowrap}
+.arm .bar{min-width:0;margin:5px 0 8px;background:var(--surface)}
+.arm-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px}
+.side{flex:1 1 250px;min-width:0}
+.side .card p{margin:0;font-size:13px}
+.queue-list{list-style:none;margin:0;padding:0}
+.queue-list li{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.queue-list li>div{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;font-size:13px}
+.queue-no{flex:none;width:28px;height:28px;border-radius:50%;background:var(--neutral-bg);color:var(--muted);font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center}
+
+/* Nalozi: lista levo, izabrani nalog desno */
+.split{display:flex;gap:20px;align-items:flex-start}
+.split-list{flex:1 1 0;min-width:0;padding:8px 10px}
+.split.open .split-list{flex:0 0 430px}
+.detail{flex:1 1 0;min-width:0}
+.detail-head{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-bottom:12px;padding-right:38px}
+.detail-head h2{margin:0;font-size:22px;letter-spacing:-.01em}
+.detail-head .icon-btn{position:absolute;top:0;right:0}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px 16px;margin:0}
+.facts dt{font-size:12.5px;color:var(--muted)}
+.facts dd{margin:0;font-weight:600}
+.detail-actions{margin:16px 0 6px}
+.detail-tabs{margin-top:14px}
+.detail-tabs .count{margin-left:6px;color:var(--muted);font-weight:500}
+.detail-panel{padding-top:10px}
+
+@media (max-width:1100px){.split.open .split-list{display:none}}
+@media (max-width:900px){
+  .top{padding:10px 14px}
+  .burger{display:inline-flex;margin-left:auto}
+  .top-nav{display:none;order:3;width:100%;flex-direction:column;align-items:stretch}
+  .top.nav-open .top-nav{display:flex}
+  .top-right{order:4;width:100%;margin-left:0;justify-content:space-between}
+  .top:not(.nav-open) .top-right{display:none}
+  .top-nav a,.nav-group{justify-content:space-between}
+  main{padding:0 14px 30px}
+}

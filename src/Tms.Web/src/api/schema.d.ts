@@ -2645,7 +2645,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["__f__AnonymousType10_2_Tms.Domain.QueueSettings_System.Collections.Generic.IEnumerable_1___f__AnonymousType11_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType12_5_System.Int32_System.Int32_System.Int32_System.String_System.Int32_____"];
+                        "application/json": components["schemas"]["__f__AnonymousType10_2_Tms.Domain.QueueSettings_System.Collections.Generic.IEnumerable_1___f__AnonymousType11_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType12_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String_____"];
                     };
                 };
             };
@@ -6273,11 +6273,11 @@ export interface components {
             } | null;
             simulation: boolean;
         };
-        "__f__AnonymousType10_2_Tms.Domain.QueueSettings_System.Collections.Generic.IEnumerable_1___f__AnonymousType11_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType12_5_System.Int32_System.Int32_System.Int32_System.String_System.Int32_____": {
+        "__f__AnonymousType10_2_Tms.Domain.QueueSettings_System.Collections.Generic.IEnumerable_1___f__AnonymousType11_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType12_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String_____": {
             settings?: components["schemas"]["Tms.Domain.QueueSettings"] | null;
-            entries?: components["schemas"]["__f__AnonymousType11_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType12_5_System.Int32_System.Int32_System.Int32_System.String_System.Int32___"][] | null;
+            entries?: components["schemas"]["__f__AnonymousType11_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType12_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String___"][] | null;
         };
-        "__f__AnonymousType11_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType12_5_System.Int32_System.Int32_System.Int32_System.String_System.Int32___": {
+        "__f__AnonymousType11_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType12_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String___": {
             entry?: components["schemas"]["Tms.Domain.QueueEntry"] | null;
             shipmentNumber?: string | null;
             shipmentStatus?: string | null;
@@ -6285,9 +6285,9 @@ export interface components {
             bay?: string | null;
             /** Format: int32 */
             progress: number;
-            plan?: components["schemas"]["__f__AnonymousType12_5_System.Int32_System.Int32_System.Int32_System.String_System.Int32_"][] | null;
+            plan?: components["schemas"]["__f__AnonymousType12_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String_"][] | null;
         };
-        "__f__AnonymousType12_5_System.Int32_System.Int32_System.Int32_System.String_System.Int32_": {
+        "__f__AnonymousType12_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String_": {
             /** Format: int32 */
             compartmentNo: number;
             /** Format: int32 */
@@ -6297,6 +6297,9 @@ export interface components {
             arm?: string | null;
             /** Format: int32 */
             armId: number;
+            /** Format: double */
+            quantity?: number | null;
+            status?: string | null;
         };
         "__f__AnonymousType13_1_System.String_": {
             message?: string | null;

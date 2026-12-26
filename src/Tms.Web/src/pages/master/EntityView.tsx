@@ -7,6 +7,7 @@ import { ActionButton } from '../../components/ActionButton'
 import { DataTable } from '../../components/DataTable'
 import { FieldForm } from '../../components/FieldForm'
 import { PageState } from '../../components/PageState'
+import { TabBar } from '../../components/TabBar'
 import { PageHeader } from '../../layout/PageHeader'
 import { useLookups } from '../../lib/lookups'
 import { Cancelled, confirmAction } from '../../lib/prompts'
@@ -102,15 +103,7 @@ export function MasterDataPage() {
   const [params, setParams] = useSearchParams()
   const requested = params.get('vrsta')
   const key: MasterKey = isMasterKey(requested) ? requested : 'companies'
-  const tabs = (
-    <div className="tabs" role="tablist">
-      {MASTER_KEYS.map((k) => (
-        <Button key={k} role="tab" aria-selected={k === key} variant={k === key ? 'filled' : 'default'} color={k === key ? '#16202a' : undefined} onClick={() => setParams({ vrsta: k })}>
-          {defs[k].title}
-        </Button>
-      ))}
-    </div>
-  )
+  const tabs = <TabBar tabs={MASTER_KEYS.map((k) => [k, defs[k].title] as const)} value={key} onChange={(k) => setParams({ vrsta: k })} />
   // Svaka vrsta ima svoj spisak i svoju formu, pa se pri promeni kartice ekran pravi iznova.
   return <EntityView key={key} pageTitle="Master podaci i oprema" def={defs[key]} tabs={tabs} />
 }

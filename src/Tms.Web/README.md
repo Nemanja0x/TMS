@@ -2,7 +2,7 @@
 
 React 19, TypeScript, Vite, [Mantine](https://mantine.dev) (kontrole, prozori, obaveštenja), TanStack Query (čitanje podataka), React Router. Ekrani koriste samo `/api` servisa `Tms.Api`.
 
-Ekrani su preneti sa ranijih (običan JavaScript, uklonjeni) **bez promene izgleda i toka rada**; izgled se menja posebno. Kiosk za vozače je posebna aplikacija.
+Tok rada je prenet sa ranijih ekrana (običan JavaScript, uklonjeni); izgled je nov i ima svetlu i tamnu temu. Kiosk za vozače je posebna aplikacija.
 
 ## Komande
 
@@ -21,17 +21,27 @@ Potreban je Node.js 22.
 
 - `src/api` – `client.ts` je jedini ulaz ka `/api` (kolačić prijave, zaglavlje `X-Tms-Client`, greške kao `ApiError`). `schema.d.ts` se pravi iz Swagger opisa i ne menja se ručno. `types.ts` daje kratka imena tipovima i opisuje odgovore koje Swagger ne opisuje.
 - `src/auth` – prijava, obavezna promena lozinke, stanje prijave.
-- `src/layout` – okvir: meni, korisnik, režim rada.
-- `src/components` – delovi koje koriste svi ekrani: `DataTable`, `FieldForm` (forma iz opisa polja), `RowsEditor` (unos redova), `ActionButton`, `Pill`, `PageState` (učitavanje i greška prvog čitanja), `CommitNumberInput` (broj koji se čuva na kraju unosa).
+- `src/layout` – okvir: gornja traka sa menijem (`Shell`), znak (`Brand`), izbor teme (`ThemeSwitch`), naslov strane (`PageHeader`).
+- `src/components` – delovi koje koriste svi ekrani: `DataTable`, `FieldForm` (forma iz opisa polja), `RowsEditor` (unos redova), `ActionButton`, `Pill`, `PageState` (učitavanje i greška prvog čitanja), `CommitNumberInput` (broj koji se čuva na kraju unosa), `TabBar` (kartice za izbor vrste).
 - `src/lib` – `useRun` (izvrši radnju, javi ishod, osveži podatke), `prompts` (pitanje i potvrda u prozoru aplikacije), `format` (brojevi, vreme, statusi), `lookups` (šifarnici), `live` (osvežavanje na 2 sekunde), `modes` (da li su uređaji na terenu simulirani), `legacyAddress` (sačuvane adrese ranijih ekrana), `useRunWithOverride` (radnja koju servis može da blokira, uz premošćenje sa razlogom), `notify`.
 - `src/test` – okvir za testove ekrana: lažni servis (`serve`) i prikaz ekrana kao da je korisnik prijavljen (`openScreen`).
 - `src/pages` – ekrani, folder po ekranu. `pages/master/entities.tsx` opisuje porudžbine i master podatke (kolone, polja forme, početne vrednosti); `EntityView` iz tog opisa pravi tabelu i formu, pa nova vrsta zapisa traži samo nov opis.
-- `src/app.css` – raspored i boje, preneti sa ranijih ekrana.
+- `src/theme.ts` – izgled Mantine komponenti u obe teme (boje, zaobljenost, slova).
+- `src/app.css` – raspored i boje ekrana. Boje su promenljive sa vrednošću za svaku temu (`--ink`, `--surface`, `--pri`...).
 - `public/.gitkeep` – prazan fajl koji se pri izgradnji kopira u `wwwroot`, da taj folder postoji i u repozitorijumu (ostatak je izgrađen paket i ne čuva se).
+
+## Izgled i teme
+
+- Tema (svetla ili tamna) je na `<html data-mantine-color-scheme>`; bira se u gornjoj traci i pamti u pregledaču pod ključem `tms-tema`.
+- Boju nikad ne pisati na licu mesta (ni u CSS-u ekrana, ni u `style`, ni u `color="..."`): koristiti promenljive iz `app.css`, jer samo one imaju vrednost za obe teme. Nova boja se dodaje na oba mesta na vrhu `app.css`.
+- Zajednički oblici su klase u `app.css`: `card` (površina), `pill` (status, uz `ok` / `warn` / `bad` / `info`), `plate` (tablica vozila), `tabs` i `tab` (kroz `TabBar`), `sub` (sitniji drugi red u ćeliji), `bar` (napredak).
+- U tamnoj temi je glavna boja svetla, pa je tekst na njoj taman; to je za dugmad i polja za potvrdu rešeno u `app.css`. Novu Mantine komponentu u glavnoj boji proveriti u obe teme.
+- Slova su `@fontsource-variable/manrope` (npm paket); fajlovi slova ulaze u izgrađene ekrane.
+- Ekran proveriti u obe teme i na užem prozoru: ispod 1100 px otvoren nalog zamenjuje listu, ispod 900 px meni se otvara dugmetom.
 
 ## Dodavanje ekrana
 
-1. Napraviti `src/pages/<ime>/`, dodati rutu u `src/App.tsx` i stavku menija u `src/layout/Shell.tsx`.
+1. Napraviti `src/pages/<ime>/`, dodati rutu u `src/App.tsx` i stavku menija u `src/layout/Shell.tsx` (u `MAIN` za dnevni rad, inače u grupu u `GROUPS`).
 2. Podatke čitati kroz `useQuery`; dok ih nema prikazati `PageState`. Radnje izvršavati kroz `useRun`, koji javlja ishod i osvežava sve što je na ekranu.
 3. Koristiti zajedničke delove: `DataTable`, `FieldForm`, `RowsEditor`, `ActionButton`, `ask` / `confirmAction`, `notifyOk` / `notifyError`, Mantine `Modal`.
 4. Test ekrana pisati sa `serve` i `openScreen` iz `src/test/host.tsx`.
@@ -63,3 +73,5 @@ Za one koji su radili na ranijim ekranima:
 - Na ekranu Tok vozila je izabrana kartica u adresi (`?kartica=`). Uneti PIN ostaje u polju dok se strana osvežava.
 - Na ekranu Simulator primer naloga iz ERP-a ostaje isti dok se ne pošalje (stari ekran je pri svakom osvežavanju pravio nov), pa se može menjati bez žurbe.
 - Tok vozila postoji samo dok su uređaji na terenu u simulaciji; raniji ekran je bio dostupan uvek.
+- Meni je gore, u dve grupe; nalog se otvara pored liste; Pregled je tabla sa redom po mestu i ne ispisuje „spremna“ uz ruku.
+- Sa Pregleda se nalog otvara klikom na njegov broj.

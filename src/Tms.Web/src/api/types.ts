@@ -99,7 +99,8 @@ export type QueueRow = {
   bay: string | null
   /** Utovarenost naloga u procentima. */
   progress: number
-  plan: { compartmentNo: number; segmentNumber: number; sequence: number; arm: string; armId: number }[]
+  /** Plan ruku po komorama; `quantity` i `status` su naručena količina i stanje segmenta koji se toči u tu komoru. */
+  plan: { compartmentNo: number; segmentNumber: number; sequence: number; arm: string; armId: number; quantity: number | null; status: string | null }[]
 }
 
 export type QueueView = { settings: QueueSettings; entries: QueueRow[] }

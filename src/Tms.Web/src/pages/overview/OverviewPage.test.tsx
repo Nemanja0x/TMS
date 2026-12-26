@@ -25,23 +25,25 @@ const arms = [
 const queue = { settings: {}, entries: [entry(1, 'Loading', 1), entry(2, 'Waiting', 2, 'ostrvo zauzeto'), entry(3, 'Waiting', null)] }
 const sim = { settings: {}, events: [], erpMessages: [], runs: [], lights: [{ bayId: 1, bay: 'A1L', entry: 'Red', exit: 'Green' }, { bayId: 2, bay: 'A2D', entry: 'Green', exit: 'Red' }, { bayId: 9, bay: 'IST-1', entry: 'Red', exit: 'Red' }] }
 
-const card = async (name: string) => (await screen.findByRole('heading', { name: new RegExp(`^${name}`) })).closest('.card') as HTMLElement
+const place = async (name: string) => (await screen.findByRole('heading', { name })).closest('.place') as HTMLElement
 
 describe('ekran Pregled pretakališta', () => {
   it('ostrvo prikazuje vozilo, stanje ruku i točenje u toku', async () => {
     serve({ 'GET /loading/arms': () => arms, 'GET /queue': () => queue, 'GET /sim': () => sim })
     openScreen(<Route path="pregled" element={<OverviewPage />} />, { path: '/pregled', lookups })
-    const a1 = within(await card('A1L'))
+    const a1 = within(await place('A1L'))
     expect(a1.getByText('NI 101-AA')).toBeInTheDocument()
     expect(a1.getByText('Utovar u toku')).toBeInTheDocument()
-    expect(a1.getByText('2.000 / 8.000 L')).toBeInTheDocument()
+    expect(a1.getByText('2.000')).toBeInTheDocument()
+    expect(a1.getByText('/ 8.000 L')).toBeInTheDocument()
     expect(a1.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25')
+    // Odstupanje se ispisuje; uobičajeno stanje (spremna) se ne vidi, ali ga čitač ekrana izgovara.
     expect(a1.getByText('isključena')).toBeInTheDocument()
     // Vozilo koje čeka nije na ostrvu, čak i kada mu je ostrvo već određeno.
-    const a2 = within(await card('A2D'))
+    const a2 = within(await place('A2D'))
     expect(a2.getByText('Slobodno')).toBeInTheDocument()
     expect(a2.getByText('spremna')).toBeInTheDocument()
-    const unloading = within(await card('IST-1'))
+    const unloading = within(await place('IST-1'))
     expect(unloading.getByText('Istovarno mesto')).toBeInTheDocument()
     expect(unloading.getByText('sva roba')).toBeInTheDocument()
     // Semafore imaju samo utovarna ostrva za autocisterne.
@@ -53,15 +55,36 @@ describe('ekran Pregled pretakališta', () => {
     serve({ 'GET /loading/arms': () => arms, 'GET /queue': () => queue, 'GET /sim': () => sim })
     openScreen(<Route path="pregled" element={<OverviewPage />} />, { path: '/pregled', lookups })
     const waiting = within((await screen.findByRole('heading', { name: 'Čekaju na poziv (2)' })).closest('.card') as HTMLElement)
-    expect(waiting.getAllByRole('row')).toHaveLength(3)
+    expect(waiting.getAllByRole('listitem')).toHaveLength(2)
     expect(waiting.getByText('ostrvo zauzeto')).toBeInTheDocument()
     expect(waiting.queryByText('NI 101-AA')).not.toBeInTheDocument()
+  })
+
+  it('ruka pokazuje komoru koja se toči i komore koje po planu tek slede', async () => {
+    const plan = [
+      { compartmentNo: 1, segmentNumber: 1, sequence: 1, arm: 'A1L-1', armId: 11, quantity: 8000, status: 'Active' },
+      { compartmentNo: 2, segmentNumber: 2, sequence: 2, arm: 'A1L-2', armId: 12, quantity: 6000, status: 'Pending' },
+      { compartmentNo: 3, segmentNumber: 3, sequence: 3, arm: 'A1L-2', armId: 12, quantity: 5000, status: 'Done' },
+    ]
+    const loading = { ...entry(1, 'Loading', 1), plan }
+    const state = [
+      { ...arms[0], authorization: { shipmentId: 101, segmentNumber: 1 } },
+      { arm: arm(12, 1, 'A1L-2'), live: null, authorization: null },
+    ]
+    serve({ 'GET /loading/arms': () => state, 'GET /queue': () => ({ settings: {}, entries: [loading] }), 'GET /sim': () => sim })
+    openScreen(<Route path="pregled" element={<OverviewPage />} />, { path: '/pregled', lookups })
+    const a1 = within(await place('A1L'))
+    expect(a1.getByText('komora 1')).toBeInTheDocument()
+    expect(a1.getByText('komora 2, 6.000 L')).toBeInTheDocument()
+    // Natočena komora više nije u planu ruke.
+    expect(a1.queryByText(/komora 3/)).not.toBeInTheDocument()
+    expect(a1.getByRole('link', { name: 'U-000001' })).toHaveAttribute('href', '/nalozi/101')
   })
 
   it('prekid točenja se šalje za tu ruku', async () => {
     const calls = serve({ 'GET /loading/arms': () => arms, 'GET /queue': () => queue, 'GET /sim': () => sim, 'POST /loading/abort': () => null })
     openScreen(<Route path="pregled" element={<OverviewPage />} />, { path: '/pregled', lookups })
-    await userEvent.setup().click(within(await card('A1L')).getByRole('button', { name: 'Prekini' }))
+    await userEvent.setup().click(within(await place('A1L')).getByRole('button', { name: 'Prekini' }))
     expect(await screen.findByText('Poslat prekid.')).toBeInTheDocument()
     expect(calls.find((c) => c.method === 'POST')).toMatchObject({ path: '/loading/abort', body: { armId: 11, reason: 'operater' } })
   })
@@ -69,14 +92,14 @@ describe('ekran Pregled pretakališta', () => {
   it('mešovito, sa pravim uređajima na terenu: semafori iz simulatora se ne prikazuju', async () => {
     const calls = serve({ 'GET /loading/arms': () => arms, 'GET /queue': () => queue, 'GET /sim': () => sim })
     openScreen(<Route path="pregled" element={<OverviewPage />} />, { path: '/pregled', lookups, simulation: true, fieldDevices: 'Production' })
-    expect(within(await card('A1L')).queryByText('ulaz')).not.toBeInTheDocument()
+    expect(within(await place('A1L')).queryByText('ulaz')).not.toBeInTheDocument()
     expect(calls.map((c) => c.path)).not.toContain('/sim')
   })
 
   it('u produkciji nema simulatora, pa ni semafora ni poziva ka njemu', async () => {
     const calls = serve({ 'GET /loading/arms': () => arms, 'GET /queue': () => queue })
     openScreen(<Route path="pregled" element={<OverviewPage />} />, { path: '/pregled', lookups, simulation: false })
-    expect(within(await card('A1L')).queryByText('ulaz')).not.toBeInTheDocument()
+    expect(within(await place('A1L')).queryByText('ulaz')).not.toBeInTheDocument()
     expect(calls.map((c) => c.path)).not.toContain('/sim')
   })
 })

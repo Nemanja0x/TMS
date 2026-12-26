@@ -1,6 +1,6 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, Loader, Modal, NativeSelect } from '@mantine/core'
+import { Button, Loader, Modal, NativeSelect, Tabs } from '@mantine/core'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api } from '../../api/client'
 import type { ErpPosting, LogEntry, RailSummary, Segment, ShipmentDetail, ShipmentStatus, TankMeasurement, Transaction } from '../../api/types'
@@ -14,8 +14,9 @@ import { useRun } from '../../lib/useRun'
 import { useRunWithOverride } from '../../lib/useRunWithOverride'
 import { DeviationText } from './DeviationText'
 import { RailPanel } from './RailPanel'
+import { SHIPMENT_TABS } from './tabs'
 
-/** Nalog otvoren sa liste; adresa nosi broj naloga, pa se može poslati kolegi ili osvežiti. */
+/** Nalog otvoren sa liste, pored nje; adresa nosi broj naloga, pa se može poslati kolegi ili osvežiti. */
 export function ShipmentDetailRoute() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -23,8 +24,42 @@ export function ShipmentDetailRoute() {
   const list = { pathname: '/nalozi', search: params.toString() }
   const shipmentId = Number(id)
   if (!Number.isInteger(shipmentId) || shipmentId <= 0) return <Navigate to={list} replace />
-  return <ShipmentDetailModal id={shipmentId} onClose={() => navigate(list)} />
+  return <ShipmentDetailPanel key={shipmentId} id={shipmentId} onClose={() => navigate(list)} />
 }
+
+const CloseIcon = () => (
+  <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+    <path d="M1.5 1.5l9 9m0-9l-9 9" />
+  </svg>
+)
+
+/** Izabrani nalog na ekranu Nalozi: stoji pored liste, pa lista ostaje vidljiva dok se radi sa nalogom. */
+function ShipmentDetailPanel({ id, onClose }: { id: number; onClose: () => void }) {
+  const [params, setParams] = useSearchParams()
+  const detail = useQuery({ queryKey: ['shipment', id], queryFn: () => api<ShipmentDetail>('GET', '/shipments/' + id) })
+  const s = detail.data?.shipment
+  // Nalog otvoren sa drugog ekrana (npr. sa Pregleda) može biti druge vrste od liste; lista tada prelazi na njegovu vrstu.
+  const type = s?.type
+  const listed = params.get('vrsta') ?? 'TruckLoading'
+  useEffect(() => {
+    if (type && type !== listed) setParams({ vrsta: type }, { replace: true })
+  }, [type, listed, setParams])
+  return (
+    <section className="card detail" aria-label={s ? `Nalog ${s.number}` : 'Nalog'}>
+      <div className="detail-head">
+        <h2>{s ? s.number : 'Nalog'}</h2>
+        {s && <StatusPill status={s.status} />}
+        {s && <span className="muted">{SHIPMENT_TABS.find(([key]) => key === s.type)?.[1]}</span>}
+        <button type="button" className="icon-btn" aria-label="Zatvori nalog" title="Zatvori nalog" onClick={onClose}>
+          <CloseIcon />
+        </button>
+      </div>
+      {detail.isPending ? <Loader size="sm" /> : detail.isError ? <>Greška pri učitavanju: {detail.error.message}</> : <ShipmentDetailBody d={detail.data} onClose={onClose} />}
+    </section>
+  )
+}
+
+/** Isti nalog u prozoru, za ekrane sa kojih se nalog samo pogleda (red čekanja, tok vozila). */
 
 export function ShipmentDetailModal({ id, onClose }: { id: number; onClose: () => void }) {
   const detail = useQuery({ queryKey: ['shipment', id], queryFn: () => api<ShipmentDetail>('GET', '/shipments/' + id) })
@@ -203,12 +238,12 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
   return (
     <div>
       {s.errorText && <Pill tone="bad">{s.errorText}</Pill>}
-      <dl className="kv">
+      <dl className="facts">
         {facts.map(([label, value]) => (
-          <Fragment key={label}>
+          <div key={label}>
             <dt>{label}</dt>
             <dd>{value}</dd>
-          </Fragment>
+          </div>
         ))}
       </dl>
       <div className="row detail-actions">
@@ -238,7 +273,15 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
         )}
       </div>
       {isRail && (rail.isPending ? <Loader size="sm" /> : rail.isError ? <div className="empty">Greška pri učitavanju: {rail.error.message}</div> : <RailPanel shipment={s} rail={rail.data} />)}
-      <h3>Segmenti</h3>
+      <Tabs defaultValue="segments" className="detail-tabs">
+        <Tabs.List>
+          <Tabs.Tab value="segments">Segmenti</Tabs.Tab>
+          <Tabs.Tab value="transactions">Transakcije ({d.transactions.length})</Tabs.Tab>
+          <Tabs.Tab value="documents">Dokumenti ({d.documents.length})</Tabs.Tab>
+          {d.erp.length > 0 && <Tabs.Tab value="erp">ERP poruke ({d.erp.length})</Tabs.Tab>}
+          <Tabs.Tab value="log">Dnevnik naloga</Tabs.Tab>
+        </Tabs.List>
+        <Tabs.Panel value="segments" className="detail-panel">
       <DataTable<Segment>
         rows={segments}
         rowKey={(x) => x.number}
@@ -256,7 +299,8 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
           { title: 'Status', render: (x) => <StatusPill status={x.status} /> },
         ]}
       />
-      <h3>Transakcije</h3>
+        </Tabs.Panel>
+        <Tabs.Panel value="transactions" className="detail-panel">
       <DataTable<Transaction>
         rows={d.transactions}
         rowKey={(t) => t.id}
@@ -284,7 +328,8 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
           },
         ]}
       />
-      <h3>Dokumenti</h3>
+        </Tabs.Panel>
+        <Tabs.Panel value="documents" className="detail-panel">
       {d.documents.length > 0 ? (
         <div className="row">
           {d.documents.map((x) => (
@@ -296,9 +341,9 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
       ) : (
         <div className="empty">Nema dokumenata.</div>
       )}
-      {d.erp.length > 0 && (
-        <>
-          <h3>ERP poruke</h3>
+        </Tabs.Panel>
+        {d.erp.length > 0 && (
+          <Tabs.Panel value="erp" className="detail-panel">
           <DataTable<ErpPosting>
             rows={d.erp}
             rowKey={(p) => p.id}
@@ -319,9 +364,9 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
               },
             ]}
           />
-        </>
-      )}
-      <h3>Dnevnik naloga</h3>
+          </Tabs.Panel>
+        )}
+        <Tabs.Panel value="log" className="detail-panel">
       <DataTable<LogEntry>
         rows={d.log}
         rowKey={(l) => l.id}
@@ -331,6 +376,8 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
           { title: 'Operater', render: (l) => l.operator || '–' },
         ]}
       />
+        </Tabs.Panel>
+      </Tabs>
     </div>
   )
 }

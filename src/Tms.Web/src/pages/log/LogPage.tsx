@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { Button } from '@mantine/core'
 import { useSearchParams } from 'react-router'
 import { api } from '../../api/client'
 import type { LogEntry } from '../../api/types'
 import { DataTable } from '../../components/DataTable'
 import { PageState } from '../../components/PageState'
+import { TabBar } from '../../components/TabBar'
 import { PageHeader } from '../../layout/PageHeader'
 import { dt } from '../../lib/format'
 
@@ -29,13 +29,7 @@ export function LogPage() {
   return (
     <>
       <PageHeader title="Dnevnik događaja" />
-      <div className="tabs" role="tablist">
-        {CATEGORIES.map(([key, label]) => (
-          <Button key={key} role="tab" aria-selected={key === category} variant={key === category ? 'filled' : 'default'} color={key === category ? '#16202a' : undefined} onClick={() => setParams(key ? { kategorija: key } : {})}>
-            {label}
-          </Button>
-        ))}
-      </div>
+      <TabBar tabs={CATEGORIES} value={category ?? ''} onChange={(key) => setParams(key ? { kategorija: key } : {})} />
       {log.data ? (
         <div className="card">
           <DataTable<LogEntry>
