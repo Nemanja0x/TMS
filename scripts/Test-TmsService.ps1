@@ -27,14 +27,13 @@ function Check([string]$Name, [scriptblock]$Test) {
   }
 }
 
-Check "Windows servis $ServiceName radi" { (Get-Service -Name $ServiceName).Status -eq 'Running' }
-
-# Servis posle pokretanja primenjuje migracije baze, pa prvi odgovor može da kasni.
+# Servis posle pokretanja primenjuje migracije baze, pa prvi odgovor može da kasni; čeka se najviše $WaitSeconds sekundi.
 $deadline = (Get-Date).AddSeconds($WaitSeconds)
 $system = $null
 while (-not $system -and (Get-Date) -lt $deadline) {
   try { $system = Invoke-RestMethod "$Url/api/system" -TimeoutSec 5 } catch { Start-Sleep -Seconds 2 }
 }
+Check "Windows servis $ServiceName radi" { (Get-Service -Name $ServiceName).Status -eq 'Running' }
 Check "API odgovara ($Url/api/system)" { $null -ne $system }
 if ($system) {
   $ports = ($system.ports.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ', '
