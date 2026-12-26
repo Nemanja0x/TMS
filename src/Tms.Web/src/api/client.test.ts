@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, setAuthHandlers } from './client'
+import { api, ApiError, isMachineCode, setAuthHandlers } from './client'
 
 const respond = (status: number, body?: unknown) => vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(body === undefined ? null : typeof body === 'string' ? body : JSON.stringify(body), { status }))
 
@@ -56,5 +56,9 @@ describe('api', () => {
     respond(403, { error: 'Nemate pravo na ovu radnju.' })
     await expect(api('DELETE', '/shipments/1')).rejects.toBeInstanceOf(ApiError)
     expect(passwordChangeRequired).toHaveBeenCalledOnce()
+  })
+  it('oznake za program se razlikuju od razloga za čoveka', () => {
+    for (const code of ['OVERRIDE_REQUIRED', 'PASSWORD_CHANGE_REQUIRED', 'PIN_INVALID', 'PIN_LOCKED']) expect(isMachineCode(code)).toBe(true)
+    for (const reason of ['Vozaču je istekao ADR.', 'ADR', 'T13', 'NI 123-AA', 'Vozilo je blokirano']) expect(isMachineCode(reason)).toBe(false)
   })
 })

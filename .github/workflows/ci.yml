@@ -30,7 +30,9 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: src/Tms.Web/package-lock.json
+          cache-dependency-path: |
+            src/Tms.Web/package-lock.json
+            src/Tms.Kiosk/package-lock.json
       - name: Web ekrani - zavisnosti
         working-directory: src/Tms.Web
         run: npm ci --no-audit --no-fund
@@ -43,6 +45,25 @@ jobs:
       - name: Web ekrani - testovi
         working-directory: src/Tms.Web
         run: npm test
+      # Kiosk za vozače je posebna aplikacija (src/Tms.Kiosk); tipove API-ja uzima iz src/Tms.Web/src/api/schema.d.ts,
+      # pa se ne prevodi ako se API promeni a kiosk ne uskladi.
+      - name: Kiosk - zavisnosti
+        working-directory: src/Tms.Kiosk
+        run: npm ci --no-audit --no-fund
+      - name: Kiosk - provera koda (oxlint)
+        working-directory: src/Tms.Kiosk
+        run: npm run lint
+      - name: Kiosk - tipovi i izgradnja
+        working-directory: src/Tms.Kiosk
+        run: npm run build
+      - name: Kiosk - testovi
+        working-directory: src/Tms.Kiosk
+        run: npm test
+      - name: Obe aplikacije su u paketu servisa (redosled izgradnje nije bitan)
+        run: |
+          test -f src/Tms.Api/wwwroot/index.html && test -f src/Tms.Api/wwwroot/kiosk/index.html
+          (cd src/Tms.Web && npm run build)
+          test -f src/Tms.Api/wwwroot/kiosk/index.html || { echo "::error::Izgradnja web ekrana je obrisala kiosk iz wwwroot."; exit 1; }
       - name: Izgradnja
         run: dotnet build -c Release
       - name: Testovi (memorija i PostgreSQL)
@@ -80,7 +101,9 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: src/Tms.Web/package-lock.json
+          cache-dependency-path: |
+            src/Tms.Web/package-lock.json
+            src/Tms.Kiosk/package-lock.json
       - name: Pokreni PostgreSQL koji postoji na mašini
         shell: pwsh
         run: |
@@ -97,7 +120,7 @@ jobs:
         run: dotnet build -c Release
       - name: Testovi
         run: dotnet test -c Release --no-build --logger "console;verbosity=normal"
-      - name: Objava za Windows (web ekrani + servis, provera da se paket pravi)
+      - name: Objava za Windows (web ekrani + kiosk + servis, provera da se paket pravi)
         shell: pwsh
         run: ./scripts/Publish-Tms.ps1 -Output publish
       # Instalacija po uputstvu (docs/postavljanje-windows.md), u Windows PowerShell-u 5.1 kakav je na serveru: baza, podešavanja,
@@ -120,13 +143,13 @@ jobs:
             ConnectionStrings = @{ Tms = 'Host=localhost;Database=tms;Username=tms;Password=Proba-Baze-2026' }
             Integration = @{ Mode = 'Simulation' }
             Seed = @{ Demo = $false }
-            Security = @{ InitialAdminPassword = 'ProbnaLozinka-2026' }
+            Security = @{ InitialAdminPassword = 'ProbnaLozinka-2026'; ApiKeys = @(@{ Name = 'kiosk-proba'; Key = 'Proba-Kljuc-Kioska-2026'; Permissions = @('kiosk') }) }
             Swagger = @{ Enabled = $false }
           }
           $settings | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 (Join-Path $install 'appsettings.Production.json')
           try {
             ./scripts/Install-TmsService.ps1 -InstallPath $install -Url http://localhost:5080
-            ./scripts/Test-TmsService.ps1 -AdminPassword 'ProbnaLozinka-2026'
+            ./scripts/Test-TmsService.ps1 -AdminPassword 'ProbnaLozinka-2026' -KioskKey 'Proba-Kljuc-Kioska-2026'
             Write-Host '--- Pokretanje dok baza nije dostupna'
             Stop-Service TMS
             Stop-Service $pg

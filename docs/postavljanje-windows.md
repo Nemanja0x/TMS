@@ -31,21 +31,24 @@ Na mašini za izgradnju su potrebni .NET 8 SDK i Node.js 22 (sa npm). Node.js sl
 .\scripts\Publish-Tms.ps1 -Output C:\TMS
 ```
 
-Skripta prvo gradi web ekrane (`npm ci` i `npm run build` u `src/Tms.Web`), pa objavljuje servis zajedno s njima. Isto ručno:
+Skripta prvo gradi web ekrane i kiosk za vozače (`npm ci` i `npm run build` u `src/Tms.Web` i u `src/Tms.Kiosk`), pa objavljuje servis zajedno s njima. Isto ručno:
 
 ```
 cd src\Tms.Web
+npm ci
+npm run build
+cd ..\Tms.Kiosk
 npm ci
 npm run build
 cd ..\..
 dotnet publish src/Tms.Api -c Release -r win-x64 --self-contained false -o C:\TMS
 ```
 
-Ako ekrani nisu izgrađeni, `dotnet publish` se prekida sa porukom o tome. Objava samo servisa, bez ekrana: dodati `-p:SkipWebScreens=true` (servis tada ima samo API).
+Ako ekrani ili kiosk nisu izgrađeni, `dotnet publish` se prekida sa porukom o tome. Objava bez kioska: dodati `-p:SkipKiosk=true`. Objava samo servisa, bez ekrana i kioska: `-p:SkipWebScreens=true` (servis tada ima samo API).
 
 Folder `C:\TMS` prebaciti na server (ako se gradi na drugoj mašini).
 
-Posle instalacije su ekrani na adresi servisa (`/`).
+Posle instalacije su ekrani na adresi servisa (`/`), a kiosk za vozače na `/kiosk/`.
 
 ## 4. Podešavanja
 
@@ -86,7 +89,7 @@ Skripta registruje servis `TMS`, podešava automatsko pokretanje i ponovno pokre
 .\scripts\Test-TmsService.ps1 -Url http://localhost:5080
 ```
 
-Provera ništa ne menja: gleda da li servis radi, da li ekrani i API odgovaraju i da li API bez prijave odbija pristup. Sa `-AdminPassword` proverava i prijavu korisnika `admin`.
+Provera ništa ne menja: gleda da li servis radi, da li ekrani, kiosk i API odgovaraju i da li API bez prijave odbija pristup. Sa `-AdminPassword` proverava i prijavu korisnika `admin`, a sa `-KioskKey` i ključ kioska (videti odeljak 9).
 
 **Pokretanje posle ponovnog pokretanja mašine.** Servis sme da krene pre baze: Windows-u se javlja odmah, a zahteve počinje da prima tek kada pripremi bazu. Dok baza nije dostupna pokušava ponovo na 5 sekundi i to upisuje u dnevnik; ako se baza ne javi za 120 sekundi (`Persistence:StartupWaitSeconds`), servis se gasi sa greškom, a Windows ga pokreće ponovo (posle 5 s, 30 s, pa na svakih 60 s). Ručno pokretanje zato nije potrebno ni kada PostgreSQL kasni. Greška koja nije nedostupna baza (pogrešna lozinka, neispravna migracija) se ne ponavlja u istom pokretanju; razlog je u dnevniku događaja Windows-a (Application; izvori `Tms.Api`, `TMS` i `.NET Runtime`), gde servis upisuje upozorenja i greške.
 
@@ -105,3 +108,38 @@ Sve stanje je u bazi `tms`. Redovno praviti kopiju alatom `pg_dump` i povremeno 
 ## 8. Nadogradnja
 
 Zaustaviti servis, zameniti sadržaj `C:\TMS` novom objavom (sačuvati `appsettings.Production.json`), pokrenuti servis. Folder `C:\TMS\wwwroot` pre toga obrisati, jer fajlovi ekrana pri svakoj izgradnji dobijaju nova imena, pa bi stari ostajali pored novih. Ako se to preskoči, ekrani rade ispravno, a servis pri pokretanju upiše u dnevnik koji su ostaci ranije objave ostali. Pregledači operatera novu verziju ekrana uzimaju sami, pri sledećem otvaranju ili osvežavanju strane. Nove migracije se primenjuju pri pokretanju. Pre nadogradnje napraviti rezervnu kopiju baze. Nadogradnja baze iz faze 3 na fazu 4 (verzije zapisa, istorija izmena, merenja rezervoara) je isprobana nad bazom sa podacima, na Linux-u; isto važi za nadogradnju kojom se PIN-ovi vozača prevode u heš i za onu koja uvodi rok važenja lozinki (postojeći korisnici se njome ne primoravaju na promenu lozinke; rok im teče od nadogradnje). Ta nadogradnja ima dva koraka: migracija sklanja čitljive PIN-ove u privremenu kolonu, a servis ih pri prvom pokretanju prevodi u heš i kolonu briše (i kada je `AutoMigrate` isključen). Rezervne kopije napravljene pre toga i dalje sadrže čitljive PIN-ove, pa ih treba čuvati kao poverljive ili posle provere obrisati.
+
+## 9. Kiosk za vozače
+
+Kiosk je ekran na dodir u čekaonici, sa čitačem kartica. Na njemu radi samo pregledač, otvoren na adresi servisa `/kiosk/`; ništa se ne instalira.
+
+**U podešavanjima servisa** (`appsettings.Production.json`) dodati ključ uređaja i podatke kioska, pa ponovo pokrenuti servis:
+
+```json
+{
+  "Security": {
+    "ApiKeys": [ { "Name": "kiosk-cekaonica", "Key": "<dug nasumičan ključ>", "Permissions": [ "kiosk" ] } ]
+  },
+  "Kiosk": { "TerminalName": "Terminal Niš", "CardReader": "Keyboard", "IdleSeconds": 60, "ResultSeconds": 20 }
+}
+```
+
+- Ključ treba da bude dug i nasumičan, npr. iz PowerShell-a: `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)`. Svaki kiosk dobija svoj ključ i ime, da se jedan može povući bez drugih.
+- Pravo `kiosk` je jedino koje kiosku treba. Ključ sa samo tim pravom otvara prijavu vozila i ništa drugo; ne dodavati mu druga prava.
+- `CardReader`: `Keyboard` za čitač koji se računaru javlja kao tastatura; `Simulation` za probu bez čitača (kartica se bira na ekranu); `Auto` bira simulaciju dok se uređaji na terenu simuliraju (`Integration:FieldDevices`).
+- Ime ključa (`Name`) se u dnevniku vidi kao izvršilac prijave.
+
+**Čitač kartica** podesiti da posle serijskog broja kartice šalje Enter (uobičajeno fabričko podešavanje). Serijski broj koji čitač šalje mora biti isti kao onaj upisan uz vozilo u master podacima (polje „Serijski broj kartice” na transportnoj jedinici); neki čitači isti broj šalju u drugom zapisu (decimalno ili heksadecimalno, obrnutim redom bajtova), pa to proveriti na jednoj kartici pre unosa svih.
+
+**Na računaru kioska:**
+
+1. Napraviti poseban lokalni nalog bez administratorskih prava, koji se sam prijavljuje pri paljenju.
+2. Pregledač pokretati u kiosk režimu, npr. Microsoft Edge: `msedge.exe --kiosk https://tms.firma.rs/kiosk/ --edge-kiosk-type=fullscreen --no-first-run`. Windows ima i ugrađen „Assigned access" (kiosk sa jednom aplikacijom), koji uz to zaključava i ostatak sistema.
+3. Pri prvom otvaranju kiosk prikazuje podešavanje i traži ključ uređaja; za to je potrebna tastatura. Ključ se čuva u pregledaču tog naloga i posle unosa se ne prikazuje. Kasnije se podešavanje otvara adresom `/kiosk/#podesavanje` (zamena ključa, izbor teme).
+4. Isključiti gašenje ekrana i uspavljivanje.
+
+Ako servis ključ ne prihvati (povučen je ili zamenjen), kiosk prestaje da prima kartice i sam otvara podešavanje.
+
+**Provera:** `.\scripts\Test-TmsService.ps1 -Url http://localhost:5080 -KioskKey "<ključ>"` gleda da li servis isporučuje kiosk, da li prihvata ključ i da li taj ključ zaista ne otvara ostatak API-ja.
+
+Kiosk koristi istu adresu kao ekrani operatera, pa za njega važi sve iz odeljka o HTTPS-u; ključ uređaja ne sme da putuje običnim HTTP-om van servera.

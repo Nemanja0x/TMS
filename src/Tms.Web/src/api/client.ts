@@ -14,6 +14,8 @@ export class ApiError extends Error {
 /** Oznake u `details` koje su namenjene programu, ne čoveku. */
 export const OVERRIDE_REQUIRED = 'OVERRIDE_REQUIRED'
 export const PASSWORD_CHANGE_REQUIRED = 'PASSWORD_CHANGE_REQUIRED'
+/** Servis oznake za program piše velikim slovima sa donjom crtom (PIN_INVALID, OVERRIDE_REQUIRED); razlozi za čoveka su rečenice. */
+export const isMachineCode = (detail: string) => /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/.test(detail)
 
 type AuthHandlers = {
   /** Sesija je istekla ili je nema: nazad na prijavu. */

@@ -8,10 +8,11 @@ Funkcionalnost prati dokument „TMS/TAS Funkcionalni opis" i konfiguraciju term
 
 ```
 cd src/Tms.Web && npm ci && npm run build && cd ../..    # web ekrani (potreban Node.js 22)
+cd src/Tms.Kiosk && npm ci && npm run build && cd ../..  # kiosk za vozače
 dotnet run --project src/Tms.Api
 ```
 
-Ekrani su na http://localhost:5080, a opis API-ja (OpenAPI) na http://localhost:5080/swagger. Spisak ruta sa potrebnim pravima: `GET /api/routes` (posle prijave). Bez prvog reda servis radi, ali ima samo API; adresa ekrana tada ispisuje šta treba pokrenuti.
+Ekrani su na http://localhost:5080, kiosk za vozače na http://localhost:5080/kiosk/, a opis API-ja (OpenAPI) na http://localhost:5080/swagger. Spisak ruta sa potrebnim pravima: `GET /api/routes` (posle prijave). Bez prva dva reda servis radi, ali ima samo API; adresa ekrana, odnosno kioska, tada ispisuje šta treba pokrenuti.
 
 Bez dodatnih podešavanja servis radi sa skladištem u memoriji, što je dovoljno za isprobavanje. Za rad nad bazom videti odeljak „Skladište podataka".
 
@@ -21,7 +22,7 @@ Bez dodatnih podešavanja servis radi sa skladištem u memoriji, što je dovoljn
 
 Testovi: `dotnet test`. Tokovi se izvršavaju nad skladištem u memoriji, a nad PostgreSQL-om samo ako je zadata promenljiva okruženja `TMS_TEST_POSTGRES` (npr. `Host=localhost;Username=postgres;Password=...`); bez nje se ti testovi preskaču. Svaki test nad bazom pravi i briše svoju bazu, pa nalog mora imati pravo `CREATEDB`.
 
-Pri prvom pokretanju učitavaju se konfiguracija terminala Niš i demo podaci (tri naloga za utovar, jedan prijem FAME). Strana **Tok vozila** zamenjuje kiosk i čitače kartica, pa se ceo tok može proći bez opreme.
+Pri prvom pokretanju učitavaju se konfiguracija terminala Niš i demo podaci (tri naloga za utovar, jedan prijem FAME). Vozač se u čekaonici prijavljuje na **kiosku** (`/kiosk/`, videti „Kiosk za vozače"); u simulaciji se kartica bira na njegovom ekranu. Strana **Tok vozila** zamenjuje čitače kartica na terenu, a ume i ono što radi kiosk, pa se ceo tok može proći bez opreme.
 
 ## Režim simulacije i produkcioni režim
 
@@ -63,7 +64,8 @@ Bezbednosne blokade utovara (uzemljenje, prepunjavanje, ventili) ostaju u sistem
 - **Pogrešni PIN-ovi u čekaonici** (`Security:Pin`): posle 5 uzastopnih pogrešnih unosa (`MaxAttempts`; 0 = bez ograničenja) PIN tog vozača je blokiran 5 minuta (`LockMinutes`). Tokom blokade ne prolazi ni ispravan PIN. Blokada ističe sama, a dispečer je može skinuti i ranije (`POST /api/persons/{id}/pin/unlock`, pravo upravljanja redom čekanja; na ekranu dugme „Odblokiraj PIN" u tabeli osoblja). Brojač i blokada se čuvaju uz osobu, pa važe i posle ponovnog pokretanja servisa; nov PIN ih poništava. Ako blokadu sme da skine samo dispečer, `LockMinutes` treba postaviti na veliku vrednost.
 - Čitanje je dozvoljeno svakom prijavljenom korisniku; svaka izmena traži određeno pravo. Role su skup prava i menjaju se na strani „Korisnici i role". Početne role: Administrator, Vođa smene, Dispečer, Operater skladišta, Pregled.
 - Premošćenje blokada (prijem uz otpremu iz istog rezervoara, oslobađanje ostrva pre signala, daljinsko otvaranje rampe) je posebno pravo.
-- Mašinski klijenti (uređaji, ERP) se predstavljaju zaglavljem `X-Api-Key`; ključevi i njihova prava su u `Security:ApiKeys`.
+- Mašinski klijenti (uređaji, ERP, kiosk) se predstavljaju zaglavljem `X-Api-Key`; ključevi i njihova prava su u `Security:ApiKeys`.
+- **Ključ kioska za vozače** ima samo pravo `kiosk`. To pravo je usko: ključ koji ima samo njega otvara tri adrese (`/api/kiosk/info`, `/api/kiosk/check-in`, `/api/kiosk/confirm`) i nijednu drugu, pa ni čitanja koja su otvorena svakom prijavljenom korisniku. Potvrdu naloga servis od kioska prima samo uz karticu vozila kome nalog pripada, i to proverava pre PIN-a: ko ima ključ kioska, bez kartice ne može ni da pogađa PIN, ni da blokira PIN nekog vozača. Pravo `devices` (strana Tok vozila, uređaji na terenu) i dalje otvara iste tri adrese.
 - U produkciji servis mora iza HTTPS-a; kolačić je vezan za šemu zahteva. Kada HTTPS prima posrednik na istoj mašini (IIS, nginx), servis od njega preuzima šemu i adresu klijenta (zaglavlja `X-Forwarded-Proto` i `X-Forwarded-For`); od drugih pošiljalaca se ta zaglavlja ne prihvataju.
 
 ## Istorija izmena, verzije zapisa i merenja rezervoara
@@ -101,13 +103,14 @@ Ekrani za istoriju izmena i merenja rezervoara nisu napravljeni; podaci su dostu
 - `Tms.Infrastructure` – skladišta (memorija, PostgreSQL preko EF Core-a sa migracijama), simulirano postrojenje, produkcioni adapteri, početni podaci.
 - `Tms.Api` – HTTP API i Swagger. Služi i web ekrane, iz foldera `wwwroot` u koji ih gradi `Tms.Web`.
 - `Tms.Web` – web ekrani: React, TypeScript, Vite, Mantine. Koriste samo `/api`. Videti „Web ekrani".
+- `Tms.Kiosk` – kiosk za vozače: posebna aplikacija (React, TypeScript, Vite), gradi se u `wwwroot/kiosk`. Videti „Kiosk za vozače".
 - `tests/Tms.Tests` – xUnit: pravila domena, korisnici i celi tokovi nad simuliranom opremom, isti testovi nad oba skladišta.
 - `.github/workflows/ci.yml` – automatska provera pri svakom slanju koda: Linux sa PostgreSQL-om i Windows.
 - `scripts/`, `docs/postavljanje-windows.md` – pravljenje paketa, registracija Windows servisa, provera instalacije (`Test-TmsService.ps1`) i uputstvo za postavljanje.
 
 ## Web ekrani
 
-Ekrani za operatere i administratore su u `src/Tms.Web` (React). Tok rada je prenet sa ranijih ekrana u običnom JavaScript-u, koji su uklonjeni; izgled je nov. Kiosk za vozače je posebna aplikacija i nije deo ovoga.
+Ekrani za operatere i administratore su u `src/Tms.Web` (React). Tok rada je prenet sa ranijih ekrana u običnom JavaScript-u, koji su uklonjeni; izgled je nov. Kiosk za vozače je posebna aplikacija (videti „Kiosk za vozače").
 
 - Ekrani: Pregled pretakališta, Nalozi, Red čekanja, Monitor za vozače, Zalihe i poravnanje, Porudžbine, Master podaci, Dnevnik, Korisnici i role (samo uz pravo upravljanja korisnicima).
 - Probni alati postoje samo u simulaciji: **Simulator** dok je bar jedan priključak simuliran, **Tok vozila** dok su simulirani uređaji na terenu (`FieldDevices`). Sa pravim uređajima Tok vozila ne postoji, jer bi ručno slao njihove događaje pravom sistemu.
@@ -148,6 +151,30 @@ Tipovi podataka u ekranima se prave iz opisa API-ja (`/swagger/v1/swagger.json`)
 - **Poređenje sa deklarisanim** pri prijemu (izveštaj „Obračun zaprimljene količine"): merni skid i vaga u odnosu na deklarisano, dozvoljeno odstupanje.
 - **Blokade**: pogrešan rezervoar za vrstu robe (bez premošćenja); istovremeni prijem i otprema iz istog rezervoara (premošćenje uz razlog, beleži se u dnevnik).
 
+## Kiosk za vozače
+
+Kiosk je ekran na dodir u čekaonici, na kom se vozač sam prijavljuje za utovar. Posebna je aplikacija (`src/Tms.Kiosk`), a služi je isti servis, na adresi `/kiosk/`.
+
+Šta vozač radi:
+
+1. Prisloni karticu vozila na čitač.
+2. Vidi svoj nalog: vozilo, vozača, komore sa proizvodom i količinom, kupce i mesta isporuke. Ako za vozilo čeka više naloga, prvo bira nalog.
+3. Potvrdi da su podaci tačni i unese PIN na ekranu (vozač koji nema PIN ga ne unosi).
+4. Dobije redni broj; ako je vozilo odmah pozvano, i ostrvo na koje ide.
+
+Kada nešto nije u redu (istekao ADR, blokirano vozilo, nepoznata kartica, blokiran PIN), vozač vidi razlog i uputstvo da se javi dispečeru. Kiosk ne nudi premošćenje: to ostaje dispečeru.
+
+- **Podešavanja** su u servisu, odeljak `Kiosk`: `TerminalName` (naziv u zaglavlju), `CardReader` (`Auto`, `Keyboard` ili `Simulation`), `IdleSeconds` (posle koliko sekundi bez dodira se prijava prekida; podrazumevano 60) i `ResultSeconds` (koliko stoji redni broj ili poruka; podrazumevano 20). Kiosk ih čita od servisa, pa se na samom uređaju unosi samo ključ.
+- **Čitač kartica** je iza svog sloja. `Keyboard` je čitač koji se računaru kioska javlja kao tastatura (otkuca serijski broj kartice i Enter). `Simulation` karticu bira na ekranu; spisak kartica servis daje samo takvom kiosku. `Auto` znači simulaciju dok se uređaji na terenu simuliraju (`Integration:FieldDevices`), inače čitač. Čitač vezan na automatiku (OPC UA) još ne postoji; dodaje se kao treći čitač, bez izmene ostatka kioska.
+- **Ključ uređaja:** kiosk se servisu javlja ključem iz `Security:ApiKeys` koji ima samo pravo `kiosk` (videti „Korisnici, role i prava"). Unosi se jednom, na ekranu za podešavanje koji se otvara sam dok servis ne poznaje kiosk, ili adresom `/kiosk/#podesavanje`. Čuva se u pregledaču kioska i posle unosa se ne prikazuje. Bez ključa kiosk radi pod prijavom operatera iz istog pregledača, što je zgodno za probu.
+- **Privatnost na javnom ekranu:** PIN se ne ispisuje, posle zadatog vremena bez dodira prijava se prekida i podaci vozača nestaju sa ekrana, a nova kartica uvek počinje novu prijavu.
+- **Kada servis nije dostupan,** kiosk to pokaže dok čeka karticu i sam se oporavi kada se servis vrati.
+- Dve teme (svetla je podrazumevana), položen i uspravan ekran. Slova se isporučuju uz kiosk.
+
+Obim je namerno uzak (prijava). Tok je napisan kao plan koraka, tekstovi su u rečniku, a čitač i štampač listića su iza svojih slojeva, pa se širi obim dograđuje bez prepravke postojećeg: izbor jezika i potvrda bezbednosnog obaveštenja su novi koraci u planu, listić je nov štampač, a položaj u redu je nov ekran. Uputstvo je u `src/Tms.Kiosk/README.md`.
+
+Rad na kiosku (potreban Node.js 22): `npm run dev` u `src/Tms.Kiosk` (kiosk na http://localhost:5174/kiosk/, pozivi `/api` idu servisu), `npm run build`, `npm test`, `npm run lint`.
+
 ## Pretpostavke koje treba potvrditi
 
 1. **Raspored proizvoda po rukama i materijala po rezervoarima** u početnim podacima je pretpostavljen; tabela u dokumentu nije čitljiva do kraja.
@@ -165,6 +192,7 @@ Tipovi podataka u ekranima se prave iz opisa API-ja (`/swagger/v1/swagger.json`)
 ## Šta nije urađeno
 
 - Produkcioni adapteri (OPC UA, SAP, štampa, vaga) – videti tabelu portova.
+- Kiosk za vozače: širi obim (izbor jezika, bezbednosno obaveštenje, položaj u redu i poziv, listić, preuzimanje dokumenata), čitač kartica preko automatike. Razlozi odbijanja stižu od servisa kao tekst na srpskom; za više jezika treba da stižu kao oznake. Kiosk je proveren u pregledaču Chrome sa simuliranim čitačem i sa čitačem oponašanim brzim kucanjem; nije proveren na stvarnom uređaju sa ekranom na dodir i pravim čitačem.
 - Ekrani za istoriju izmena i za merenja rezervoara kroz vreme (podaci postoje i dostupni su preko API-ja).
 - Bezbednost: ograničenje broja pokušaja prijave po adresi (sada samo po korisničkom imenu); ekran za pregled prijava i odjava (podaci su dostupni preko API-ja).
 - Instalacija na Windows Serveru po `docs/postavljanje-windows.md` nije isprobana na stvarnoj mašini.

@@ -2545,6 +2545,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/kiosk/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Infrastructure.KioskInfo"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/kiosk/check-in": {
         parameters: {
             query?: never;
@@ -2612,7 +2647,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Tms.Domain.QueueEntry"];
+                        "application/json": components["schemas"]["Tms.Application.KioskConfirmation"];
                     };
                 };
             };
@@ -5091,6 +5126,7 @@ export interface components {
             /** Format: int32 */
             shipmentId: number;
             pin?: string | null;
+            tagSerial?: string | null;
         };
         "Tms.Api.DeclaredRequest": {
             /** Format: int32 */
@@ -5316,6 +5352,12 @@ export interface components {
             /** Format: date-time */
             documentDate?: string | null;
             internalProcurement: boolean;
+        };
+        "Tms.Application.KioskConfirmation": {
+            /** Format: int32 */
+            queueNumber: number;
+            status: string;
+            bay?: string | null;
         };
         "Tms.Application.KioskSegment": {
             /** Format: int32 */
@@ -6241,6 +6283,20 @@ export interface components {
         };
         /** @enum {string} */
         "Tms.Domain.WeighingKind": "Tare" | "Gross";
+        "Tms.Infrastructure.KioskCard": {
+            tagSerial: string;
+            registration: string;
+        };
+        "Tms.Infrastructure.KioskInfo": {
+            terminal: string;
+            simulation: boolean;
+            cardReader: string;
+            /** Format: int32 */
+            idleSeconds: number;
+            /** Format: int32 */
+            resultSeconds: number;
+            demoCards: components["schemas"]["Tms.Infrastructure.KioskCard"][];
+        };
         "Tms.Infrastructure.Simulation.DeviceEvent": {
             /** Format: date-time */
             atUtc: string;

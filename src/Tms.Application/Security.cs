@@ -11,7 +11,7 @@ public static class Permissions
 {
     public const string MasterEdit = "master.edit", OrdersEdit = "orders.edit", ShipmentsEdit = "shipments.edit", ShipmentsStatus = "shipments.status",
         ManualTransaction = "transactions.manual", QueueManage = "queue.manage", LoadingOperate = "loading.operate", ReceiptsOperate = "receipts.operate",
-        Override = "override", StockManage = "stock.manage", Devices = "devices", Erp = "erp", UsersManage = "users.manage", Simulator = "simulator";
+        Override = "override", StockManage = "stock.manage", Devices = "devices", Kiosk = "kiosk", Erp = "erp", UsersManage = "users.manage", Simulator = "simulator";
 
     public static readonly IReadOnlyList<(string Key, string Description)> All = new[]
     {
@@ -20,9 +20,15 @@ public static class Permissions
         (QueueManage, "Upravljanje redom čekanja i podešavanja reda"), (LoadingOperate, "Odobravanje i prekid utovara"),
         (ReceiptsOperate, "Istovar, knjiženje prijema, povraćaj, transfer"), (Override, "Premošćenje blokada i daljinsko otvaranje rampe"),
         (StockManage, "Sublot-ovi i poravnanje zaliha"), (Devices, "Čekaonica i događaji sa uređaja (kartice, LPR)"),
+        (Kiosk, "Kiosk za vozače: samo prijava karticom i potvrda naloga"),
         (Erp, "Prijem naloga iz ERP-a i ponovno slanje poruka"), (UsersManage, "Korisnici i role"), (Simulator, "Upravljanje simulatorom")
     };
     public static bool Exists(string key) => All.Any(p => p.Key == key);
+    /// <summary>
+    /// Uska prava: ključ uređaja koji ima samo njih (kiosk stoji u čekaonici, pred vozačima) vidi isključivo rute koje to pravo
+    /// izričito traže. Čitanja otvorena svakom prijavljenom korisniku (nalozi, matični podaci, dnevnik) mu nisu dostupna.
+    /// </summary>
+    public static bool IsNarrow(string key) => key == Kiosk;
 }
 
 /// <summary>Heš lozinke: PBKDF2-SHA256 sa nasumičnom solju. Format: pbkdf2$iteracije$so$heš (Base64).</summary>

@@ -1,6 +1,6 @@
 // Kratke poruke u donjem desnom uglu: potvrda traje 4 s, greška 9 s.
 import { notifications } from '@mantine/notifications'
-import { ApiError, OVERRIDE_REQUIRED, PASSWORD_CHANGE_REQUIRED } from '../api/client'
+import { ApiError, isMachineCode } from '../api/client'
 
 export function notifyOk(message: string) {
   notifications.show({ message, autoClose: 4000, withBorder: true })
@@ -9,7 +9,7 @@ export function notifyOk(message: string) {
 export function notifyError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error)
   // Oznake za program se ne prikazuju čoveku; ostalo su konkretni razlozi odbijanja.
-  const details = error instanceof ApiError ? error.details.filter((d) => d !== OVERRIDE_REQUIRED && d !== PASSWORD_CHANGE_REQUIRED) : []
+  const details = error instanceof ApiError ? error.details.filter((d) => !isMachineCode(d)) : []
   notifications.show({
     color: 'red',
     autoClose: 9000,

@@ -12,7 +12,7 @@ public record StatusRequest(ShipmentStatus Status);
 public record EnqueueRequest(bool Priority);
 public record ManualTransactionRequest(int SegmentNumber, int ArmId, decimal NetVolumeL15, decimal GrossVolumeL, decimal MassKg, decimal DensityKgM3, decimal TemperatureC, bool MeasurementValid = true);
 public record CheckInRequest(string TagSerial);
-public record ConfirmRequest(int ShipmentId, string? Pin);
+public record ConfirmRequest(int ShipmentId, string? Pin, string? TagSerial = null);
 public record MoveRequest(int Position);
 public record AssignBayRequest(int BayId);
 public record CardRequest(CardReader Reader, string TagSerial, int? BayId);
@@ -46,7 +46,8 @@ public record NoteRequest(string? Note);
 public record PersonInput(string? FirstName, string? LastName, int CarrierId, PersonType Type, DateTime? AdrValidUntil, bool Blocked, string? Pin, bool ClearPin = false, int Version = 0);
 
 /// <summary>Ruta traži navedeno pravo. Bez ove oznake dovoljna je prijava.</summary>
-public record NeedPermission(string Permission);
+/// <summary>Ruta traži pravo <paramref name="Permission"/>; ako je zadato i <paramref name="Alternative"/>, dovoljno je bilo koje od ta dva.</summary>
+public record NeedPermission(string Permission, string? Alternative = null);
 /// <summary>Ruta je dostupna bez prijave.</summary>
 public record AnonymousAccess;
 /// <summary>Ruta koja radi i dok korisnik mora da promeni lozinku (sve ostale su mu do tada zatvorene).</summary>
@@ -98,7 +99,7 @@ public class ApiContractSchemaFilter : Swashbuckle.AspNetCore.SwaggerGen.ISchema
 
 public static class EndpointSecurity
 {
-    public static TBuilder Need<TBuilder>(this TBuilder builder, string permission) where TBuilder : IEndpointConventionBuilder => builder.WithMetadata(new NeedPermission(permission));
+    public static TBuilder Need<TBuilder>(this TBuilder builder, string permission, string? or = null) where TBuilder : IEndpointConventionBuilder => builder.WithMetadata(new NeedPermission(permission, or));
 }
 
 public static class Endpoints
@@ -248,8 +249,17 @@ public static class Endpoints
         api.MapDelete("/transactions/{id:int}", (int id, ShipmentService svc) => svc.ReverseTransaction(id)).Need(Permissions.ShipmentsStatus);
 
         // ---------- Čekaonica i red čekanja ----------
-        api.MapPost("/kiosk/check-in", (CheckInRequest r, QueueService q) => q.CheckIn(r.TagSerial)).Need(Permissions.Devices);
-        api.MapPost("/kiosk/confirm", (ConfirmRequest r, QueueService q, CancellationToken ct) => q.ConfirmAsync(r.ShipmentId, r.Pin, ct)).Need(Permissions.Devices);
+        // Kiosk za vozače (src/Tms.Kiosk) se javlja ključem koji ima samo pravo "kiosk": ove tri rute i ništa drugo.
+        // Pravo "devices" ih i dalje otvara, zbog strane Tok vozila koja kiosk zamenjuje u simulaciji.
+        api.MapGet("/kiosk/info", (KioskService k) => k.Info()).Need(Permissions.Kiosk, or: Permissions.Devices);
+        api.MapPost("/kiosk/check-in", (CheckInRequest r, QueueService q) => q.CheckIn(r.TagSerial)).Need(Permissions.Kiosk, or: Permissions.Devices);
+        api.MapPost("/kiosk/confirm", async (ConfirmRequest r, QueueService q, Tms.Application.Directory d, IOperatorContext op, CancellationToken ct) =>
+        {
+            // Kiosk potvrđuje samo nalog vozila čiju je karticu očitao, pa je uz pravo "kiosk" kartica obavezna.
+            // Strana Tok vozila (pravo "devices") je sme izostaviti: tamo operater sam bira vozilo.
+            var entry = await q.ConfirmAsync(r.ShipmentId, r.Pin, op.Has(Permissions.Devices) ? r.TagSerial : r.TagSerial ?? "", ct);
+            return new KioskConfirmation(entry.QueueNumber, entry.Status.ToString(), entry.BayId is null ? null : d.Name<Bay>(entry.BayId));
+        }).Need(Permissions.Kiosk, or: Permissions.Devices);
         api.MapGet("/queue", async (QueueService q, ITmsStore s, Tms.Application.Directory d, IPresetController pc, CancellationToken ct) =>
         {
             var live = await pc.GetLiveStatusAsync(ct);

@@ -2,7 +2,7 @@
 
 React 19, TypeScript, Vite, [Mantine](https://mantine.dev) (kontrole, prozori, obaveštenja), TanStack Query (čitanje podataka), React Router. Ekrani koriste samo `/api` servisa `Tms.Api`.
 
-Tok rada je prenet sa ranijih ekrana (običan JavaScript, uklonjeni); izgled je nov i ima svetlu i tamnu temu. Kiosk za vozače je posebna aplikacija.
+Tok rada je prenet sa ranijih ekrana (običan JavaScript, uklonjeni); izgled je nov i ima svetlu i tamnu temu. Kiosk za vozače je posebna aplikacija (`src/Tms.Kiosk`).
 
 ## Komande
 
@@ -10,7 +10,7 @@ Tok rada je prenet sa ranijih ekrana (običan JavaScript, uklonjeni); izgled je 
 |---|---|
 | `npm ci` | zavisnosti, tačno po `package-lock.json` |
 | `npm run dev` | razvoj: ekrani na http://localhost:5173, pozivi `/api` se prosleđuju servisu na 5080 (servis mora biti pokrenut) |
-| `npm run build` | provera tipova, pa izgradnja u `../Tms.Api/wwwroot`; servis ih odatle služi na svojoj adresi |
+| `npm run build` | provera tipova, pa izgradnja u `../Tms.Api/wwwroot`; servis ih odatle služi na svojoj adresi. Briše samo svoje fajlove (`index.html`, `assets`), jer je u istom folderu i kiosk (`wwwroot/kiosk`) |
 | `npm test` | testovi (Vitest, Testing Library) |
 | `npm run lint` | provera koda (oxlint) |
 | `npm run gen:api` | pravi `src/api/schema.d.ts` iz opisa API-ja; servis mora biti pokrenut |
@@ -19,7 +19,7 @@ Potreban je Node.js 22.
 
 ## Raspored
 
-- `src/api` – `client.ts` je jedini ulaz ka `/api` (kolačić prijave, zaglavlje `X-Tms-Client`, greške kao `ApiError`). `schema.d.ts` se pravi iz Swagger opisa i ne menja se ručno. `types.ts` daje kratka imena tipovima i opisuje odgovore koje Swagger ne opisuje.
+- `src/api` – `client.ts` je jedini ulaz ka `/api` (kolačić prijave, zaglavlje `X-Tms-Client`, greške kao `ApiError`). `schema.d.ts` se pravi iz Swagger opisa i ne menja se ručno; iz njega tipove uzima i kiosk. `types.ts` daje kratka imena tipovima i opisuje odgovore koje Swagger ne opisuje.
 - `src/auth` – prijava, obavezna promena lozinke, stanje prijave.
 - `src/layout` – okvir: gornja traka sa menijem (`Shell`), znak (`Brand`), izbor teme (`ThemeSwitch`), naslov strane (`PageHeader`).
 - `src/components` – delovi koje koriste svi ekrani: `DataTable`, `FieldForm` (forma iz opisa polja), `RowsEditor` (unos redova), `ActionButton`, `Pill`, `PageState` (učitavanje i greška prvog čitanja), `CommitNumberInput` (broj koji se čuva na kraju unosa), `TabBar` (kartice za izbor vrste).
