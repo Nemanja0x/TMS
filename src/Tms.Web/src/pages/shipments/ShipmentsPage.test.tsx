@@ -53,7 +53,7 @@ describe('ekran Nalozi', () => {
       },
     })
     open('/nalozi/1')
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('region', { name: 'Nalog U-000001' })
     expect(await within(dialog).findByText('4 (kontrolni)')).toBeInTheDocument()
     await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Dodaj prioritetno' }))
     expect(await within(dialog).findByText(/red\. br\. 7/)).toBeInTheDocument()
@@ -63,10 +63,27 @@ describe('ekran Nalozi', () => {
     expect(within(dialog).queryByRole('button', { name: 'Obriši' })).not.toBeInTheDocument()
   })
 
+  it('detalj stoji pored liste: lista ostaje, izabrani red je označen, a zatvaranje vraća punu listu', async () => {
+    serve({ 'GET /shipments?type=TruckLoading': () => [row], 'GET /shipments/1': () => ({ ...detail, log: [{ id: 5, atUtc: '2026-01-01T10:00:00Z', message: 'Nalog kreiran', operator: 'operater' }] }) })
+    open('/nalozi/1')
+    const panel = await screen.findByRole('region', { name: 'Nalog U-000001' })
+    const line = screen.getByRole('link', { name: 'U-000001' })
+    expect(line).toHaveAttribute('aria-current', 'true')
+    expect(line.closest('tr')).toHaveClass('selected')
+    // Uz otvoren nalog lista je sažeta; prevoznik se čita u nalogu.
+    expect(screen.queryByRole('columnheader', { name: 'Prevoznik' })).not.toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.click(await within(panel).findByRole('tab', { name: 'Dnevnik naloga' }))
+    expect(await within(panel).findByText('Nalog kreiran')).toBeInTheDocument()
+    await user.click(within(panel).getByRole('button', { name: 'Zatvori nalog' }))
+    expect(screen.queryByRole('region', { name: 'Nalog U-000001' })).not.toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Prevoznik' })).toBeInTheDocument()
+  })
+
   it('detalj: odbijenu radnju prikazuje kao grešku i ne menja ekran', async () => {
     serve({ 'GET /shipments?type=TruckLoading': () => [row], 'GET /shipments/1': () => detail })
     open('/nalozi/1')
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await screen.findByRole('region', { name: 'Nalog U-000001' })
     await userEvent.setup().click(await within(dialog).findByRole('button', { name: 'Dodaj u red' }))
     expect(await screen.findByText('Nema odgovora za POST /shipments/1/enqueue')).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Dodaj u red' })).toBeInTheDocument()

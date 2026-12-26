@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { Route } from 'react-router'
 import { emptyLookups, openScreen, serve } from '../test/host'
 import { Shell } from './Shell'
@@ -14,7 +15,19 @@ async function menu(mode: Partial<Mode>) {
     { path: '/pregled', ...mode },
   )
   await screen.findByText('ekran')
-  return screen.getAllByRole('link').map((a) => a.textContent)
+  // Dnevni rad je u traci, ostalo u grupama koje se otvaraju; spisak ide redom kojim ga korisnik vidi.
+  const user = userEvent.setup()
+  const items = screen.getAllByRole('link').map((a) => a.textContent)
+  for (const group of ['Roba', 'Sistem']) {
+    const button = screen.getByRole('button', { name: group })
+    await user.click(button)
+    // Otvorena grupa u testu nema raspored na ekranu, pa se ne računa kao vidljiva; stavke se zato čitaju i kao skrivene.
+    items.push(...(await screen.findAllByRole('menuitem', { hidden: true })).map((item) => item.textContent))
+    // Grupa se zatvara pre otvaranja sledeće, da se stavke dve grupe ne pomešaju.
+    await user.click(button)
+    await waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull())
+  }
+  return items
 }
 const ALWAYS = ['Pregled', 'Nalozi', 'Red čekanja', 'Monitor za vozače', 'Zalihe i poravnanje', 'Porudžbine', 'Master podaci', 'Dnevnik']
 

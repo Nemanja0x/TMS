@@ -260,7 +260,12 @@ public static class Endpoints
                 {
                     var x = s.Find<Shipment>(e.ShipmentId);
                     return new { entry = e, shipmentNumber = x?.Number, shipmentStatus = x?.Status.ToString(), registration = x is null ? "-" : d.Registration(x), bay = e.BayId is null ? null : d.Name<Bay>(e.BayId),
-                        progress = q.Progress(e, live), plan = e.Plan.OrderBy(p => p.Sequence).ThenBy(p => p.CompartmentNo).Select(p => new { p.CompartmentNo, p.SegmentNumber, p.Sequence, arm = d.Name<Arm>(p.ArmId), p.ArmId }) };
+                        progress = q.Progress(e, live), plan = e.Plan.OrderBy(p => p.Sequence).ThenBy(p => p.CompartmentNo).Select(p =>
+                        {
+                            // Količina i stanje segmenta, da pregled pretakališta zna šta tek sledi na ruci, a šta je već natočeno.
+                            var segment = x?.Segments.FirstOrDefault(g => g.Number == p.SegmentNumber);
+                            return new { p.CompartmentNo, p.SegmentNumber, p.Sequence, arm = d.Name<Arm>(p.ArmId), p.ArmId, quantity = segment?.OrderedQuantity, status = segment?.Status.ToString() };
+                        }) };
                 })
             };
         });

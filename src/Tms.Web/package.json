@@ -12,6 +12,7 @@
     "gen:api": "npx --yes openapi-typescript@7.13.0 http://localhost:5080/swagger/v1/swagger.json -o src/api/schema.d.ts"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^6.0.0",
     "@mantine/core": "^9.9.1",
     "@mantine/hooks": "^9.9.1",
     "@mantine/notifications": "^9.9.1",

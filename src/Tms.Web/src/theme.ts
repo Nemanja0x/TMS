@@ -1,22 +1,36 @@
-import { Button, createTheme, InputWrapper, type MantineColorsTuple } from '@mantine/core'
+import { Button, createTheme, InputWrapper, Menu, Modal, Tabs, type MantineColorsTuple } from '@mantine/core'
 
-// Zelena iz postojećih ekrana (#0b6e4f) je sedma nijansa; ostale su izvedene iz nje.
-const green: MantineColorsTuple = ['#e8f7f1', '#d3ebe2', '#a5d6c3', '#74c1a3', '#4caf88', '#32a477', '#1f8a62', '#0b6e4f', '#095c42', '#064a35']
+// Plava za sve što je aktivno (glavno dugme, izabrano, točenje u toku): sedma nijansa u svetloj temi, treća u tamnoj.
+const blue: MantineColorsTuple = ['#eef2fe', '#e8eefc', '#cdd9fa', '#9db4ff', '#7f9bf5', '#5f80ea', '#4366dc', '#2a50c8', '#2243ab', '#1a358a']
+// Sive tamne teme, redom: tekst (0), prigušen tekst (2), tekst u praznom polju (3), linije (4), polja i dugmad (6), površine (7), dno (8).
+const dark: MantineColorsTuple = ['#e9edf3', '#c3cbd8', '#9da8b8', '#8390a2', '#2e3847', '#2a3341', '#232b38', '#1c232e', '#141922', '#0f131a']
 
-/** Izgled je preuzet sa ranijih ekrana; redizajn se radi ovde i u app.css, ne po ekranima. */
+const fontFamily = '"Manrope Variable", "Segoe UI", system-ui, -apple-system, sans-serif'
+
+/**
+ * Izgled aplikacije u dve teme, svetloj i tamnoj. Ovde su boje i oblik Mantine komponenti (dugmad, polja, prozori);
+ * boje i raspored ekrana su u app.css, u promenljivama koje imaju vrednost za svaku temu.
+ */
 export const theme = createTheme({
   primaryColor: 'tms',
-  primaryShade: 7,
-  colors: { tms: green },
-  black: '#16202a',
-  fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-  defaultRadius: 6,
+  primaryShade: { light: 7, dark: 3 },
+  // Na svetloj podlozi dugmeta (tamna tema) tekst je taman, na tamnoj beo.
+  autoContrast: true,
+  colors: { tms: blue, dark },
+  black: '#1a2230',
+  fontFamily,
+  headings: { fontFamily },
+  defaultRadius: 'md',
+  radius: { xs: '6px', sm: '8px', md: '10px', lg: '14px', xl: '18px' },
   // Gušći prored od podrazumevanog (1.55), da u tabele stane više redova.
   lineHeights: { md: '1.45' },
   components: {
-    // Obično dugme je belo sa okvirom; glavna radnja na ekranu traži variant="filled".
+    // Obično dugme je bez boje, sa okvirom; glavna radnja na ekranu traži variant="filled".
     Button: Button.extend({ defaultProps: { variant: 'default' } }),
     // Polje forme: naziv iznad polja, napomena ispod (izgled naziva i napomene je u app.css).
     InputWrapper: InputWrapper.extend({ defaultProps: { inputWrapperOrder: ['label', 'input', 'description', 'error'] } }),
+    Modal: Modal.extend({ defaultProps: { radius: 'xl' } }),
+    Menu: Menu.extend({ defaultProps: { radius: 'lg', shadow: 'md', offset: 6 } }),
+    Tabs: Tabs.extend({ defaultProps: { keepMounted: false } }),
   },
 })
