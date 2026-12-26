@@ -1,0 +1,137 @@
+{
+ "pregledač": "safari",
+ "provera": 26,
+ "palo": [],
+ "stavke": [
+  {
+   "provera": "prijava kroz formu",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "provera": "light: /pregled",
+   "ok": true,
+   "info": "naslov='Pregled pretakališta' višak=-17 tema=light slova=True greška=False"
+  },
+  {
+   "provera": "light: /nalozi",
+   "ok": true,
+   "info": "naslov='Nalozi' višak=0 tema=light slova=True greška=False"
+  },
+  {
+   "provera": "light: /red",
+   "ok": true,
+   "info": "naslov='Red čekanja' višak=-17 tema=light slova=True greška=False"
+  },
+  {
+   "provera": "light: /vozac",
+   "ok": true,
+   "info": "naslov='Tok vozila (čekaonica i uređaji)' višak=0 tema=light slova=True greška=False"
+  },
+  {
+   "provera": "light: /zalihe",
+   "ok": true,
+   "info": "naslov='Zalihe i poravnanje' višak=-17 tema=light slova=True greška=False"
+  },
+  {
+   "provera": "light: /porudzbine",
+   "ok": true,
+   "info": "naslov='Porudžbine' višak=0 tema=light slova=True greška=False"
+  },
+  {
+   "provera": "light: /maticni",
+   "ok": true,
+   "info": "naslov='Master podaci i oprema' višak=0 tema=light slova=True greška=False"
+  },
+  {
+   "provera": "light: /simulator",
+   "ok": true,
+   "info": "naslov='Simulator opreme' višak=-17 tema=light slova=True greška=False"
+  },
+  {
+   "provera": "light: /dnevnik",
+   "ok": true,
+   "info": "naslov='Dnevnik događaja' višak=-17 tema=light slova=True greška=False"
+  },
+  {
+   "provera": "light: /korisnici",
+   "ok": true,
+   "info": "naslov='Korisnici i role' višak=-17 tema=light slova=True greška=False"
+  },
+  {
+   "provera": "dark: /pregled",
+   "ok": true,
+   "info": "naslov='Pregled pretakališta' višak=-17 tema=dark slova=True greška=False"
+  },
+  {
+   "provera": "dark: /nalozi",
+   "ok": true,
+   "info": "naslov='Nalozi' višak=0 tema=dark slova=True greška=False"
+  },
+  {
+   "provera": "dark: /red",
+   "ok": true,
+   "info": "naslov='Red čekanja' višak=-17 tema=dark slova=True greška=False"
+  },
+  {
+   "provera": "dark: /vozac",
+   "ok": true,
+   "info": "naslov='Tok vozila (čekaonica i uređaji)' višak=0 tema=dark slova=True greška=False"
+  },
+  {
+   "provera": "dark: /zalihe",
+   "ok": true,
+   "info": "naslov='Zalihe i poravnanje' višak=-17 tema=dark slova=True greška=False"
+  },
+  {
+   "provera": "dark: /porudzbine",
+   "ok": true,
+   "info": "naslov='Porudžbine' višak=0 tema=dark slova=True greška=False"
+  },
+  {
+   "provera": "dark: /maticni",
+   "ok": true,
+   "info": "naslov='Master podaci i oprema' višak=0 tema=dark slova=True greška=False"
+  },
+  {
+   "provera": "dark: /simulator",
+   "ok": true,
+   "info": "naslov='Simulator opreme' višak=-17 tema=dark slova=True greška=False"
+  },
+  {
+   "provera": "dark: /dnevnik",
+   "ok": true,
+   "info": "naslov='Dnevnik događaja' višak=-17 tema=dark slova=True greška=False"
+  },
+  {
+   "provera": "dark: /korisnici",
+   "ok": true,
+   "info": "naslov='Korisnici i role' višak=-17 tema=dark slova=True greška=False"
+  },
+  {
+   "provera": "tema se pamti posle ponovnog učitavanja",
+   "ok": true,
+   "info": "dark"
+  },
+  {
+   "provera": "nalog se otvara pored liste i širi",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "provera": "upit: interni broj upisan",
+   "ok": true,
+   "info": ""
+  },
+  {
+   "provera": "širina 1024: /pregled bez viška",
+   "ok": true,
+   "info": "-17"
+  },
+  {
+   "provera": "širina 1024: /nalozi bez viška",
+   "ok": true,
+   "info": "0"
+  }
+ ]
+}
