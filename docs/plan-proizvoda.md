@@ -74,7 +74,7 @@ Nije provereno: nijedna veza sa sistemom nadležnog organa (adapter nije napisan
 - terminal i centar: terminal radi i bez centra; promet se skuplja i šalje kada se veza vrati, bez gubitka i dupliranja; nalozi iz centra se uvoze kao nalozi iz ERP-a, a centar dobija ishod
 - spisak sastavnih delova (`sbom.cdx.json`, CycloneDX 1.5) u svakom paketu i opis bezbednosti u `docs/bezbednost.md`
 
-Prelazak između servera je proveren samo sa zakupom u memoriji. Zakup i zaštita nad PostgreSQL-om imaju test koji još nije izvršen (na razvojnoj mašini nema PostgreSQL-a). Nije provereno: dva prava servera, replika baze, razdelnik opterećenja, veza terminala i centra preko mreže. Nalozi iz centra se zadaju preko API-ja; ekrana za njihov unos nema. Centru se ne šalju stanje kvaliteta, bilans ni obračun.
+Prelazak između servera je proveren sa zakupom u memoriji, a zakup i zaštita od dva aktivna servera testom nad PostgreSQL-om na GitHub-u. Nije provereno: dva prava servera, replika baze, razdelnik opterećenja, veza terminala i centra preko mreže. Nalozi iz centra se zadaju preko API-ja; ekrana za njihov unos nema. Centru se ne šalju stanje kvaliteta, bilans ni obračun.
 
 ## Krug 8: pomoć veštačke inteligencije
 

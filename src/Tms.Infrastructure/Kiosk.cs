@@ -30,7 +30,7 @@ public class KioskService
     public KioskService(ITmsStore store, IntegrationModes modes, IOptions<KioskOptions> options) { _store = store; _modes = modes; _options = options.Value; }
 
     /// <summary>Naziv iz podešavanja kioska (ako jedan servis opslužuje više čekaonica), inače naziv terminala.</summary>
-    private string Name() => _options.TerminalName.Trim() is { Length: > 0 } own ? own : _store.Set<TerminalSettings>().FirstOrDefault()?.Name ?? "";
+    private string Name() => _options.TerminalName.Trim() is { Length: > 0 } own ? own : _store.Set<TerminalSettings>().OrderBy(t => t.Id).FirstOrDefault()?.Name ?? "";
 
     public KioskInfo Info()
     {

@@ -204,7 +204,7 @@ Rad na kiosku (potreban Node.js 22): `npm run dev` u `src/Tms.Kiosk` (kiosk na h
 - Web ekrani su provereni u pregledaču Chrome, na širini 1280 i 1600, u režimu simulacije; ne i u drugim pregledačima, na malim ekranima ni u režimu produkcije.
 - Železnica: prijem železničkih naloga iz ERP-a, slanje rasporeda vagona po mestima u sistem automatike, prijava operatera karticom na terminalu kod vage. ARC kod.
 - Automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
-- Rezervni server nije isproban na dva prava servera. Migracije `ProductRound1` do `ProductRound7` nisu isprobane nad PostgreSQL-om.
+- Rezervni server nije isproban na dva prava servera. Migracije su isprobane nad praznom bazom PostgreSQL (GitHub), ne nad bazom sa podacima iz ranije verzije.
 - Pregled izmena receptura unazad postoji kao istorija izmena proizvoda, bez posebnog ekrana.
 - Skenirane „Procedure rada" su pročitane prepoznavanjem teksta i upoređene sa poglavljem 3.7; nalazi su u `docs/poredjenje-sa-procedurama.md`. Nije svaka strana pregledana ručno.
 
