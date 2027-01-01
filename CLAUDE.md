@@ -8,7 +8,7 @@ Ako se ovaj fajl i kod razlikuju, važi kod. Ispravi fajl u istom pull requestu 
 
 Tank Management Service: servis za terminal naftnih derivata. Vodi naloge za utovar i istovar autocisterni i vagon cisterni, red čekanja, zalihe i poravnanje, i vezu sa sistemom automatike i ERP-om. Ima ekrane za operatere i kiosk za vozače.
 
-Tehnologija je odlučena i ne menja se bez dogovora: C# (.NET 8, ASP.NET Core minimal API), PostgreSQL 16, React 19 sa TypeScript-om i Vite-om. Servis se postavlja na Windows Server kao Windows servis, bez Dockera; razvija se i proverava i na Linuxu.
+Tehnologija je odlučena i ne menja se bez dogovora: C# (.NET 10, ASP.NET Core minimal API), PostgreSQL 16, React 19 sa TypeScript-om i Vite-om. Servis se postavlja na Windows Server kao Windows servis, bez Dockera; razvija se i proverava i na Linuxu.
 
 ## Pravila rada
 
@@ -29,7 +29,7 @@ Dogovorena su sa vlasnikom repozitorijuma (Nemanja0x) i važe za svaku izmenu.
 
 ```
 dotnet build
-dotnet test                         # pri punom izvršavanju 94 testa
+dotnet test
 dotnet run --project src/Tms.Api    # http://localhost:5080, skladište u memoriji, demo podaci
 ```
 
@@ -96,13 +96,13 @@ Spisak ruta sa potrebnim pravima daje pokrenut servis: `GET /api/routes` (posle 
 
 ## Stanje
 
-Zapisano 27. 12. 2026, `main` posle pull requesta #17.
+Zapisano 1. 1. 2027, grana `proizvod` (od `main`, posle pull requesta #17). Na njoj se servis širi u proizvod za bilo koji terminal, po krugovima iz `docs/plan-proizvoda.md`; šta je urađeno piše uz svaki krug.
 
 **Urađeno.** Tokovi autocisterni i železnice, zalihe, red čekanja, korisnici i prava, istorija izmena, PostgreSQL, ekrani operatera u dve teme, kiosk za vozače (prijava: kartica, nalog, PIN, redni broj), OPC UA veza sa četiri adaptera i probni server. Pregled po poglavljima je u `README.md`, „Šta je pokriveno".
 
 **Nije urađeno ili nije provereno.** Tačan spisak je u `README.md`, „Šta nije urađeno" i „Pretpostavke koje treba potvrditi". Najvažnije:
 
-- Adapteri za SAP i za štampu nisu napisani; format poruka prema SAP-u je privremen.
+- Adapter za SAP nije napisan; format poruka prema SAP-u je privremen. Slanje webhook-om, e-poštom i na mrežni štampač je napisano, a provereno samo nad probnim prijemnicima.
 - OPC UA adapteri su provereni samo nad probnim serverom. Adrese signala i redosled razmene čekaju podatke sa terminala.
 - Kiosk nije proveren na uređaju sa ekranom na dodir i pravim čitačem kartica.
 - Instalacija je proverena na Windows mašini GitHub-a, ne na serveru naručioca.
@@ -118,9 +118,7 @@ Zapisano 27. 12. 2026, `main` posle pull requesta #17.
 **Predloženo, vlasnik još nije odlučio.** Ne počinji nijedno bez dogovora:
 
 1. Konfiguracija terminala odvojena od demo podataka i od koda (danas je u `SeedData.cs`).
-2. Ključevi uređaja: zatvoriti im čitanje kao kiosku. Ograničenje broja pokušaja prijave po adresi.
-3. Štampa na pravi štampač.
-4. Zaključavanje po nalogu ili ostrvu umesto jedne operacije u trenutku.
-5. Prevod ekrana operatera (kiosk već ima rečnik u `src/Tms.Kiosk/src/i18n`).
+2. Ključevi uređaja: zatvoriti im čitanje kao kiosku.
+3. Zaključavanje po nalogu ili ostrvu umesto jedne operacije u trenutku.
 
 Pre početka rada pitaj vlasnika šta je sledeće; ne biraj sam sa ovog spiska.

@@ -27,7 +27,7 @@ public static class Names
     public static string Of<T>() => Of(typeof(T).Name);
     public static string Of(string type) => type switch
     {
-        nameof(Company) => "Kompanija", nameof(Material) => "Materijal", nameof(Product) => "Proizvod", nameof(Person) => "Osoba",
+        nameof(Company) => "Kompanija", nameof(NotificationRule) => "Obaveštenje", nameof(PrinterDevice) => "Štampač", nameof(OutboundMessage) => "Poruka", nameof(Material) => "Materijal", nameof(Product) => "Proizvod", nameof(Person) => "Osoba",
         nameof(TransportUnit) => "Transportna jedinica", nameof(Vehicle) => "Vozilo", nameof(Tank) => "Rezervoar", nameof(Bay) => "Ostrvo",
         nameof(Arm) => "Utakačka ruka", nameof(Order) => "Porudžbina", nameof(Shipment) => "Nalog", nameof(Sublot) => "Sublot",
         nameof(QueueEntry) => "Stavka reda čekanja", nameof(User) => "Korisnik", nameof(Consist) => "Kompozicija", nameof(AdditiveReceipt) => "Prijem aditiva", nameof(TankTransfer) => "Transfer", nameof(Role) => "Rola", nameof(Transaction) => "Transakcija", nameof(Document) => "Dokument",

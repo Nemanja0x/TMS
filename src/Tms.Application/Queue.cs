@@ -24,8 +24,9 @@ public class QueueService
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir;
     private readonly IFieldDevices _devices; private readonly IPresetController _controller; private readonly DocumentService _documents; private readonly Audit _audit; private readonly PinPolicy _pinPolicy;
     private readonly LiftingService _lifting; private readonly AppointmentService _appointments;
-    public QueueService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, IPresetController controller, DocumentService documents, Audit audit, Microsoft.Extensions.Options.IOptions<SecurityOptions> security, LiftingService lifting, AppointmentService appointments)
-    { _store = store; _journal = journal; _dir = dir; _devices = devices; _controller = controller; _documents = documents; _audit = audit; _pinPolicy = security.Value.Pin; _lifting = lifting; _appointments = appointments; }
+    private readonly OutboundService _outbound;
+    public QueueService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, IPresetController controller, DocumentService documents, Audit audit, Microsoft.Extensions.Options.IOptions<SecurityOptions> security, LiftingService lifting, AppointmentService appointments, OutboundService outbound)
+    { _outbound = outbound; _store = store; _journal = journal; _dir = dir; _devices = devices; _controller = controller; _documents = documents; _audit = audit; _pinPolicy = security.Value.Pin; _lifting = lifting; _appointments = appointments; }
 
     // Podešavanja su jedan red; redosled se zadaje da upit bude određen (i da baza pri svakom pokretanju ne upisuje upozorenje u dnevnik).
     public QueueSettings Settings() => _store.Set<QueueSettings>().OrderBy(s => s.Id).FirstOrDefault() ?? _store.Add(new QueueSettings());
@@ -238,10 +239,11 @@ public class QueueService
         foreach (var p in allocation.Plan) s.Segments.First(x => x.Number == p.SegmentNumber).ArmId = p.ArmId;
         var bay = _store.Get<Bay>(allocation.BayId);
         var plan = _documents.LoadingPlan(s, entry);
-        await _documents.PrintAsync(new[] { plan }, ct);
+        _documents.Print(new[] { plan });
         await _devices.SetTrafficLightAsync(bay, LightPosition.Entry, LightColor.Green, ct);
         await _devices.SetTrafficLightAsync(bay, LightPosition.Exit, LightColor.Red, ct);
         _journal.Write(LogCategory.Queue, $"Vozilo {_dir.Registration(s)} (red. br. {entry.QueueNumber}) pozvano na ostrvo {bay.Name}.", s.Id);
+        _outbound.Shipment(NotificationKind.VehicleCalled, s);
     }
 
     /// <summary>Signal iz toka rada koji može da oslobodi ostrvo za sledeće vozilo.</summary>

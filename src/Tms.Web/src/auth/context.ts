@@ -14,6 +14,8 @@ export type Auth = {
   state: AuthState
   system: SystemInfo | null
   login: (username: string, password: string) => Promise<void>
+  /** Prijava karticom i PIN-om, kada je uključena. */
+  loginCard: (card: string, pin: string) => Promise<void>
   logout: () => Promise<void>
   /** Ponovo čita prijavljenog korisnika (posle promene lozinke). */
   reload: () => Promise<void>

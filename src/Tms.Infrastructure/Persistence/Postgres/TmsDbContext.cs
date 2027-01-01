@@ -66,7 +66,9 @@ public class TmsDbContext : DbContext
         Map<ErpPosting>("erp_postings", e => { e.HasIndex(x => new { x.Status, x.NextAttemptUtc }); e.HasIndex(x => x.ShipmentId); });
         Map<MeterAuthorization>("meter_authorizations", e => { e.HasIndex(x => x.Open); e.HasIndex(x => x.Reference); });
         Map<Role>("roles");
-        Map<User>("users", e => e.HasIndex(x => x.Username).IsUnique());
+        Map<User>("users", e => { e.HasIndex(x => x.Username).IsUnique(); e.HasIndex(x => x.CardSerial).IsUnique(); });
+        Map<NotificationRule>("notification_rules"); Map<PrinterDevice>("printers");
+        Map<OutboundMessage>("outbound_messages", e => { e.HasIndex(x => new { x.Status, x.NextAttemptUtc }); e.HasIndex(x => new { x.RuleId, x.Once }); });
         Map<TankTransfer>("tank_transfers", e =>
         {
             e.OwnsOne(x => x.SourceStart, o => o.ToJson()); e.OwnsOne(x => x.SourceEnd, o => o.ToJson());

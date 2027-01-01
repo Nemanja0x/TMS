@@ -8,8 +8,9 @@ public class ShipmentService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir;
     private readonly OrderService _orders; private readonly StockService _stock; private readonly ErpOutbox _erp; private readonly Audit _audit;
-    public ShipmentService(ITmsStore store, Journal journal, Directory dir, OrderService orders, StockService stock, ErpOutbox erp, Audit audit)
-    { _store = store; _journal = journal; _dir = dir; _orders = orders; _stock = stock; _erp = erp; _audit = audit; }
+    private readonly OutboundService _outbound;
+    public ShipmentService(ITmsStore store, Journal journal, Directory dir, OrderService orders, StockService stock, ErpOutbox erp, Audit audit, OutboundService outbound)
+    { _outbound = outbound; _store = store; _journal = journal; _dir = dir; _orders = orders; _stock = stock; _erp = erp; _audit = audit; }
 
     public int TransactionCount(int shipmentId) => _store.Set<Transaction>().Count(t => t.ShipmentId == shipmentId && !t.Reversed);
     public bool InOpenQueue(int shipmentId) => _store.Set<QueueEntry>().Any(e => e.ShipmentId == shipmentId && e.Status != QueueStatus.Completed && e.Status != QueueStatus.Removed && e.Status != QueueStatus.TimedOut);
@@ -228,6 +229,7 @@ public class ShipmentService
             // Utrošak osnovnog derivata i aditiva po materijalu (procedura Aditiviranje, korak 04).
             consumption = txs.SelectMany(t => t.Draws).GroupBy(d => d.MaterialId).Select(g => new { material = _store.Find<Material>(g.Key)?.Code, quantityL = g.Sum(d => d.Quantity) })
         }, ct);
+        _outbound.Shipment(NotificationKind.ShipmentCompleted, s);
     }
 
     /// <summary>Upisuje izmerenu količinu u segment; kod kontrolnog segmenta raspoređuje je na originalne naloge.</summary>

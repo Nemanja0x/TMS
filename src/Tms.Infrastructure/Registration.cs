@@ -25,7 +25,7 @@ public class IntegrationModes
 
 public static class InfrastructureRegistration
 {
-    public static readonly string[] PortNames = { "PresetController", "TankGauging", "Erp", "FieldDevices", "Printer", "RailScale" };
+    public static readonly string[] PortNames = { "PresetController", "TankGauging", "Erp", "FieldDevices", "Printer", "RailScale", "Webhook", "Email" };
 
     public static IServiceCollection AddTmsInfrastructure(this IServiceCollection services, IConfiguration config)
     {
@@ -63,6 +63,10 @@ public static class InfrastructureRegistration
         Add<IErpGateway, SimulatedErpGateway, SapErpGateway>("Erp");
         Add<IFieldDevices, SimulatedFieldDevices, OpcUaFieldDevices>("FieldDevices");
         Add<IDocumentPrinter, SimulatedDocumentPrinter, NetworkDocumentPrinter>("Printer");
+        Add<IWebhookSender, SimulatedWebhookSender, HttpWebhookSender>("Webhook");
+        Add<IEmailSender, SimulatedEmailSender, SmtpEmailSender>("Email");
+        services.Configure<PrintingOptions>(config.GetSection("Printing")); services.Configure<WebhookOptions>(config.GetSection("Webhooks")); services.Configure<EmailOptions>(config.GetSection("Email"));
+        services.AddSingleton<OutboundPump>().AddHostedService<OutboundLoop>();
         Add<IRailScale, SimulatedRailScale, OpcUaRailScale>("RailScale");
         if (modes.Ports["RailScale"] == IntegrationMode.Simulation) services.AddSingleton<ISimulationHooks, SimulatedArrivals>(); else services.AddSingleton<ISimulationHooks, NoSimulationHooks>();
         // Priključci na sistem automatike dele jednu OPC UA vezu. Ona se pravi samo ako je bar jedan od njih u produkciji.

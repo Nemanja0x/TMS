@@ -156,7 +156,17 @@ public class SimulatedFieldDevices : IFieldDevices
 public class SimulatedDocumentPrinter : IDocumentPrinter
 {
     private readonly SimulatedPlant _plant; public SimulatedDocumentPrinter(SimulatedPlant plant) => _plant = plant;
-    public Task PrintAsync(Document document, CancellationToken ct = default) { _plant.Log("Štampač", $"Odštampano: {document.Title}"); return Task.CompletedTask; }
+    public Task PrintAsync(string address, string title, int copies, byte[] pdf, CancellationToken ct = default) { _plant.Log("Štampač", $"Odštampano: {title}"); return Task.CompletedTask; }
+}
+public class SimulatedWebhookSender : IWebhookSender
+{
+    private readonly SimulatedPlant _plant; public SimulatedWebhookSender(SimulatedPlant plant) => _plant = plant;
+    public Task SendAsync(OutboundJob job, CancellationToken ct = default) { _plant.Log("Webhook", $"Poslato: {job.Subject}"); return Task.CompletedTask; }
+}
+public class SimulatedEmailSender : IEmailSender
+{
+    private readonly SimulatedPlant _plant; public SimulatedEmailSender(SimulatedPlant plant) => _plant = plant;
+    public Task SendAsync(OutboundJob job, IReadOnlyList<(string Name, byte[] Pdf)> files, CancellationToken ct = default) { _plant.Log("E-pošta", $"Poslato: {job.Subject}"); return Task.CompletedTask; }
 }
 
 public class SimulatedRailScale : IRailScale

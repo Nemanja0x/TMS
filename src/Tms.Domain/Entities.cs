@@ -463,7 +463,8 @@ public enum ErpPostingStatus { Pending, Sent, Failed }
 public class ErpPosting : Entity
 {
     public string Kind { get; set; } = "";
-    public int ShipmentId { get; set; }
+    /// <summary>Nalog na koji se poruka odnosi; prazno za poruke bez naloga (obračun usluga).</summary>
+    public int? ShipmentId { get; set; }
     public string Payload { get; set; } = "";
     public ErpPostingStatus Status { get; set; }
     public DateTime CreatedUtc { get; set; }
@@ -511,6 +512,10 @@ public class User : Entity
     [SystemMaintained] public DateTime? PasswordChangedUtc { get; set; }
     /// <summary>Heševi prethodnih lozinki, najnovija prva; nova lozinka ne sme biti nijedna od njih.</summary>
     [Secret] public List<string> PasswordHistory { get; set; } = new();
+    /// <summary>Serijski broj kartice za prijavu na ekrane; uz karticu se po pravilu traži i PIN.</summary>
+    public string? CardSerial { get; set; }
+    [Secret] public string? PinHash { get; set; }
+    public bool HasPin => !string.IsNullOrEmpty(PinHash);
     public bool Active { get; set; } = true;
     [SystemMaintained] public DateTime? LastLoginUtc { get; set; }
     public string FullName => $"{FirstName} {LastName}";

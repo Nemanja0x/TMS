@@ -68,6 +68,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await api('POST', '/auth/login', { username, password })
         await load(true)
       },
+      loginCard: async (card, pin) => {
+        await api('POST', '/auth/card', { card, pin })
+        await load(true)
+      },
       logout: async () => {
         try {
           await api('POST', '/auth/logout')

@@ -136,12 +136,13 @@ public static class Endpoints
         api.MapProductEndpoints();
         api.MapOwnerEndpoints();
         api.MapBalanceEndpoints();
+        api.MapOutboundEndpoints();
 
         // ---------- Sistem ----------
-        api.MapGet("/system", () => new
+        api.MapGet("/system", (UserService users) => new
         {
             name = "Tank Management Service", version = "0.1.0",
-            ports = modes.Ports.ToDictionary(p => p.Key, p => p.Value.ToString()), simulation = modes.AnySimulated
+            ports = modes.Ports.ToDictionary(p => p.Key, p => p.Value.ToString()), simulation = modes.AnySimulated, cardSignIn = users.CardEnabled, cardNeedsPin = users.CardNeedsPin
         }).WithMetadata(new AnonymousAccess());
         // Stanje veze sa sistemom automatike (OPC UA); kada nijedan priključak na automatiku nije u produkciji, veze nema ni u planu.
         api.MapGet("/integration/automation", (IServiceProvider sp) => sp.GetService<OpcUaPlant>()?.Status
@@ -159,13 +160,14 @@ public static class Endpoints
 
 
         // ---------- Prijava, korisnici i role ----------
-        api.MapPost("/auth/login", async (LoginRequest r, UserService users, HttpContext ctx) =>
+        api.MapPost("/auth/login", (LoginRequest r, UserService users, HttpContext ctx) => SignIn(users.Authenticate(r.Username, r.Password), ctx)).WithMetadata(new AnonymousAccess());
+        api.MapPost("/auth/card", (CardLoginRequest r, UserService users, HttpContext ctx) => SignIn(users.AuthenticateCard(r.Card, r.Pin), ctx)).WithMetadata(new AnonymousAccess());
+        static async Task<UserInfo> SignIn(UserInfo info, HttpContext ctx)
         {
-            var info = users.Authenticate(r.Username, r.Password);
             var identity = new ClaimsIdentity(new[] { new Claim("uid", info.Id.ToString()), new Claim(ClaimTypes.Name, info.Username) }, CookieAuthenticationDefaults.AuthenticationScheme);
             await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
             return info;
-        }).WithMetadata(new AnonymousAccess());
+        }
         api.MapPost("/auth/logout", async (HttpContext ctx, IOperatorContext op, UserService users) =>
         {
             if (op.UserId is { } id) users.SignOut(id);
@@ -252,7 +254,7 @@ public static class Endpoints
             {
                 shipment = x, registration = d.Registration(x), driver = d.Name<Person>(x.DriverId), carrier = d.Name<Company>(x.CarrierId),
                 transactions = s.Set<Transaction>().Where(t => t.ShipmentId == id).OrderBy(t => t.Id).ToList(),
-                documents = s.Set<Document>().Where(doc => doc.ShipmentId == id).OrderBy(doc => doc.Id).ToList().Select(doc => new { doc.Id, doc.Type, doc.Title, doc.CreatedUtc, doc.Printed }),
+                documents = s.Set<Document>().Where(doc => doc.ShipmentId == id).OrderBy(doc => doc.Id).ToList().Select(doc => new { doc.Id, doc.Type, doc.Title, doc.CreatedUtc, doc.Printed, doc.AttachmentId }),
                 comparison = x.Type != ShipmentType.TruckReceipt || loadedL <= 0 ? null : new
                 {
                     declaredL15 = declaredL, declaredKg, allowedL15 = Tms.Domain.Rules.DeviationCheck.Allowed(declaredL, options.Value.AllowedDeviationPercent), allowedPercent = options.Value.AllowedDeviationPercent,

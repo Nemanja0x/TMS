@@ -9,8 +9,11 @@ public class MasterDataService
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit;
     public MasterDataService(ITmsStore store, Journal journal, Audit audit) { _store = store; _journal = journal; _audit = audit; }
 
+    /// <summary>Samo provera: sva pravila važe, a ništa se ne upisuje (pregled uvoza iz tabele).</summary>
+    public bool DryRun { get; set; }
     private T Upsert<T>(T entity, string label) where T : Entity
     {
+        if (DryRun) return entity;
         if (entity.Id == 0)
         {
             _store.Add(entity); _audit.Created(entity);
@@ -181,6 +184,8 @@ public class OrderService
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit;
     public OrderService(ITmsStore store, Journal journal, Audit audit) { _store = store; _journal = journal; _audit = audit; }
 
+    /// <summary>Samo provera, bez upisa (pregled uvoza iz tabele).</summary>
+    public bool DryRun { get; set; }
     public Order Save(Order o)
     {
         var partner = _store.Find<Company>(o.PartnerId) ?? throw new TmsException(o.Type == OrderType.Sales ? "Polje 'Kupac' je obavezno." : "Polje 'Dobavljač' je obavezno.");
@@ -203,6 +208,7 @@ public class OrderService
         if (o.StockOwnerId is { } stockOwner) _store.Get<Company>(stockOwner);
         if (o.UnitPrice < 0) throw new TmsException("Cena ne može biti negativna.");
         if (o.Contract && o.ValidTo is null) throw new TmsException("Ugovorna porudžbina mora imati period važenja.");
+        if (DryRun) return o.Id == 0 || _store.Get<Order>(o.Id).Status == OrderStatus.Created ? o : throw TmsException.Conflict("Porudžbina se može menjati samo u statusu Kreirana.");
         if (o.Id == 0)
         {
             o.Status = OrderStatus.Created; o.ProcessedQuantity = 0;

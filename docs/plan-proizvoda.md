@@ -38,11 +38,15 @@ Ostaje za krug 4: slanje izdatog obračuna u ERP. Migracije iz krugova 1 i 2 nis
 
 Dnevni bilans je proveren samo nad izmišljenim podacima. Koeficijent širenja služi analizi, a ne obračunu robe.
 
-## Krug 4: veze i obaveštenja
+## Krug 4: veze sa drugim sistemima (urađeno)
 
-- webhook, e-pošta i štampa; ponovno slanje neuspelih poruka
-- uvoz porudžbina i šifarnika iz tabele
-- ograničenje broja prijava po adresi; prijava operatera karticom
+- obaveštenja po događaju: webhook sa potpisom (HMAC) i e-pošta sa dokumentima u PDF-u; svaka kompanija dobija samo svoje podatke
+- spisak slanja: neuspela se ponavljaju, a čovek može da ponovi ili odustane
+- štampa na mrežni štampač (IPP ili direktan priključak), sama po vrsti dokumenta ili na dugme; PDF pravi sam servis
+- uvoz kompanija, lica, prikolica, vozila i porudžbina iz tabele (.xlsx, .csv), sa pregledom pre upisa
+- ograničenje broja prijava po adresi; prijava operatera karticom i PIN-om
+
+Provereno nad probnim prijemnicima na istom računaru. Nije provereno: pravi štampač, pravi server za poštu i pravi čitač kartica.
 
 ## Krug 5: železnica, brodovi i cevovod
 

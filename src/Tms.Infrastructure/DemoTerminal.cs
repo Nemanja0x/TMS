@@ -76,6 +76,11 @@ public static class DemoTerminal
             level -= 85 + (d % 4 - 1.5m) * 8;
         }
         for (var d = 14; d >= 1; d--) balances.Close(today.AddDays(-d));
+        // Jedan štampač i dva obaveštenja: dispečer dobija upozorenja, a kupac svoje otpremnice. Adrese su izmišljene (domen example).
+        var outbound = sp.GetRequiredService<OutboundService>();
+        outbound.Save(new PrinterDevice { Name = X("Pisarnica", "Document desk"), Address = "ipp://printer.example/ipp/print" });
+        outbound.Save(new NotificationRule { Name = X("Upozorenja za dispečera", "Alerts for the dispatcher"), Channel = OutboundChannel.Email, Target = "dispatch@terminal.example", Language = X("sr", "en"), Kinds = new() { NotificationKind.BalanceExceeded, NotificationKind.MeterDue, NotificationKind.ErpFailed } }, null);
+        outbound.Save(new NotificationRule { Name = X("Otpremnice za kupca", "Delivery notes for the customer"), Channel = OutboundChannel.Email, Target = "orders@customer.example", CompanyId = C("2002").Id, AttachDocuments = true, Language = X("sr", "en"), Kinds = new() { NotificationKind.ShipmentCompleted, NotificationKind.StatementIssued } }, null);
         store.Add(new LoadRequest { Number = "ZU-000001", CompanyId = C("2002").Id, ProductId = product["ED"].Id, Quantity = 24_000, WantedDay = DateOnly.FromDateTime(terminal.ToLocal(now)).AddDays(2), FromOwnStock = true, Reference = "PO-4471", DeliveryAddress = X("Industrijska zona bb", "7 Industrial Estate"), CreatedUtc = now, CreatedBy = X("Portal", "Portal") });
     }
 }

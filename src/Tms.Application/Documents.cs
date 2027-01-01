@@ -8,10 +8,10 @@ namespace Tms.Application;
 /// <summary>Izrada dokumenata koji prate utovar, prijem i povraćaj (procedure, koraci 03, 07, 04 i 02).</summary>
 public class DocumentService
 {
-    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IDocumentPrinter _printer;
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly OutboundService _outbound;
     private readonly TerminalService _terminal; private readonly AttachmentService _attachments;
-    public DocumentService(ITmsStore store, Journal journal, Directory dir, IDocumentPrinter printer, TerminalService terminal, AttachmentService attachments)
-    { _store = store; _journal = journal; _dir = dir; _printer = printer; _terminal = terminal; _attachments = attachments; }
+    public DocumentService(ITmsStore store, Journal journal, Directory dir, OutboundService outbound, TerminalService terminal, AttachmentService attachments)
+    { _store = store; _journal = journal; _dir = dir; _outbound = outbound; _terminal = terminal; _attachments = attachments; }
 
     // Jezik i vremenska zona dokumenata su podešavanje terminala, a ne korisnika koji ih je pokrenuo: dokument ide vozaču i kupcu.
     private TerminalSettings? _settings;
@@ -181,10 +181,8 @@ public class DocumentService
         return Create(DocumentType.RailReport, s, null, $"{(loading ? "Zapisnik o otpremi naftnih derivata VC" : "Zapisnik o prijemu naftnih derivata iz VC")} {s.Number}", rows, table);
     }
 
-    public async Task PrintAsync(IEnumerable<Document> documents, CancellationToken ct = default)
-    {
-        foreach (var d in documents) { await _printer.PrintAsync(d, ct); d.Printed = true; }
-    }
+    /// <summary>Predaje dokumente na štampu; stvarna štampa ide posle potvrde operacije, pa pokvaren štampač ne zaustavlja rad. Vraća koliko ih je poslato.</summary>
+    public int Print(IEnumerable<Document> documents) => documents.Where(d => d.AttachmentId is null).ToList().Count(d => _outbound.Print(d) > 0);
 }
 
 /// <summary>
@@ -195,13 +193,14 @@ public class DocumentService
 public class ErpOutbox
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly IErpGateway _erp;
-    public ErpOutbox(ITmsStore store, Journal journal, IErpGateway erp) { _store = store; _journal = journal; _erp = erp; }
+    private readonly OutboundService _outbound;
+    public ErpOutbox(ITmsStore store, Journal journal, IErpGateway erp, OutboundService outbound) { _store = store; _journal = journal; _erp = erp; _outbound = outbound; }
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    public Task<ErpPosting> PostAsync(string kind, Shipment s, object payload, CancellationToken ct = default)
+    public Task<ErpPosting> PostAsync(string kind, Shipment? s, object payload, CancellationToken ct = default)
     {
-        var posting = _store.Add(new ErpPosting { Kind = kind, ShipmentId = s.Id, Payload = JsonSerializer.Serialize(payload, Json), CreatedUtc = _journal.Now, NextAttemptUtc = _journal.Now });
-        _journal.Write(LogCategory.Erp, $"ERP: poruka '{kind}' je pripremljena za slanje.", s.Id);
+        var posting = _store.Add(new ErpPosting { Kind = kind, ShipmentId = s?.Id, Payload = JsonSerializer.Serialize(payload, Json), CreatedUtc = _journal.Now, NextAttemptUtc = _journal.Now });
+        _journal.Write(LogCategory.Erp, $"ERP: poruka '{kind}' je pripremljena za slanje.", s?.Id);
         return Task.FromResult(posting);
     }
 
@@ -231,6 +230,7 @@ public class ErpOutbox
             if (result.Success) { p.Status = ErpPostingStatus.Sent; p.SentUtc = _journal.Now; p.Error = null; sent++; }
             else { p.Status = ErpPostingStatus.Failed; p.Error = result.Error; p.NextAttemptUtc = _journal.Now + Backoff(p.Attempts); }
             _journal.Write(LogCategory.Erp, result.Success ? $"ERP: poslato '{p.Kind}'." : $"ERP: slanje '{p.Kind}' nije uspelo ({p.Attempts}. pokušaj): {result.Error}", p.ShipmentId);
+            if (p.Attempts == 3 && !result.Success) _outbound.Internal(NotificationKind.ErpFailed, $"ERP ne prima poruke ({p.Kind})", new[] { $"Poruka '{p.Kind}' za ERP nije poslata ni iz trećeg pokušaja.", $"Greška: {result.Error}" }, new { posting = p.Id, kind = p.Kind, error = result.Error }, $"erp-{p.Id}");
         }
         return sent;
     }

@@ -23,8 +23,9 @@ public class BalanceService
     /// <summary>Koliko staro merenje sme da važi kao stanje na početku dana.</summary>
     private static readonly TimeSpan MaxAge = TimeSpan.FromHours(2);
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit; private readonly TerminalService _terminal; private readonly OwnershipService _ownership; private readonly Directory _dir; private readonly BalanceClock _clock; private readonly TmsOptions _options;
-    public BalanceService(ITmsStore store, Journal journal, Audit audit, TerminalService terminal, OwnershipService ownership, Directory dir, BalanceClock clock, IOptions<TmsOptions> options)
-    { _store = store; _journal = journal; _audit = audit; _terminal = terminal; _ownership = ownership; _dir = dir; _clock = clock; _options = options.Value; }
+    private readonly OutboundService _outbound;
+    public BalanceService(ITmsStore store, Journal journal, Audit audit, TerminalService terminal, OwnershipService ownership, Directory dir, BalanceClock clock, IOptions<TmsOptions> options, OutboundService outbound)
+    { _outbound = outbound; _store = store; _journal = journal; _audit = audit; _terminal = terminal; _ownership = ownership; _dir = dir; _clock = clock; _options = options.Value; }
 
     private DateTime Start(DateOnly day) => _terminal.ToUtc(day.ToDateTime(TimeOnly.MinValue));
     private DateOnly Today => DateOnly.FromDateTime(_terminal.ToLocal(_journal.Now));
@@ -208,7 +209,12 @@ public class BalanceService
             var b = Compute(tank, w);
             if (known is null) _store.Add(b); else { b.Id = known.Id; b.Version = known.Version; _store.Update(b); }
             if (b.Status == BalanceStatus.Exceeded && known?.Status != BalanceStatus.Exceeded)
-                _journal.Write(LogCategory.Stock, $"Dnevni bilans {day:yyyy-MM-dd}, rezervoar {tank.Name}: razlika {b.Difference:0} L prelazi dozvoljenih {b.Allowed:0} L.");
+            {
+                var text = $"Dnevni bilans {day:yyyy-MM-dd}, rezervoar {tank.Name}: razlika {b.Difference:0} L prelazi dozvoljenih {b.Allowed:0} L.";
+                _journal.Write(LogCategory.Stock, text);
+                // Javlja se samo poslednji dan: pri nadoknadi posle zastoja stari dani bi stigli svi odjednom.
+                if (day == Today.AddDays(-1)) _outbound.Internal(NotificationKind.BalanceExceeded, $"Bilans {tank.Name}: razlika {b.Difference:0} L", new[] { text }, new { day, tank = tank.Name, differenceL = b.Difference, allowedL = b.Allowed }, $"balance-{tank.Id}-{day:yyyyMMdd}");
+            }
         }
         return Get(day);
     }

@@ -111,8 +111,13 @@ public interface IRailScale { Task<decimal> ReadAsync(TransportUnit wagon, Cance
 public interface ISimulationHooks { void LoadedWagonArrived(int wagonId, decimal contentKg); }
 public class NoSimulationHooks : ISimulationHooks { public void LoadedWagonArrived(int wagonId, decimal contentKg) { } }
 
-/// <summary>Štampa dokumenata (otpremnica, izveštaji).</summary>
-public interface IDocumentPrinter { Task PrintAsync(Document document, CancellationToken ct = default); }
+/// <summary>Štampa dokumenata (otpremnica, izveštaji) na štampač sa zadatom adresom. Neuspeh je izuzetak, pa se štampa ponavlja.</summary>
+public interface IDocumentPrinter { Task PrintAsync(string address, string title, int copies, byte[] pdf, CancellationToken ct = default); }
+
+/// <summary>Slanje događaja drugom programu. Neuspeh je izuzetak, pa se slanje ponavlja.</summary>
+public interface IWebhookSender { Task SendAsync(OutboundJob job, CancellationToken ct = default); }
+/// <summary>Slanje e-pošte sa dokumentima u prilogu.</summary>
+public interface IEmailSender { Task SendAsync(OutboundJob job, IReadOnlyList<(string Name, byte[] Pdf)> files, CancellationToken ct = default); }
 
 /// <summary>Ko izvršava operaciju (za dnevnik). API ga puni iz zaglavlja zahteva.</summary>
 public interface IOperatorContext

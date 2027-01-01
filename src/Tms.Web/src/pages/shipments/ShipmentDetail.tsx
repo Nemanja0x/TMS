@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Loader, Modal, NativeSelect, Tabs } from '@mantine/core'
 import { Navigate, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { api } from '../../api/client'
-import type { ErpPosting, LogEntry, RailSummary, Segment, ShipmentDetail, ShipmentStatus, TankMeasurement, Transaction } from '../../api/types'
+import type { ErpPosting, LogEntry, PrinterDevice, RailSummary, Segment, ShipmentDetail, ShipmentStatus, TankMeasurement, Transaction } from '../../api/types'
+import { useAuth } from '../../auth/context'
 import { ActionButton } from '../../components/ActionButton'
 import { DataTable } from '../../components/DataTable'
 import { Pill, StatusPill } from '../../components/Pill'
@@ -125,6 +126,8 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
   const run = useRun()
   const queryClient = useQueryClient()
   const runWithOverride = useRunWithOverride()
+  const { can } = useAuth()
+  const printers = useQuery({ queryKey: ['printers'], queryFn: () => api<PrinterDevice[]>('GET', '/printers'), enabled: d.documents.length > 0 })
   const s = d.shipment
   const id = s.id
   const isRail = s.type === 'RailLoading' || s.type === 'RailReceipt'
@@ -367,9 +370,15 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
       {d.documents.length > 0 ? (
         <div className="row">
           {d.documents.map((x) => (
-            <Button key={x.id} component="a" href={`/api/documents/${x.id}/html`} target="_blank" rel="noopener">
-              {x.title + (x.printed ? ' ✓' : '')}
-            </Button>
+            <div key={x.id} className="row">
+              <Button component="a" href={`/api/documents/${x.id}/html`} target="_blank" rel="noopener">
+                {x.title + (x.printed ? ' ✓' : '')}
+              </Button>
+              {!x.attachmentId && <a href={`/api/documents/${x.id}/pdf`} target="_blank" rel="noopener" aria-label={t('{title} u PDF-u', { title: x.title })}>PDF</a>}
+              {!x.attachmentId && (can('loading.operate') || can('receipts.operate')) && printers.data?.filter((p) => p.active).map((p) => (
+                <ActionButton key={p.id} small onClick={() => run(() => api('POST', `/documents/${x.id}/print`, { printerId: p.id }), t('Poslato na štampu.'))}>{t('Štampaj: {printer}', { printer: p.name })}</ActionButton>
+              ))}
+            </div>
           ))}
         </div>
       ) : (

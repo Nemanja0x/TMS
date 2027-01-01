@@ -12,8 +12,10 @@ public record StatementCheck(decimal IssuedNet, decimal CurrentNet, bool Same);
 public class BillingService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit; private readonly Directory _dir; private readonly TerminalService _terminal; private readonly OwnershipService _ownership;
-    public BillingService(ITmsStore store, Journal journal, Audit audit, Directory dir, TerminalService terminal, OwnershipService ownership)
-    { _store = store; _journal = journal; _audit = audit; _dir = dir; _terminal = terminal; _ownership = ownership; }
+    private readonly OutboundService _outbound;
+    private readonly ErpOutbox _erp;
+    public BillingService(ITmsStore store, Journal journal, Audit audit, Directory dir, TerminalService terminal, OwnershipService ownership, OutboundService outbound, ErpOutbox erp)
+    { _erp = erp; _outbound = outbound; _store = store; _journal = journal; _audit = audit; _dir = dir; _terminal = terminal; _ownership = ownership; }
 
     public static readonly IReadOnlyDictionary<ServiceKind, (string Name, string Unit)> Services = new Dictionary<ServiceKind, (string, string)>
     {
@@ -161,6 +163,7 @@ public class BillingService
         s.Number = $"OB-{(_store.Set<ServiceStatement>().OrderByDescending(x => x.Id).Select(x => (int?)x.Id).FirstOrDefault() ?? 0) + 1:000000}"; s.IssuedUtc = now; s.IssuedBy = _journal.Operator;
         _store.Add(s); _audit.Created(Brief(s));
         _journal.Write(LogCategory.Operator, $"Izdat obračun {s.Number} za {_dir.Name<Company>(s.CustomerId)}: {s.Net.ToString("#,0.00", CultureInfo.InvariantCulture)} {s.Currency} bez poreza.");
+        Announce(NotificationKind.StatementIssued, s);
         return s;
     }
     /// <summary>Za istoriju izmena: bez priloga, koji ume da ima hiljade stavki i ionako stoji uz obračun.</summary>
@@ -175,8 +178,11 @@ public class BillingService
         s.Status = StatementStatus.Cancelled; s.CancelledUtc = _journal.Now; s.CancelledBy = _journal.Operator; s.CancelReason = reason!.Trim();
         _audit.Updated(before, Brief(s));
         _journal.Write(LogCategory.Operator, $"Poništen obračun {s.Number}. Razlog: {s.CancelReason}");
+        Announce(NotificationKind.StatementCancelled, s);
         return s;
     }
+    /// <summary>Obračun ide u ERP, gde se pravi faktura, i onima koji su tražili obaveštenje.</summary>
+    private void Announce(NotificationKind kind, ServiceStatement s) { _erp.PostAsync(kind.ToString(), null, _outbound.StatementData(s)); _outbound.Statement(kind, s); }
     public List<ServiceStatement> Statements(int? customerId = null) => _store.Set<ServiceStatement>().Where(s => customerId == null || s.CustomerId == customerId).OrderByDescending(s => s.Id).Take(500).ToList();
 
     /// <summary>Da li bi isti obračun danas bio isti: otkriva zapise koji su ispravljani posle izdavanja.</summary>

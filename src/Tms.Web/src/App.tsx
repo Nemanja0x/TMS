@@ -26,6 +26,8 @@ import { OwnersPage } from './pages/owners/OwnersPage'
 import { RequestsPage } from './pages/requests/RequestsPage'
 import { BalancePage } from './pages/balance/BalancePage'
 import { MetersPage } from './pages/meters/MetersPage'
+import { NotificationsPage } from './pages/notifications/NotificationsPage'
+import { ImportPage } from './pages/import/ImportPage'
 import { PortalApp } from './portal/PortalApp'
 import { t } from './i18n'
 
@@ -69,6 +71,8 @@ export function App() {
             {can('billing.manage') && <Route path="obracun" element={<BillingPage />} />}
             <Route path="bilans" element={<BalancePage />} />
             <Route path="merila" element={<MetersPage />} />
+            <Route path="obavestenja" element={<NotificationsPage />} />
+            <Route path="uvoz" element={<ImportPage />} />
             <Route path="kvalitet" element={<QualityPage />} />
             <Route path="kvote" element={<LiftingPage />} />
             <Route path="termini" element={<AppointmentsPage />} />

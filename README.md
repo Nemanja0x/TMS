@@ -224,6 +224,17 @@ Rad na kiosku (potreban Node.js 22): `npm run dev` u `src/Tms.Kiosk` (kiosk na h
 - **Zapremina rezervoara.** Podrazumeva se da je merač već svodi na 15 °C. Ako je ne svodi, `Tms:TankVolumeObserved=true` uključuje približno svođenje, samo za bilans.
 - **Merila.** Baždarenje računa faktor iz probnih točenja i menja ga u servisu; u računar protoka ga upisuje ovlašćeno lice. Merilo može da zaustavi točenje kada mu rok prođe (`BlockWhenExpired`, podrazumevano isključeno).
 
+## Obaveštenja, štampa i uvoz
+
+- **Obaveštenja.** Ko šta dobija zadaje se na ekranu „Obaveštenja i štampa": događaj, način (webhook ili e-pošta), adresa i, po želji, kompanija čiji se podaci šalju. Poruka se upiše u istoj transakciji, a šalje se posle nje; neuspelo slanje se ponavlja.
+- **Webhook** ide samo na https adrese (`Webhook:AllowHttp` je za probu). Potpis je HMAC-SHA256 nad vremenom i telom poruke, u zaglavlju `X-Tms-Signature`; `X-Tms-Delivery` je isti pri ponavljanju.
+- **E-pošta**: `Email:Host`, `Port`, `StartTls`, `From`, `Username`, `Password`. Lozinka ide u promenljivu okruženja, ne u fajl.
+- **Štampa**: štampači se upisuju na istom ekranu (`ipp://`, `ipps://` ili `tcp://` za štampač koji sam čita PDF).
+- **Uvoz iz tabele** prvo pokaže šta je novo, šta se menja i gde su greške, pa upisuje sve ili ništa.
+- **Prijava karticom** se uključuje sa `Security:SignIn:CardEnabled`. PIN se traži dok se izričito ne isključi.
+
+U simulaciji se ništa ne šalje van servisa. Pravi štampač, server za poštu i čitač kartica nisu isprobani.
+
 ## Kvalitet, kvote, termini i izveštaji
 
 - **Kvalitet robe.** Rezervoaru se može uključiti „Utovar tek kada je kvalitet robe odobren". Tada se iz njega ne toči dok uzorak nije odobren, ni posle prijema nove robe, ni posle isteka roka. Odbijena roba zaustavlja utovar i kada rezervoar odobrenje ne traži. Odobrenje van granica traži pravo premošćenja i razlog. Granice unosi korisnik; program ih ne propisuje.

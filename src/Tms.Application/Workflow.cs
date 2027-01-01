@@ -148,9 +148,10 @@ public class ReceiptService
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IPresetController _controller;
     private readonly ITankGauging _gauging; private readonly ShipmentService _shipments; private readonly StockService _stock; private readonly DocumentService _documents;
     private readonly ErpOutbox _erp; private readonly QueueService _queue; private readonly OrderService _orders; private readonly TmsOptions _options; private readonly TankHistoryService _history; private readonly MeterService _meters;
+    private readonly OutboundService _outbound;
     public ReceiptService(ITmsStore store, Journal journal, Directory dir, IPresetController controller, ITankGauging gauging, ShipmentService shipments, StockService stock,
-        DocumentService documents, ErpOutbox erp, QueueService queue, OrderService orders, IOptions<TmsOptions> options, TankHistoryService history, MeterService meters)
-    { _meters = meters; _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _queue = queue; _orders = orders; _options = options.Value; _history = history; }
+        DocumentService documents, ErpOutbox erp, QueueService queue, OrderService orders, IOptions<TmsOptions> options, TankHistoryService history, MeterService meters, OutboundService outbound)
+    { _outbound = outbound; _meters = meters; _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _queue = queue; _orders = orders; _options = options.Value; _history = history; }
 
     private static TankMeasurement ToMeasurement(TankReading r) => new() { AtUtc = r.AtUtc, LevelMm = r.LevelMm, TemperatureC = r.TemperatureC, Density15 = r.Density15, VolumeL = r.VolumeL };
 
@@ -260,7 +261,8 @@ public class ReceiptService
         else throw new TmsException("Mora se izabrati način knjiženja.");
         s.Posting = mode; s.Status = ShipmentStatus.Processed;
         var report = _documents.ReceiptReport(s, _options.AllowedDeviationPercent);
-        await _documents.PrintAsync(new[] { report }, ct);
+        _documents.Print(new[] { report });
+        _outbound.Shipment(NotificationKind.ShipmentCompleted, s);
         var orders = s.Originals().Select(x => _store.Find<Order>(x.OrderId)).Where(o => o is not null).ToList();
         if (skipErp) _journal.Write(LogCategory.Erp, $"Nalog {s.Number}: operater je izabrao da se podaci ne šalju u ERP; knjiženje se radi ručno.", s.Id);
         else if (orders.Any(o => o!.InternalProcurement))
@@ -300,7 +302,8 @@ public class ReceiptService
         }
         s.Status = ShipmentStatus.Processed;
         var report = _documents.ReceiptReport(s);
-        await _documents.PrintAsync(new[] { report }, ct);
+        _documents.Print(new[] { report });
+        _outbound.Shipment(NotificationKind.ShipmentCompleted, s);
         _journal.Write(LogCategory.Workflow, $"Nalog {s.Number}: povraćaj zaključen ({(reverseStock ? "storno razduženja" : "bez promene stanja")}). ERP interfejs se ne aktivira.", s.Id);
 
         if (requeueOriginal)
@@ -329,8 +332,9 @@ public class FieldEventService : IFieldEvents
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IFieldDevices _devices;
     private readonly QueueService _queue; private readonly LoadingService _loading; private readonly ReceiptService _receipts; private readonly ShipmentService _shipments; private readonly DocumentService _documents; private readonly RailService _rail; private readonly ErpOutbox _erp; private readonly TankHistoryService _tankHistory; private readonly SignInLog _signIns; private readonly BalanceService _balances;
-    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents, RailService rail, ErpOutbox erp, TankHistoryService tankHistory, SignInLog signIns, BalanceService balances)
-    { _balances = balances; _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; _rail = rail; _erp = erp; _tankHistory = tankHistory; _signIns = signIns; }
+    private readonly NoticeService _notices;
+    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents, RailService rail, ErpOutbox erp, TankHistoryService tankHistory, SignInLog signIns, BalanceService balances, NoticeService notices)
+    { _notices = notices; _balances = balances; _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; _rail = rail; _erp = erp; _tankHistory = tankHistory; _signIns = signIns; }
 
     public async Task OnMeterTicketAsync(MeterTicket ticket, CancellationToken ct = default)
     {
@@ -342,7 +346,7 @@ public class FieldEventService : IFieldEvents
         else await _receipts.CompleteAsync(auth, ticket, ct);
     }
 
-    public async Task OnTickAsync(CancellationToken ct = default) { await _queue.TickAsync(ct); await _erp.SendPendingAsync(ct); await _tankHistory.TickAsync(ct); _balances.Tick(); _signIns.Tick(); }
+    public async Task OnTickAsync(CancellationToken ct = default) { await _queue.TickAsync(ct); await _erp.SendPendingAsync(ct); await _tankHistory.TickAsync(ct); _balances.Tick(); _signIns.Tick(); _notices.Tick(); }
 
     /// <summary>LPR kamera na ulaznoj rampi očitala registraciju.</summary>
     public Task<string> OnPlateReadAsync(string registration, CancellationToken ct = default)
@@ -374,12 +378,12 @@ public class FieldEventService : IFieldEvents
             case CardReader.DocumentDesk:
                 if (entry.Status != QueueStatus.Loaded) throw TmsException.Conflict($"Nalog {s.Number} još nije utovaren.");
                 var docs = _store.Set<Document>().Where(d => d.ShipmentId == s.Id && d.Type != DocumentType.LoadingPlan).ToList();
-                await _documents.PrintAsync(docs, ct);
+                var printed = _documents.Print(docs);
                 await _shipments.ProcessAsync(s, ct);
                 entry.Status = QueueStatus.DocumentsIssued;
-                _journal.Write(LogCategory.Workflow, $"Vozilo {reg}: odštampana otpremna dokumentacija ({docs.Count}), nalog {s.Number} obrađen.", s.Id);
+                _journal.Write(LogCategory.Workflow, $"Vozilo {reg}: otpremna dokumentacija ({docs.Count}), na štampu poslato {printed}, nalog {s.Number} obrađen.", s.Id);
                 await _queue.SignalAsync(entry, NextCallSignal.DocumentDeskCardRead, ct);
-                return $"Odštampano dokumenata: {docs.Count}. Nalog {s.Number} je obrađen.";
+                return printed > 0 ? $"Dokumenata poslato na štampu: {printed}. Nalog {s.Number} je obrađen." : $"Nalog {s.Number} je obrađen. Dokumenta odštampajte iz naloga.";
             case CardReader.ExitGate:
                 if (entry.Status is QueueStatus.Loading) throw TmsException.Conflict("Utovar je u toku.");
                 var finished = entry.Status is QueueStatus.DocumentsIssued or QueueStatus.Loaded;

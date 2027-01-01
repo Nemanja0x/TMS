@@ -42,6 +42,8 @@ export function UsersPage() {
     { k: 'roleId', label: t('Uloga *'), type: 'select', required: true, options: () => roles.data.map((r) => [r.id, r.name]) },
     { k: 'companyId', label: t('Kompanija (samo za portal)'), hint: t('Kupac ili prevoznik: vidi samo portal i samo svoje podatke, bez obzira na ulogu. Prazno: zaposleni na terminalu.'), type: 'select', options: () => (companies.data ?? []).map((c) => [c.id, c.name]) },
     { k: 'password', type: 'password', label: editingUser?.id ? t('Nova lozinka (prazno = bez promene; korisnik je menja pri prvoj prijavi)') : t('Početna lozinka * (korisnik je menja pri prvoj prijavi)') },
+    { k: 'cardSerial', label: t('Kartica za prijavu'), hint: t('Serijski broj koji čitač otkuca. Prazno: prijava samo lozinkom.') },
+    { k: 'pin', type: 'password', label: t('PIN uz karticu'), hint: editingUser?.hasPin ? t('PIN postoji. Upišite nov samo ako ga menjate.') : t('4 do 8 cifara') },
     { k: 'active', label: t('Aktivan'), type: 'check' },
   ]
   const saveUser = async (values: Record<string, unknown>) => {

@@ -12,8 +12,9 @@ public record ErpReceiptOrder(string DeliveryNumber, bool Invalid, string? Suppl
 public class ErpInboundService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly ShipmentService _shipments; private readonly QueueService _queue; private readonly Audit _audit;
-    public ErpInboundService(ITmsStore store, Journal journal, Directory dir, ShipmentService shipments, QueueService queue, Audit audit)
-    { _store = store; _journal = journal; _dir = dir; _shipments = shipments; _queue = queue; _audit = audit; }
+    private readonly OutboundService _outbound;
+    public ErpInboundService(ITmsStore store, Journal journal, Directory dir, ShipmentService shipments, QueueService queue, Audit audit, OutboundService outbound)
+    { _outbound = outbound; _store = store; _journal = journal; _dir = dir; _shipments = shipments; _queue = queue; _audit = audit; }
 
     private Company? Company(string? code) => string.IsNullOrWhiteSpace(code) ? null : _store.Set<Company>().FirstOrDefault(c => c.ExternalId == code || c.Name == code);
 
@@ -29,6 +30,7 @@ public class ErpInboundService
         if (_queue.OpenEntryFor(existing.Id) is { } entry) await _queue.RemoveAsync(entry.Id, "nalog poništen iz ERP-a", ct);
         existing.Status = ShipmentStatus.Cancelled;
         _journal.Write(LogCategory.Erp, $"ERP: nalog {existing.Number} ({externalId}) označen kao nevažeći.", existing.Id);
+        _outbound.Shipment(NotificationKind.ShipmentCancelled, existing);
         return existing;
     }
 
@@ -111,6 +113,7 @@ public static class ApplicationRegistration
         services.AddScoped<Audit>().AddScoped<TankHistoryService>().AddSingleton<TankHistoryClock>();
         services.AddScoped<TerminalService>().AddScoped<QualityService>().AddScoped<AttachmentService>().AddScoped<LiftingService>().AddScoped<AppointmentService>().AddScoped<ReportService>();
         services.AddScoped<OwnershipService>().AddScoped<BillingService>().AddScoped<PortalService>();
+        services.AddSingleton<OutboundClock>().AddScoped<OutboundService>().AddSingleton<NoticeClock>().AddScoped<NoticeService>().AddScoped<ImportService>().AddSingleton<SignInThrottle>();
         services.AddScoped<MeterService>().AddScoped<BalanceService>().AddSingleton<BalanceClock>();
         services.AddScoped<TransferService>().AddScoped<RailService>().AddScoped<AdditiveReceiptService>();
         services.AddScoped<FieldEventService>().AddScoped<IFieldEvents>(sp => sp.GetRequiredService<FieldEventService>());

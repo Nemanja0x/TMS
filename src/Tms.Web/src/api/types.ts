@@ -72,6 +72,9 @@ export type Report = S['Tms.Application.Report']
 export type ReportInfo = { id: string; title: string; description: string; hasPeriod: boolean }
 
 export type SystemInfo = {
+  /** Prijava karticom je uključena u podešavanjima servisa. */
+  cardSignIn?: boolean
+  cardNeedsPin?: boolean
   name: string
   version: string
   ports: Record<string, 'Simulation' | 'Production'>
@@ -95,7 +98,7 @@ export type Lookups = {
 
 export type ShipmentRow = { shipment: Shipment; registration: string; driver: string; carrier: string }
 
-export type DocumentInfo = { id: number; type: S['Tms.Domain.DocumentType']; title: string; createdUtc: string; printed: boolean }
+export type DocumentInfo = { id: number; type: S['Tms.Domain.DocumentType']; title: string; createdUtc: string; printed: boolean; attachmentId?: number | null }
 
 export type ReceiptComparison = {
   declaredL15: number
@@ -181,3 +184,15 @@ export type Meter = S['Tms.Domain.Meter']
 export type MeterView = S['Tms.Application.MeterView']
 export type MeterCalibration = S['Tms.Domain.MeterCalibration']
 export type CalibrationPreview = S['Tms.Application.CalibrationPreview']
+
+export type NotificationKind = S['Tms.Domain.NotificationKind']
+export type NotificationRule = S['Tms.Domain.NotificationRule']
+export type OutboundChannel = S['Tms.Domain.OutboundChannel']
+export type OutboundStatus = S['Tms.Domain.OutboundStatus']
+export type OutboundMessage = S['Tms.Domain.OutboundMessage']
+export type PrinterDevice = S['Tms.Domain.PrinterDevice']
+export type DocumentType = S['Tms.Domain.DocumentType']
+export type ImportResult = S['Tms.Application.ImportResult']
+export type ImportRow = S['Tms.Application.ImportRow']
+/** Opis vrste uvoza (`GET /import/kinds`). */
+export type ImportKindInfo = { key: string; title: string; fields: { key: string; label: string; required: boolean; hint: string | null }[] }

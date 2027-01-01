@@ -115,6 +115,13 @@ app.Use(async (ctx, next) =>
         op.Name = key.Name; viaKey = true;
         foreach (var p in key.Permissions) op.Permissions.Add(p);
     }
+    else if (ctx.Request.Headers.ContainsKey("X-Api-Key"))
+    {
+        // Pogrešan ključ se broji kao neuspela prijava sa te adrese, da se ključevi ne mogu pogađati bez kraja.
+        var throttle = ctx.RequestServices.GetRequiredService<SignInThrottle>();
+        try { throttle.Check(op.ClientAddress); } catch (TmsException ex) { await Fail(ctx, ex.StatusCode, ex.Message, Array.Empty<string>()); return; }
+        throttle.Failed(op.ClientAddress);
+    }
 
     if (endpoint?.Metadata.GetMetadata<AnonymousAccess>() is null && op.Name is null) { await Fail(ctx, 401, "Potrebna je prijava.", Array.Empty<string>()); return; }
     // Korisnik kupca ili prevoznika sme samo na portal, a na portal ne sme niko drugi; nova ruta mu je zatvorena dok se izričito ne otvori.

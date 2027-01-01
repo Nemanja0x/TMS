@@ -197,7 +197,7 @@ public class AdditiveReceiptService
         r.CreatedSublotId = _stock.CreateSublot(tank, received, $"Prijem aditiva {r.Number}", null, r.OwnerId, SublotKind.Receipt).Id;
         var doc = _documents.AdditiveReceiptReport(r);
         r.DocumentId = doc.Id;
-        await _documents.PrintAsync(new[] { doc }, ct);
+        _documents.Print(new[] { doc });
         _journal.Write(LogCategory.Stock, $"Prijem aditiva {r.Number} zaključen: primljeno {received:0.#} L (deklarisano {r.DeclaredVolumeL:0.#}). Knjiženje u ERP se radi ručno.");
         return r;
     }

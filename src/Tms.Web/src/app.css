@@ -223,3 +223,11 @@ pre.payload{background:var(--subtle);border:1px solid var(--line);border-radius:
 table.data tr.total td{font-weight:700;border-top:2px solid var(--line)}
 .download{padding:8px 16px;border:1px solid var(--line);border-radius:999px;font-weight:600;text-decoration:none}
 .download:hover{border-color:var(--pri)}
+
+.message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

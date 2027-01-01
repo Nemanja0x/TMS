@@ -47,6 +47,8 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     label: t('Sistem'),
     items: [
       { label: t('Master podaci'), to: '/maticni' },
+      { label: t('Uvoz iz tabele'), to: '/uvoz', permission: 'master.edit' },
+      { label: t('Obaveštenja i štampa'), to: '/obavestenja', permission: 'notifications.manage' },
       { label: t('Simulator'), to: '/simulator', only: 'simulator' },
       { label: t('Dnevnik'), to: '/dnevnik' },
       { label: t('Istorija izmena'), to: '/istorija' },
