@@ -117,9 +117,9 @@ Ekrani za istoriju izmena i merenja rezervoara nisu napravljeni; podaci su dostu
 
 Ekrani za operatere i administratore su u `src/Tms.Web` (React). Tok rada je prenet sa ranijih ekrana u običnom JavaScript-u, koji su uklonjeni; izgled je nov. Kiosk za vozače je posebna aplikacija (videti „Kiosk za vozače").
 
-- Ekrani: Pregled pretakališta, Nalozi, Red čekanja, Termini, Monitor za vozače, Zalihe i poravnanje, Kvalitet robe, Porudžbine, Kvote i kredit, Izveštaji, Master podaci, Dnevnik, Istorija izmena, Podešavanja terminala (uz pravo na matične podatke), Korisnici i role (samo uz pravo upravljanja korisnicima).
+- Ekrani: Pregled pretakališta, Nalozi, Red čekanja, Termini, Monitor za vozače, Zalihe i poravnanje, Kvalitet robe, Roba po vlasniku, Porudžbine, Zahtevi za utovar, Kvote i kredit, Obračun usluga (uz pravo naplate), Izveštaji, Master podaci, Dnevnik, Istorija izmena, Podešavanja terminala (uz pravo na matične podatke), Korisnici i role (samo uz pravo upravljanja korisnicima).
 - Probni alati postoje samo u simulaciji: **Simulator** dok je bar jedan priključak simuliran, **Tok vozila** dok su simulirani uređaji na terenu (`FieldDevices`). Sa pravim uređajima Tok vozila ne postoji, jer bi ručno slao njihove događaje pravom sistemu.
-- Meni je u gornjoj traci: dnevni rad je uvek vidljiv, a ostalo je u grupama **Roba** (Zalihe i poravnanje, Kvalitet robe, Porudžbine, Kvote i kredit, Izveštaji) i **Sistem** (Master podaci, Simulator, Dnevnik, Istorija izmena, Podešavanja terminala, Korisnici i role). Lozinka i odjava su pod imenom korisnika.
+- Meni je u gornjoj traci: dnevni rad je uvek vidljiv, a ostalo je u grupama **Roba** (Zalihe i poravnanje, Roba po vlasniku, Kvalitet robe, Porudžbine, Zahtevi za utovar, Kvote i kredit, Obračun usluga, Izveštaji) i **Sistem** (Master podaci, Simulator, Dnevnik, Istorija izmena, Podešavanja terminala, Korisnici i role). Lozinka i odjava su pod imenom korisnika.
 - **Jezik** (engleski ili srpski) bira se pri prijavi i pod imenom korisnika; pamti se u pregledaču. U kodu je tekst na srpskom i on je ključ: `t('Nalog')`, a engleski je u `src/i18n`. Poruke servisa se prevode po zaglavlju `Accept-Language` (`src/Tms.Application/Localization`). Testovi padaju ako nekom tekstu nedostaje prevod.
 - **Dve teme**, svetla i tamna, biraju se prekidačem u gornjoj traci. Izbor se pamti u pregledaču (po računaru i pregledaču, ne po korisniku). Monitor za vozače je taman u obe teme.
 - Pregled pretakališta je tabla sa redom po mestu. Uz ruku se ispisuje samo ono što odstupa (isključena) ili se dešava (točenje, komora koja po planu sledi); uobičajeno stanje se ne ispisuje. Pored table su vozila koja čekaju poziv i vozila koja su pozvana ili na ostrvima.
@@ -204,9 +204,16 @@ Rad na kiosku (potreban Node.js 22): `npm run dev` u `src/Tms.Kiosk` (kiosk na h
 - Web ekrani su provereni u pregledaču Chrome, na širini 1280 i 1600, u režimu simulacije; ne i u drugim pregledačima, na malim ekranima ni u režimu produkcije.
 - Železnica: prijem železničkih naloga iz ERP-a, slanje rasporeda vagona po mestima u sistem automatike, prijava operatera karticom na terminalu kod vage. ARC kod.
 - Automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
-- Visoka dostupnost. Migracija `ProductRound1` nije isprobana nad PostgreSQL-om.
-- Iz procedure Aditiviranje: uslužno aditiviranje aditivom kupca. (Pregled izmena receptura unazad postoji kao istorija izmena proizvoda, bez posebnog ekrana.)
+- Visoka dostupnost. Migracije `ProductRound1` i `ProductRound2` nisu isprobane nad PostgreSQL-om.
+- Pregled izmena receptura unazad postoji kao istorija izmena proizvoda, bez posebnog ekrana.
 - Skenirane „Procedure rada" su pročitane prepoznavanjem teksta i upoređene sa poglavljem 3.7; nalazi su u `docs/poredjenje-sa-procedurama.md`. Nije svaka strana pregledana ručno.
+
+## Više vlasnika, naplata usluga i portal
+
+- **Zajednički rezervoar** prima robu više vlasnika. Otprema skida robu onoga čija je porudžbina („Vlasnik robe“); bez dovoljno zalihe vlasnika nalog ne ulazi u red, osim uz izuzetak sa razlogom. Prenos vlasništva menja čija je roba, a ne gde je. Razlika merenja deli se na vlasnike srazmerno zalihi.
+- **Obračun usluga** se pravi po ugovoru, za ceo mesec: pretovar, prijem, skladištenje, aditiviranje, aditiv terminala, zadržavanje, prenos vlasništva, mesečna naknada i razlika do ugovorenog prometa. Izdat obračun se ne menja, samo poništava uz razlog. Excel sadrži prilog sa pojedinačnim zapisima. Ovo je osnova za fakturu, a ne poreska faktura.
+- **Portal** koristi isti program. Korisnik kome je upisana kompanija vidi samo portal i samo podatke te kompanije, bez obzira na ulogu: stanje i promet, porudžbine, utovare, dokumente, termine, vozila i vozače, kvote i obračune. Zahtev za utovar postaje porudžbina tek kada ga terminal prihvati.
+- **Aditiv kupca**: pri prijemu aditiva se upisuje vlasnik; aditiv kupca se troši samo za njegovu robu i ne naplaćuje mu se.
 
 ## Kvalitet, kvote, termini i izveštaji
 

@@ -4,6 +4,9 @@ import { locale, t } from '../i18n'
 export const fmt = (n: number | string | null | undefined, digits = 0): string =>
   n === null || n === undefined || n === '' ? '–' : Number(n).toLocaleString(locale(), { maximumFractionDigits: digits })
 
+/** Iznos novca, uvek na dve decimale. */
+export const money = (n: number): string => n.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
 export const dt = (s: string | null | undefined): string =>
   s
     ? new Date(s).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })

@@ -21,6 +21,10 @@ import { LiftingPage } from './pages/lifting/LiftingPage'
 import { QualityPage } from './pages/quality/QualityPage'
 import { ReportsPage } from './pages/reports/ReportsPage'
 import { TerminalPage } from './pages/terminal/TerminalPage'
+import { BillingPage } from './pages/billing/BillingPage'
+import { OwnersPage } from './pages/owners/OwnersPage'
+import { RequestsPage } from './pages/requests/RequestsPage'
+import { PortalApp } from './portal/PortalApp'
 import { t } from './i18n'
 
 export function App() {
@@ -43,6 +47,8 @@ export function App() {
     case 'mustChangePassword':
       return <ForcedPasswordPage me={state.me} />
     case 'ready':
+      // Korisnik kupca ili prevoznika ima svoju aplikaciju; ekrani terminala mu se i ne učitavaju.
+      if (state.me.companyId) return <PortalApp />
       return (
         <Routes>
           <Route element={<Shell />}>
@@ -56,6 +62,9 @@ export function App() {
             <Route path="monitor" element={<MonitorPage />} />
             <Route path="simulator" element={<SimulatorPage />} />
             <Route path="dnevnik" element={<LogPage />} />
+            <Route path="vlasnici" element={<OwnersPage />} />
+            <Route path="zahtevi" element={<RequestsPage />} />
+            {can('billing.manage') && <Route path="obracun" element={<BillingPage />} />}
             <Route path="kvalitet" element={<QualityPage />} />
             <Route path="kvote" element={<LiftingPage />} />
             <Route path="termini" element={<AppointmentsPage />} />

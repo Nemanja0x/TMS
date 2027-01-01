@@ -20,6 +20,7 @@ export function AdditiveForm({ onClose }: { onClose: () => void }) {
       type: 'select',
       options: () => L.tanks.filter((tank) => additives.some((m) => m.id === tank.materialId)).map((tank) => [tank.id, `${tank.name} · ${nm(L.materials, tank.materialId)}`]),
     },
+    { k: 'ownerId', label: t('Vlasnik aditiva'), hint: t('Kupac koji je doneo svoj aditiv. Prazno: vlasnik rezervoara.'), type: 'select', options: () => L.companies.map((c) => [c.id, c.name]) },
     { k: 'declaredVolumeL', label: t('Deklarisana zapremina L *'), type: 'number' },
     { k: 'declaredMassKg', label: t('Deklarisana masa kg'), type: 'number', nullable: true },
     { k: 'supplierDocumentNumber', label: t('Broj otpremnice') },

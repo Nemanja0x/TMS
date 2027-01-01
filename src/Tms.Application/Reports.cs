@@ -12,9 +12,9 @@ public record ReportFilter(DateOnly From, DateOnly To, int? CustomerId = null, i
 /// <summary>Izveštaji o radu terminala za zadati period. Svi se čitaju iz istih transakcija iz kojih se vode i zalihe.</summary>
 public class ReportService
 {
-    private readonly ITmsStore _store; private readonly Directory _dir; private readonly TerminalService _terminal; private readonly LiftingService _lifting; private readonly Journal _journal;
-    public ReportService(ITmsStore store, Directory dir, TerminalService terminal, LiftingService lifting, Journal journal)
-    { _store = store; _dir = dir; _terminal = terminal; _lifting = lifting; _journal = journal; }
+    private readonly ITmsStore _store; private readonly Directory _dir; private readonly TerminalService _terminal; private readonly LiftingService _lifting; private readonly Journal _journal; private readonly OwnershipService _ownership;
+    public ReportService(ITmsStore store, Directory dir, TerminalService terminal, LiftingService lifting, Journal journal, OwnershipService ownership)
+    { _ownership = ownership; _store = store; _dir = dir; _terminal = terminal; _lifting = lifting; _journal = journal; }
 
     public static readonly IReadOnlyList<ReportInfo> All = new ReportInfo[]
     {
@@ -31,6 +31,7 @@ public class ReportService
         new("overrides", "Premošćenja", "Svako premošćenje blokade i njegov razlog.", true),
         new("adjustments", "Gubici i dobici", "Knjiženja poravnanja zaliha po rezervoaru.", true),
         new("stock", "Stanje zaliha", "Trenutno knjiženo stanje po vlasniku, materijalu i rezervoaru.", false),
+        new("owners", "Promet po vlasniku", "Početno stanje, prijem, otprema, prenosi, poravnanja i završno stanje svakog vlasnika po materijalu.", true),
         new("quotas", "Iskorišćenost kvota", "Utovareno, rezervisano i preostalo po kvoti u tekućem periodu.", false),
     };
 
@@ -45,7 +46,7 @@ public class ReportService
         {
             "loads" => Loads(from, to, f), "by-product" => ByProduct(from, to, f), "by-customer" => ByCustomer(from, to, f), "by-arm" => ByArm(from, to, f), "by-tank" => ByTank(from, to, f, false), "additives" => ByTank(from, to, f, true),
             "receipts" => Receipts(from, to), "planned" => Planned(f), "cancelled" => Cancelled(from, to), "turnaround" => Turnaround(from, to), "overrides" => Overrides(from, to), "adjustments" => Adjustments(from, to),
-            "stock" => Stock(), _ => Quotas()
+            "stock" => Stock(), "owners" => Owners(from, to), _ => Quotas()
         };
         List<object?>? totals = null;
         if (rows.Count > 0 && columns.Any(c => c.Total))
@@ -106,6 +107,10 @@ public class ReportService
             return new List<object?> { arm?.Name ?? "-", arm is null ? "-" : _dir.Name<Bay>(arm.BayId), _dir.Name<Product>(g.Key.ProductId), g.Count(), R(g.Sum(t => t.NetVolumeL15)), minutes > 0 ? R(timed.Sum(t => t.GrossVolumeL) / minutes, 0) : null,
                 g.Count(t => !t.CompletedNormally), g.Count(t => !t.MeasurementValid) };
         }).OrderBy(r => r[1]).ThenBy(r => r[0]).ToList());
+
+    private (List<ReportColumn>, List<List<object?>>) Owners(DateTime from, DateTime to) => (
+        new() { T("Vlasnik"), T("Materijal"), N("Početno stanje L15", false), N("Prijem L15", false), N("Povraćaj L15", false), N("Otprema L15", false), N("Prenos vlasništva L15", false), N("Poravnanja L15", false), N("Završno stanje L15", false) },
+        _ownership.Balance(from, to).Select(b => new List<object?> { b.Owner, b.Material, R(b.Opening), R(b.Receipts), R(b.Returns), R(b.Dispatches), R(b.Ownership), R(b.Adjustments), R(b.Closing) }).ToList());
 
     private (List<ReportColumn>, List<List<object?>>) ByTank(DateTime from, DateTime to, ReportFilter f, bool additives)
     {

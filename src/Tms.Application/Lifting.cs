@@ -14,8 +14,8 @@ public record CreditUsage(CreditAccount Account, string Customer, decimal Loaded
 /// <summary>Kvote i kredit: da li kupac sme da preuzme robu sa naloga. Proverava se kada nalog ulazi u red, a kod železnice pre prvog vagona.</summary>
 public class LiftingService
 {
-    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit; private readonly Directory _dir; private readonly TerminalService _terminal;
-    public LiftingService(ITmsStore store, Journal journal, Audit audit, Directory dir, TerminalService terminal) { _store = store; _journal = journal; _audit = audit; _dir = dir; _terminal = terminal; }
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit; private readonly Directory _dir; private readonly TerminalService _terminal; private readonly OwnershipService _ownership;
+    public LiftingService(ITmsStore store, Journal journal, Audit audit, Directory dir, TerminalService terminal, OwnershipService ownership) { _ownership = ownership; _store = store; _journal = journal; _audit = audit; _dir = dir; _terminal = terminal; }
 
     /// <summary>Jedna količina koju je kupac preuzeo ili će je preuzeti po nalogu koji je već u redu.</summary>
     private sealed record Line(int ShipmentId, int CustomerId, int? ProductId, decimal Loaded, decimal Open, DateTime? LoadedUtc, decimal? UnitPrice);
@@ -78,10 +78,11 @@ public class LiftingService
         var s = _store.Get<Shipment>(shipmentId);
         var findings = new List<LiftingFinding>();
         if (!IsLoading(s)) return new LiftingCheck(s.Id, true, findings, null);
+        findings.AddRange(_ownership.Check(s));
         var customers = s.Originals().Select(x => x.PartnerId).ToHashSet();
         var quotas = _store.Set<Quota>().Where(q => customers.Contains(q.CustomerId)).ToList().Where(InForce).ToList();
         var accounts = _store.Set<CreditAccount>().Where(a => customers.Contains(a.CustomerId)).ToList();
-        if (quotas.Count == 0 && accounts.Count == 0) return new LiftingCheck(s.Id, true, findings, null);
+        if (quotas.Count == 0 && accounts.Count == 0 && findings.Count == 0) return new LiftingCheck(s.Id, true, findings, null);
         var lines = Lines(customers); var currency = _terminal.Current().Currency;
         string L(decimal v) => v.ToString("#,0", CultureInfo.InvariantCulture); string C(decimal v) => v.ToString("#,0.00", CultureInfo.InvariantCulture) + " " + currency;
 
@@ -134,7 +135,7 @@ public class LiftingService
         var blocking = check.Findings.Where(f => f.Blocking).ToList();
         var w = _store.Add(new LiftingWaiver { ShipmentId = shipmentId, Reason = reason!.Trim(), ApprovedBy = _journal.Operator, ApprovedUtc = _journal.Now, Findings = blocking.Select(f => f.Message).ToList(), Covered = blocking.Select(Mark).ToList() });
         _audit.Created(w);
-        _journal.Write(LogCategory.Override, $"Nalog {_store.Get<Shipment>(shipmentId).Number}: odobren izuzetak od kvote ili kredita. Razlog: {w.Reason}", shipmentId);
+        _journal.Write(LogCategory.Override, $"Nalog {_store.Get<Shipment>(shipmentId).Number}: odobren izuzetak od kvote, kredita ili zalihe vlasnika. Razlog: {w.Reason}", shipmentId);
         return w;
     }
 

@@ -99,8 +99,9 @@ app.Use(async (ctx, next) =>
     var viaCookie = false; var viaKey = false;
     if (ctx.User.Identity?.IsAuthenticated == true && int.TryParse(ctx.User.FindFirst("uid")?.Value, out var uid) && store.Find<User>(uid) is { Active: true } user)
     {
-        op.Name = user.FullName; op.UserId = user.Id; viaCookie = true;
-        foreach (var p in store.Find<Role>(user.RoleId)?.Permissions ?? new()) op.Permissions.Add(p);
+        op.Name = user.FullName; op.UserId = user.Id; op.CompanyId = user.CompanyId; viaCookie = true;
+        // Spoljnom korisniku uloga ne daje nijedno pravo: otvoren mu je samo portal.
+        if (user.CompanyId is null) foreach (var p in store.Find<Role>(user.RoleId)?.Permissions ?? new()) op.Permissions.Add(p);
         // Dok ne promeni lozinku koju mu je postavio neko drugi ili koja je istekla, korisniku su otvorene samo rute za to.
         if (endpoint?.Metadata.GetMetadata<AnonymousAccess>() is null && endpoint?.Metadata.GetMetadata<AllowedBeforePasswordChange>() is null
             && ctx.RequestServices.GetRequiredService<UserService>().MustChange(user))
@@ -116,6 +117,13 @@ app.Use(async (ctx, next) =>
     }
 
     if (endpoint?.Metadata.GetMetadata<AnonymousAccess>() is null && op.Name is null) { await Fail(ctx, 401, "Potrebna je prijava.", Array.Empty<string>()); return; }
+    // Korisnik kupca ili prevoznika sme samo na portal, a na portal ne sme niko drugi; nova ruta mu je zatvorena dok se izričito ne otvori.
+    var portal = endpoint?.Metadata.GetMetadata<PortalAccess>() is not null;
+    if (op.CompanyId is not null ? !portal && endpoint?.Metadata.GetMetadata<AnonymousAccess>() is null && endpoint?.Metadata.GetMetadata<AllowedBeforePasswordChange>() is null : portal)
+    {
+        await Fail(ctx, 403, op.CompanyId is null ? "Portal je samo za korisnike kupaca i prevoznika." : "Ova adresa nije deo portala.", Array.Empty<string>());
+        return;
+    }
     // Zahtevi koji menjaju podatke uz kolačić moraju nositi zaglavlje koje strana sa drugog sajta ne može da postavi.
     if (viaCookie && !HttpMethods.IsGet(ctx.Request.Method) && !ctx.Request.Headers.ContainsKey("X-Tms-Client")) { await Fail(ctx, 400, "Nedostaje zaglavlje X-Tms-Client.", Array.Empty<string>()); return; }
     // Ključ sa samo uskim pravima (kiosk) ne vidi ni rute otvorene svakom prijavljenom: sme samo ono što njegovo pravo izričito otvara.

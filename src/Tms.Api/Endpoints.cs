@@ -51,6 +51,8 @@ public record PersonInput(string? FirstName, string? LastName, int CarrierId, Pe
 public record NeedPermission(string Permission, string? Alternative = null);
 /// <summary>Ruta je dostupna bez prijave.</summary>
 public record AnonymousAccess;
+/// <summary>Ruta portala: otvorena samo korisnicima kupaca i prevoznika.</summary>
+public record PortalAccess;
 /// <summary>Ruta koja radi i dok korisnik mora da promeni lozinku (sve ostale su mu do tada zatvorene).</summary>
 public record AllowedBeforePasswordChange;
 public class ApiKeyEntry { public string Name { get; set; } = ""; public string Key { get; set; } = ""; public List<string> Permissions { get; set; } = new(); }
@@ -110,6 +112,14 @@ public static class Endpoints
     private static LogEntry Translated(LogEntry l, HttpContext ctx) => new() { Id = l.Id, Version = l.Version, AtUtc = l.AtUtc, Category = l.Category, Operator = l.Operator, ShipmentId = l.ShipmentId, Message = Tr(l.Message, ctx)! };
     private static string? Tr(string? text, HttpContext ctx) => text is null ? null : Tms.Application.Localization.MessageCatalog.Translate(text, ctx.Request.Headers.AcceptLanguage.ToString());
 
+    /// <summary>Dokument koji je napravio TMS, kao strana za gledanje i štampu.</summary>
+    public static IResult Page(Document d)
+    {
+        const string css = "body{font:14px/1.45 system-ui,sans-serif;margin:32px;color:#111}h1{font-size:20px;border-bottom:2px solid #111;padding-bottom:8px}table{border-collapse:collapse;margin:12px 0}" +
+                           ".kv th{text-align:left;padding:3px 18px 3px 0;font-weight:600;vertical-align:top}.kv td{padding:3px 0}.grid th,.grid td{border:1px solid #999;padding:5px 10px;text-align:left}.foot{color:#666;font-size:12px;margin-top:24px}";
+        return Results.Content($"<!doctype html><html lang=\"sr\"><head><meta charset=\"utf-8\"><title>{System.Net.WebUtility.HtmlEncode(d.Title)}</title><style>{css}</style></head><body>{d.Html}</body></html>", "text/html; charset=utf-8");
+    }
+
     public static void MapTmsEndpoints(this WebApplication app, IntegrationModes modes)
     {
         var api = app.MapGroup("/api");
@@ -124,6 +134,7 @@ public static class Endpoints
         });
 
         api.MapProductEndpoints();
+        api.MapOwnerEndpoints();
 
         // ---------- Sistem ----------
         api.MapGet("/system", () => new
@@ -416,9 +427,7 @@ public static class Endpoints
         {
             var d = s.Get<Document>(id);
             if (d.AttachmentId is { } file) return Results.Redirect($"/api/attachments/{file}/content");
-            const string css = "body{font:14px/1.45 system-ui,sans-serif;margin:32px;color:#111}h1{font-size:20px;border-bottom:2px solid #111;padding-bottom:8px}table{border-collapse:collapse;margin:12px 0}" +
-                               ".kv th{text-align:left;padding:3px 18px 3px 0;font-weight:600;vertical-align:top}.kv td{padding:3px 0}.grid th,.grid td{border:1px solid #999;padding:5px 10px;text-align:left}.foot{color:#666;font-size:12px;margin-top:24px}";
-            return Results.Content($"<!doctype html><html lang=\"sr\"><head><meta charset=\"utf-8\"><title>{System.Net.WebUtility.HtmlEncode(d.Title)}</title><style>{css}</style></head><body>{d.Html}</body></html>", "text/html; charset=utf-8");
+            return Page(d);
         });
         api.MapGet("/log", (LogCategory? category, int? take, HttpContext ctx, ITmsStore s) => s.Set<LogEntry>().Where(l => category == null || l.Category == category).OrderByDescending(l => l.Id).Take(Math.Clamp(take ?? 200, 1, 1000)).ToList().Select(l => Translated(l, ctx)).ToList());
         api.MapPost("/erp/loading-orders", (ErpLoadingOrder dto, ErpInboundService svc, CancellationToken ct) => svc.ImportLoadingAsync(dto, ct)).Need(Permissions.Erp);

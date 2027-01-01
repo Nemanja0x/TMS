@@ -28,8 +28,9 @@ public class TransferService
             if (source is not null && source.MaterialId != material.Id) errors.Add($"Rezervoar {source.Name} ne sadrži materijal {material.Name}.");
             // Blokada mešanja robe: u odredišni rezervoar sme samo ista roba.
             if (destination is not null && destination.MaterialId != material.Id) errors.Add($"Rezervoar {destination.Name} sadrži drugu robu ({_dir.Name<Material>(destination.MaterialId)}); transfer nije dozvoljen.");
-            if (owner is not null && material.OwnerId != owner.Id) errors.Add($"Materijal {material.Name} ne pripada izabranom dobavljaču.");
+            if (owner is not null && material.OwnerId != owner.Id && sublot?.OwnerId != owner.Id) errors.Add($"Materijal {material.Name} ne pripada izabranom dobavljaču.");
         }
+        if (sublot is not null && destination is not null && _stock.Refuses(destination, sublot.OwnerId) is { } refusal) errors.Add(refusal);
         if (sublot is not null && source is not null)
         {
             if (sublot.TankId != source.Id) errors.Add($"Sublot {sublot.Number} nije u rezervoaru {source.Name}.");
@@ -128,7 +129,7 @@ public class TransferService
         if (sublot.RemainingQuantity < quantity) throw TmsException.Conflict($"Preneto je {quantity:0.#} L15, a sublot {sublot.Number} ima samo {sublot.RemainingQuantity:0.#}. Izaberite drugi sublot ili uskladite stanje.");
         Guard.Run(() => SublotAllocator.Draw(sublot, quantity));
         var destination = _store.Get<Tank>(t.DestinationTankId);
-        t.CreatedSublotId = _stock.CreateSublot(destination, quantity, $"Transfer {t.Number} iz {_dir.Name<Tank>(t.SourceTankId)} ({sublot.Number})").Id;
+        t.CreatedSublotId = _stock.CreateSublot(destination, quantity, $"Transfer {t.Number} iz {_dir.Name<Tank>(t.SourceTankId)} ({sublot.Number})", null, sublot.OwnerId, SublotKind.Transfer).Id;
         t.TransferredQuantity = quantity; t.Manual = manual; t.Status = TransferStatus.Completed; t.EndedUtc = _journal.Now; t.StartedUtc ??= t.EndedUtc; t.Operator = _journal.Operator ?? t.Operator;
         _journal.Write(LogCategory.Stock, $"Transfer {t.Number} zaključen: {quantity:0.#} L15{(manual ? " (ručni unos)" : $" (po merenju {(t.Reference == ReferenceTank.Source ? "izvornog" : "odredišnog")} rezervoara)")}.");
     }
@@ -150,9 +151,11 @@ public class AdditiveReceiptService
         var material = _store.Find<Material>(r.MaterialId) ?? throw new TmsException("Polje 'Aditiv' je obavezno.");
         if (material.Group is not (MaterialGroup.Additive or MaterialGroup.Marker)) throw new TmsException($"{material.Name} nije aditiv ni marker.");
         Guard.Positive(r.DeclaredVolumeL, "Deklarisana zapremina");
+        if (r.OwnerId is { } ownerId) _store.Get<Company>(ownerId);
         // Rezervoar se dodeljuje automatski po vezi aditiv - rezervoar, ako ga operater nije izabrao.
-        var candidates = _store.Set<Tank>().Where(t => t.MaterialId == material.Id && t.InService).ToList();
+        var candidates = _store.Set<Tank>().Where(t => t.MaterialId == material.Id && t.InService).ToList().Where(t => r.OwnerId is not { } o || _stock.Refuses(t, o) is null).ToList();
         var tank = _store.Find<Tank>(r.TankId == 0 ? null : r.TankId);
+        if (tank is not null && r.OwnerId is { } wanted && _stock.Refuses(tank, wanted) is { } refusal) throw TmsException.Conflict(refusal);
         if (tank is not null && tank.MaterialId != material.Id) throw TmsException.Conflict($"Rezervoar {tank.Name} nije predviđen za {material.Name}.");
         if (tank is null)
         {
@@ -191,7 +194,7 @@ public class AdditiveReceiptService
         var received = end.VolumeL - r.Start!.VolumeL;      // primljeno = završna - početna zapremina
         if (received <= 0) throw TmsException.Conflict("Mere rezervoara ne pokazuju primljenu količinu; prijem se ne može zaključiti.");
         r.End = end; r.ReceivedVolumeL = received; r.Status = TransferStatus.Completed;
-        r.CreatedSublotId = _stock.CreateSublot(tank, received, $"Prijem aditiva {r.Number}").Id;
+        r.CreatedSublotId = _stock.CreateSublot(tank, received, $"Prijem aditiva {r.Number}", null, r.OwnerId, SublotKind.Receipt).Id;
         var doc = _documents.AdditiveReceiptReport(r);
         r.DocumentId = doc.Id;
         await _documents.PrintAsync(new[] { doc }, ct);

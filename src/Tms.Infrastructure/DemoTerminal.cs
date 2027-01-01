@@ -49,5 +49,18 @@ public static class DemoTerminal
         var tomorrow = appointments.Slots(DateOnly.FromDateTime(terminal.ToLocal(now)).AddDays(1)).Where(s => s.ScheduleId == schedule.Id).ToList();
         var shipments = store.Set<Shipment>().Where(s => s.Type == ShipmentType.TruckLoading).OrderBy(s => s.Id).ToList();
         foreach (var (s, slot) in shipments.Take(2).Zip(new[] { tomorrow[2], tomorrow[3] })) appointments.Book(new BookRequest(schedule.Id, slot.StartUtc, s.CarrierId!.Value, s.VehicleId, s.Id, null));
+
+        // Roba više vlasnika: dva kupca drže svoj dizel u zajedničkom rezervoaru T1 od pre mesec i po, pa prošli mesec ima šta da se obračuna.
+        var stock = sp.GetRequiredService<StockService>(); var earlier = now.AddDays(-45); var t1 = T("T1"); t1.Commingled = true;
+        foreach (var (code, quantity) in new[] { ("2002", 180_000m), ("2003", 40_000m) })
+            stock.CreateSublot(t1, quantity, X("Početno stanje", "Opening stock"), null, C(code).Id).CreatedUtc = earlier;
+        foreach (var o in store.Set<Order>().Where(o => o.ExternalId == "SO-9002").ToList()) o.StockOwnerId = C("2002").Id;
+        var month = DateOnly.FromDateTime(terminal.ToLocal(now)); month = new DateOnly(month.Year, month.Month, 1).AddMonths(-1);
+        sp.GetRequiredService<BillingService>().Save(new ServiceContract { Number = "UG-2002", CustomerId = C("2002").Id, ValidFrom = month, TaxPercent = 20, Prices = new()
+        {
+            new() { Service = ServiceKind.Throughput, Price = 6.5m, Tiers = new() { new() { From = 500, Price = 5.8m } } }, new() { Service = ServiceKind.Receipt, Price = 2.2m }, new() { Service = ServiceKind.Storage, Price = 0.12m },
+            new() { Service = ServiceKind.AdditiveDosing, Price = 0.9m }, new() { Service = ServiceKind.AdditiveSupply, Price = 4.5m }, new() { Service = ServiceKind.Waiting, Price = 45, Allowance = 2 }, new() { Service = ServiceKind.MonthlyFee, Price = 750 }
+        } });
+        store.Add(new LoadRequest { Number = "ZU-000001", CompanyId = C("2002").Id, ProductId = product["ED"].Id, Quantity = 24_000, WantedDay = DateOnly.FromDateTime(terminal.ToLocal(now)).AddDays(2), FromOwnStock = true, Reference = "PO-4471", DeliveryAddress = X("Industrijska zona bb", "7 Industrial Estate"), CreatedUtc = now, CreatedBy = X("Portal", "Portal") });
     }
 }

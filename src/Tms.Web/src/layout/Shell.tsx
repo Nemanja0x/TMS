@@ -32,9 +32,12 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     label: t('Roba'),
     items: [
       { label: t('Zalihe i poravnanje'), to: '/zalihe' },
+      { label: t('Roba po vlasniku'), to: '/vlasnici' },
       { label: t('Kvalitet robe'), to: '/kvalitet' },
       { label: t('Porudžbine'), to: '/porudzbine' },
+      { label: t('Zahtevi za utovar'), to: '/zahtevi' },
       { label: t('Kvote i kredit'), to: '/kvote' },
+      { label: t('Obračun usluga'), to: '/obracun', permission: 'billing.manage' },
       { label: t('Izveštaji'), to: '/izvestaji' },
     ],
   },

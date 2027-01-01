@@ -116,6 +116,8 @@ public class MasterDataService
         var old = _store.Find<Tank>(t.Id);
         if (old is not null && old.MaterialId != t.MaterialId && _store.Set<Sublot>().Any(s => s.TankId == t.Id && !s.Closed && s.RemainingQuantity > 0))
             throw TmsException.Conflict("Materijal rezervoara ne može da se menja dok u njemu ima otvorenih sublot-ova.");
+        if (old is not null && !t.Commingled && _store.Set<Sublot>().Any(s => s.TankId == t.Id && !s.Closed && s.RemainingQuantity > 0 && s.OwnerId != t.OwnerId))
+            throw TmsException.Conflict("U rezervoaru ima robe drugog vlasnika, pa mora ostati zajednički.");
         return Upsert(t, t.Name);
     }
     public Bay Save(Bay b)
@@ -151,7 +153,9 @@ public class MasterDataService
         {
             Company => _store.Set<Order>().Any(o => o.PartnerId == id) || _store.Set<Shipment>().Any(s => s.CarrierId == id) || _store.Set<Material>().Any(m => m.OwnerId == id)
                        || _store.Set<Person>().Any(p => p.CarrierId == id) || _store.Set<TransportUnit>().Any(u => u.CarrierId == id)
-                       || _store.Set<Quota>().Any(q => q.CustomerId == id) || _store.Set<CreditAccount>().Any(a => a.CustomerId == id) || _store.Set<Appointment>().Any(a => a.CarrierId == id),
+                       || _store.Set<Quota>().Any(q => q.CustomerId == id) || _store.Set<CreditAccount>().Any(a => a.CustomerId == id) || _store.Set<Appointment>().Any(a => a.CarrierId == id)
+                       || _store.Set<Sublot>().Any(s => s.OwnerId == id) || _store.Set<Tank>().Any(t => t.OwnerId == id) || _store.Set<Order>().Any(o => o.StockOwnerId == id) || _store.Set<ServiceContract>().Any(c => c.CustomerId == id)
+                       || _store.Set<User>().Any(u => u.CompanyId == id) || _store.Set<LoadRequest>().Any(r => r.CompanyId == id) || _store.Set<OwnershipTransfer>().Any(t => t.FromOwnerId == id || t.ToOwnerId == id),
             Material => _store.Set<Tank>().Any(t => t.MaterialId == id) || _store.Set<Product>().ToList().Any(p => p.Components.Any(c => c.MaterialId == id)) || _store.Set<Order>().Any(o => o.MaterialId == id)
                         || _store.Set<QualitySpec>().Any(q => q.MaterialId == id) || _store.Set<QualityTest>().Any(q => q.MaterialId == id),
             Product => _store.Set<Order>().Any(o => o.ProductId == id) || _store.Set<Arm>().Any(a => a.ProductId == id) || _store.Set<Quota>().Any(q => q.ProductId == id),
@@ -196,6 +200,7 @@ public class OrderService
             o.ProductId = null; o.Contract = false;
         }
         if (!o.Contract) Guard.Positive(o.Quantity, "Količina");
+        if (o.StockOwnerId is { } stockOwner) _store.Get<Company>(stockOwner);
         if (o.UnitPrice < 0) throw new TmsException("Cena ne može biti negativna.");
         if (o.Contract && o.ValidTo is null) throw new TmsException("Ugovorna porudžbina mora imati period važenja.");
         if (o.Id == 0)

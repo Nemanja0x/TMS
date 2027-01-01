@@ -19,10 +19,10 @@ public class RailService
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IPresetController _controller; private readonly ITankGauging _gauging;
     private readonly IRailScale _scale; private readonly ShipmentService _shipments; private readonly StockService _stock; private readonly DocumentService _documents; private readonly ErpOutbox _erp;
     private readonly OrderService _orders; private readonly ISimulationHooks _hooks; private readonly TmsOptions _options; private readonly TankHistoryService _history;
-    private readonly QualityService _quality; private readonly LiftingService _lifting;
+    private readonly QualityService _quality; private readonly LiftingService _lifting; private readonly OwnershipService _ownership;
     public RailService(ITmsStore store, Journal journal, Directory dir, IPresetController controller, ITankGauging gauging, IRailScale scale, ShipmentService shipments, StockService stock,
-        DocumentService documents, ErpOutbox erp, OrderService orders, ISimulationHooks hooks, IOptions<TmsOptions> options, TankHistoryService history, QualityService quality, LiftingService lifting)
-    { _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _scale = scale; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _orders = orders; _hooks = hooks; _options = options.Value; _history = history; _quality = quality; _lifting = lifting; }
+        DocumentService documents, ErpOutbox erp, OrderService orders, ISimulationHooks hooks, IOptions<TmsOptions> options, TankHistoryService history, QualityService quality, LiftingService lifting, OwnershipService ownership)
+    { _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _scale = scale; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _orders = orders; _hooks = hooks; _options = options.Value; _history = history; _quality = quality; _lifting = lifting; _ownership = ownership; }
 
     private static TankMeasurement M(TankReading r) => new() { AtUtc = r.AtUtc, LevelMm = r.LevelMm, TemperatureC = r.TemperatureC, Density15 = r.Density15, VolumeL = r.VolumeL };
     private Shipment Rail(int id)
@@ -131,6 +131,7 @@ public class RailService
             if (tank.MaterialId != c.MaterialId) throw TmsException.Conflict($"Rezervoar {tank.Name} sadrži robu koja nije ista kao na nalogu.");
             if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu.");
             _quality.EnsureReleased(tank);
+            _ownership.EnsureInTank(s, seg, tank, c);
             if (_store.Set<MeterAuthorization>().Any(a => a.Open && a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id)) throw TmsException.Conflict($"U rezervoar {tank.Name} je u toku prijem; istovremena otprema nije dozvoljena.");
             shares.Add(new TankShare(tank.Id, c.IsAdditive ? c.DosageMlPerM3 / 1_000_000m : c.Percent / 100m));
         }
@@ -293,13 +294,13 @@ public class RailService
             {
                 seg.BookedMassKg = row.WeighedNetKg; seg.BookedVolumeL15 = row.WeighedVolumeL15;
                 var tx = txs.LastOrDefault(t => t.SegmentNumber == seg.Number) ?? throw TmsException.Conflict($"Vagon {row.Wagon} nema transakciju utovara.");
-                _stock.ApplyDispatch(tx, _store.Get<Product>(seg.ProductId!.Value), _store.Get<Arm>(tx.ArmId!.Value), row.WeighedVolumeL15);
+                _stock.ApplyDispatch(tx, _store.Get<Product>(seg.ProductId!.Value), _store.Get<Arm>(tx.ArmId!.Value), new[] { (_store.Find<Order>(seg.OrderId)?.StockOwnerId, row.WeighedVolumeL15 ?? 0) });
             }
             else
             {
                 if (row.PostMassKg is null || row.PostVolumeL15 is null) throw TmsException.Conflict($"Vagon {row.Wagon}: nedostaju deklarisani podaci (masa i zapremina) za knjiženje.");
                 var tank = _store.Get<Tank>(seg.TankId!.Value);
-                _stock.CreateSublot(tank, row.WeighedVolumeL15!.Value, $"Prijem {s.Number}, vagon {row.Wagon}");      // svaki vagon je zaseban zapis na skladištu
+                _stock.CreateSublot(tank, row.WeighedVolumeL15!.Value, $"Prijem {s.Number}, vagon {row.Wagon}", null, _store.Find<Order>(seg.OrderId)?.StockOwnerId, SublotKind.Receipt, s.Id);      // svaki vagon je zaseban zapis na skladištu
                 if (seg.Claim == ClaimKind.None) { seg.BookedMassKg = row.PostMassKg; seg.BookedVolumeL15 = row.PostVolumeL15; }
             }
         }

@@ -20,12 +20,14 @@ Pravila koja važe za svaki krug:
 - ekrani za istoriju izmena, prijave i merenja rezervoara
 - izmišljen terminal za prikaz, bez podataka kupca
 
-## Krug 2: više vlasnika robe i naplata usluga
+## Krug 2: više vlasnika robe i naplata usluga (urađeno)
 
 - roba više vlasnika na jednom terminalu, stanje i promet po vlasniku
 - cenovnik usluga: pretovar, skladištenje, aditiviranje, čekanje; obračun i prilog za fakturu
 - pristup za kupce i prevoznike: svoji nalozi, stanje, termini, dokumenti
 - uslužno aditiviranje aditivom kupca
+
+Ostaje za krug 4: slanje izdatog obračuna u ERP. Migracije iz krugova 1 i 2 nisu isprobane nad PostgreSQL bazom.
 
 ## Krug 3: gubici i bilans
 

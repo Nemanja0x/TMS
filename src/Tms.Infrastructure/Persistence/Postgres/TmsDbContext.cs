@@ -55,9 +55,9 @@ public class TmsDbContext : DbContext
         Map<Transaction>("transactions", e =>
         {
             e.OwnsMany(x => x.Draws, o => o.ToJson()); e.OwnsMany(x => x.Unassigned, o => o.ToJson());
-            e.HasIndex(x => x.ShipmentId); e.HasIndex(x => x.Reference); e.HasIndex(x => x.PendingAssignment);
+            e.HasIndex(x => x.ShipmentId); e.HasIndex(x => x.Reference); e.HasIndex(x => x.PendingAssignment); e.HasIndex(x => x.EndedUtc);
         });
-        Map<Sublot>("sublots", e => e.HasIndex(x => x.TankId));
+        Map<Sublot>("sublots", e => { e.HasIndex(x => x.TankId); e.HasIndex(x => x.CreatedUtc); });
         Map<StockAdjustment>("stock_adjustments");
         Map<QueueEntry>("queue_entries", e => { e.OwnsMany(x => x.Plan, o => o.ToJson()); e.HasIndex(x => x.Status); e.HasIndex(x => x.ShipmentId); });
         Map<QueueSettings>("queue_settings");
@@ -85,6 +85,10 @@ public class TmsDbContext : DbContext
         Map<CreditAccount>("credit_accounts", e => e.HasIndex(x => x.CustomerId).IsUnique());
         Map<LiftingWaiver>("lifting_waivers", e => e.HasIndex(x => x.ShipmentId));
         Map<SlotSchedule>("slot_schedules");
+        Map<OwnershipTransfer>("ownership_transfers", e => { e.OwnsMany(x => x.Draws, o => o.ToJson()); e.HasIndex(x => x.AtUtc); });
+        Map<ServiceContract>("service_contracts", e => { e.OwnsMany(x => x.Prices, o => { o.ToJson(); o.OwnsMany(p => p.Tiers); }); e.HasIndex(x => x.CustomerId); });
+        Map<ServiceStatement>("service_statements", e => { e.OwnsMany(x => x.Lines, o => o.ToJson()); e.OwnsMany(x => x.Details, o => o.ToJson()); e.HasIndex(x => new { x.CustomerId, x.PeriodFrom }); });
+        Map<LoadRequest>("load_requests", e => { e.HasIndex(x => x.CompanyId); e.HasIndex(x => x.Status); });
         Map<Appointment>("appointments", e => { e.HasIndex(x => x.StartUtc); e.HasIndex(x => x.ShipmentId); });
     }
 

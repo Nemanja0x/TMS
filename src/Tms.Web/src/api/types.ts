@@ -146,3 +146,26 @@ export type SimulatorView = {
 
 /** Pravo koje se dodeljuje ulozi. */
 export type Permission = { key: string; description: string }
+
+export type OwnerStock = S['Tms.Application.OwnerStock']
+export type OwnerTankStock = S['Tms.Application.OwnerTankStock']
+export type OwnerBalance = S['Tms.Application.OwnerBalance']
+export type OwnershipTransfer = S['Tms.Domain.OwnershipTransfer']
+export type DifferenceShare = S['Tms.Application.DifferenceShare']
+export type StockMovementKind = S['Tms.Application.StockMovementKind']
+export type ServiceKind = S['Tms.Domain.ServiceKind']
+export type ServiceInfo = S['Tms.Api.ServiceInfo']
+export type ServicePrice = S['Tms.Domain.ServicePrice']
+export type ServiceContract = S['Tms.Domain.ServiceContract']
+export type ServiceStatement = S['Tms.Domain.ServiceStatement']
+export type StatementCheck = S['Tms.Application.StatementCheck']
+export type LoadRequest = S['Tms.Domain.LoadRequest']
+export type LoadRequestStatus = S['Tms.Domain.LoadRequestStatus']
+export type PortalHome = S['Tms.Application.PortalHome']
+export type PortalStock = S['Tms.Application.PortalStock']
+export type PortalMovement = S['Tms.Application.PortalMovement']
+export type PortalOrder = S['Tms.Application.PortalOrder']
+export type PortalShipment = S['Tms.Application.PortalShipment']
+export type PortalSlot = S['Tms.Application.PortalSlot']
+export type PortalFleet = S['Tms.Application.PortalFleet']
+export type PortalLimits = S['Tms.Application.PortalLimits']

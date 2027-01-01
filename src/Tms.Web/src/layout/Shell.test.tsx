@@ -29,11 +29,11 @@ async function menu(mode: Partial<Mode>) {
   }
   return items
 }
-const ALWAYS = ['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Monitor za vozače', 'Zalihe i poravnanje', 'Kvalitet robe', 'Porudžbine', 'Kvote i kredit', 'Izveštaji', 'Master podaci', 'Dnevnik', 'Istorija izmena']
+const ALWAYS = ['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Monitor za vozače', 'Zalihe i poravnanje', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Master podaci', 'Dnevnik', 'Istorija izmena']
 
 describe('meni', () => {
   it('u simulaciji ima i probne alate', async () => {
-    expect(await menu({ simulation: true })).toEqual(['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Tok vozila', 'Monitor za vozače', 'Zalihe i poravnanje', 'Kvalitet robe', 'Porudžbine', 'Kvote i kredit', 'Izveštaji', 'Master podaci', 'Simulator', 'Dnevnik', 'Istorija izmena'])
+    expect(await menu({ simulation: true })).toEqual(['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Tok vozila', 'Monitor za vozače', 'Zalihe i poravnanje', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Master podaci', 'Simulator', 'Dnevnik', 'Istorija izmena'])
     expect(screen.getByText('Režim: simulacija')).toBeInTheDocument()
   })
 

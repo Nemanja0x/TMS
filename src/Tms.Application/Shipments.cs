@@ -159,6 +159,8 @@ public class ShipmentService
             if (s.Type != ShipmentType.TruckLoading && _store.Find<Tank>(seg.TankId) is { } tank && seg.MaterialId is not null && tank.MaterialId != seg.MaterialId)
                 errors.Add($"{label}: rezervoar {tank.Name} sadrži drugu robu ({_dir.Name<Material>(tank.MaterialId)}).");
         }
+        foreach (var seg in s.Segments.Where(_ => s.Type is ShipmentType.TruckReceipt or ShipmentType.RailReceipt))
+            if (_store.Find<Order>(seg.OrderId)?.StockOwnerId is { } owner && _store.Find<Tank>(seg.TankId) is { } target && _stock.Refuses(target, owner) is { } refusal) errors.Add($"Segment {seg.Number}: {refusal}");
         if (s.Type == ShipmentType.Return && s.Segments.Count != 1) errors.Add("Nalog za povraćaj ima tačno jedan segment.");
 
         // Količina po porudžbini: zbir na otvorenim nalozima ne sme preći naručeno (osim kod ugovornih porudžbina).

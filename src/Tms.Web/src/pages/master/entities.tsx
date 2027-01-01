@@ -70,6 +70,7 @@ export function entityDefs(L: Lookups): Record<EntityKey, EntityDef> {
         { k: 'partnerId', label: t('Kupac / dobavljač *'), type: 'select', options: () => L.companies.filter((c) => hasType(c, 'Customer') || hasType(c, 'Supplier')).map((c) => [c.id, c.name]) },
         { k: 'productId', label: t('Proizvod (prodaja)'), type: 'select', options: products },
         { k: 'materialId', label: t('Materijal (kupovina)'), type: 'select', options: materials },
+        { k: 'stockOwnerId', label: t('Vlasnik robe'), hint: t('Iz čije zalihe se izdaje, odnosno kome se knjiži prijem. Prazno: vlasnik rezervoara.'), type: 'select', options: () => L.companies.map((c) => [c.id, c.name]) },
         { k: 'quantity', label: t('Količina *'), type: 'number' },
         { k: 'uom', label: t('Jedinica mere *') },
         { k: 'unitPrice', label: t('Cena za 1000 L15'), hint: t('Za proveru kredita kupca. Prazno: cena nije poznata.'), type: 'number', nullable: true },
@@ -273,6 +274,7 @@ export function entityDefs(L: Lookups): Record<EntityKey, EntityDef> {
       columns: [
         [t('Naziv'), (tank) => tank.name],
         [t('Materijal'), (tank) => nm(L.materials, tank.materialId)],
+        [t('Vlasnik'), (tank) => <>{nm(L.companies, tank.ownerId)} {tank.commingled && <Pill tone="info">{t('zajednički')}</Pill>}</>],
         [t('Kapacitet L'), (tank) => fmt(tank.capacityL)],
         [t('U radu'), (tank) => (tank.inService ? t('da') : t('ne'))],
       ],
@@ -282,6 +284,7 @@ export function entityDefs(L: Lookups): Record<EntityKey, EntityDef> {
         { k: 'ownerId', label: t('Vlasnik'), type: 'select', options: company('Internal') },
         { k: 'capacityL', label: t('Kapacitet L *'), type: 'number' },
         { k: 'inService', label: t('U radu'), type: 'check' },
+        { k: 'commingled', label: t('Zajednički: prima robu više vlasnika'), type: 'check' },
         { k: 'requiresRelease', label: t('Utovar tek kada je kvalitet robe odobren'), type: 'check' },
       ],
       blank: { inService: true },

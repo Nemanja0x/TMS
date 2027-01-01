@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Checkbox, Modal, TextInput } from '@mantine/core'
 import { api } from '../../api/client'
-import type { Permission, Role, UserInfo } from '../../api/types'
+import type { Company, Permission, Role, UserInfo } from '../../api/types'
 import { ActionButton } from '../../components/ActionButton'
 import { DataTable } from '../../components/DataTable'
 import { FieldForm, type Field } from '../../components/FieldForm'
@@ -21,6 +21,7 @@ export function UsersPage() {
   const run = useRun()
   const users = useQuery({ queryKey: ['users'], queryFn: () => api<UserInfo[]>('GET', '/users') })
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => api<Role[]>('GET', '/roles') })
+  const companies = useQuery({ queryKey: ['companies'], queryFn: () => api<Company[]>('GET', '/companies') })
   const permissions = useQuery({ queryKey: ['permissions'], queryFn: () => api<Permission[]>('GET', '/permissions'), staleTime: Infinity })
   const [editingUser, setEditingUser] = useState<Partial<UserInfo> | null>(null)
   const [editingRole, setEditingRole] = useState<RoleDraft | null>(null)
@@ -39,6 +40,7 @@ export function UsersPage() {
     { k: 'firstName', label: t('Ime *') },
     { k: 'lastName', label: t('Prezime *') },
     { k: 'roleId', label: t('Uloga *'), type: 'select', required: true, options: () => roles.data.map((r) => [r.id, r.name]) },
+    { k: 'companyId', label: t('Kompanija (samo za portal)'), hint: t('Kupac ili prevoznik: vidi samo portal i samo svoje podatke, bez obzira na ulogu. Prazno: zaposleni na terminalu.'), type: 'select', options: () => (companies.data ?? []).map((c) => [c.id, c.name]) },
     { k: 'password', type: 'password', label: editingUser?.id ? t('Nova lozinka (prazno = bez promene; korisnik je menja pri prvoj prijavi)') : t('Početna lozinka * (korisnik je menja pri prvoj prijavi)') },
     { k: 'active', label: t('Aktivan'), type: 'check' },
   ]
@@ -79,7 +81,7 @@ export function UsersPage() {
           columns={[
             { title: t('Korisničko ime'), render: (u) => u.username },
             { title: t('Ime i prezime'), render: (u) => `${u.firstName} ${u.lastName}` },
-            { title: t('Uloga'), render: (u) => u.role },
+            { title: t('Uloga'), render: (u) => (u.companyId ? <><Pill tone="info">{t('portal')}</Pill> {companies.data?.find((c) => c.id === u.companyId)?.name}</> : u.role) },
             { title: t('Stanje'), render: (u) => (u.active ? <Pill tone="ok">{t('aktivan')}</Pill> : <Pill>{t('neaktivan')}</Pill>) },
             { title: t('Poslednja prijava'), render: (u) => dt(u.lastLoginUtc) },
             { title: t('Lozinka'), render: (u) => (u.mustChangePassword ? <Pill tone="bad">{t('mora da je promeni')}</Pill> : u.passwordExpiresUtc ? t('važi do {date}', { date: new Date(u.passwordExpiresUtc).toLocaleDateString(locale()) }) : '–') },

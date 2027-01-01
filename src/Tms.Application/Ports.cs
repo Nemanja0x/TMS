@@ -119,6 +119,8 @@ public interface IOperatorContext
 {
     string? Name { get; set; }
     int? UserId { get; set; }
+    /// <summary>Kompanija spoljnog korisnika (kupac, prevoznik); prazno za zaposlene na terminalu i za uređaje.</summary>
+    int? CompanyId { get; set; }
     /// <summary>Adresa i program sa kog je zahtev stigao (za zapis o prijavama); prazno za unutrašnje operacije.</summary>
     string? ClientAddress { get; set; }
     string? ClientAgent { get; set; }
@@ -129,6 +131,7 @@ public class OperatorContext : IOperatorContext
 {
     public string? Name { get; set; }
     public int? UserId { get; set; }
+    public int? CompanyId { get; set; }
     public string? ClientAddress { get; set; }
     public string? ClientAgent { get; set; }
     public ISet<string> Permissions { get; } = new HashSet<string>();

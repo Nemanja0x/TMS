@@ -45,13 +45,15 @@ public class Audit
         Consist => "Kompozicija", Tank => "Rezervoar", Bay => "Ostrvo", Arm => "Utakačka ruka", Order => "Porudžbina", Shipment => "Nalog", Sublot => "Sublot",
         User => "Korisnik", Role => "Uloga", QueueSettings => "Podešavanja reda čekanja", TankTransfer => "Transfer",
         QualitySpec => "Zahtev kvaliteta", QualityTest => "Ispitivanje", Attachment => "Fajl", Quota => "Kvota", CreditAccount => "Kreditni račun", LiftingWaiver => "Izuzetak",
-        SlotSchedule => "Raspored termina", Appointment => "Termin", TerminalSettings => "Podešavanja terminala", _ => e.GetType().Name
+        SlotSchedule => "Raspored termina", Appointment => "Termin", TerminalSettings => "Podešavanja terminala",
+        OwnershipTransfer => "Prenos vlasništva", ServiceContract => "Ugovor", ServiceStatement => "Obračun", LoadRequest => "Zahtev za utovar", _ => e.GetType().Name
     };
     public static string Label(Entity e) => e switch
     {
         Company c => c.Name, Material m => m.Name, Product p => p.Name, Person p => p.FullName, TransportUnit u => u.RegistrationNumber, Consist c => c.Name,
         Tank t => t.Name, Bay b => b.Name, Arm a => a.Name, Order o => o.ExternalId ?? $"#{o.Id}", Shipment s => s.Number, Sublot s => s.Number,
-        User u => u.Username, Role r => r.Name, QueueSettings => "red čekanja", TankTransfer t => t.Number, QualitySpec q => q.Name, QualityTest q => q.Number, Attachment a => a.FileName, SlotSchedule x => x.Name, Appointment a => a.Number, TerminalSettings t => t.Name, _ => $"#{e.Id}"
+        User u => u.Username, Role r => r.Name, QueueSettings => "red čekanja", TankTransfer t => t.Number, QualitySpec q => q.Name, QualityTest q => q.Number, Attachment a => a.FileName, SlotSchedule x => x.Name, Appointment a => a.Number, TerminalSettings t => t.Name,
+        OwnershipTransfer t => t.Number, ServiceContract c => c.Number, ServiceStatement s => s.Number, LoadRequest r => r.Number, _ => $"#{e.Id}"
     };
 
     /// <summary>Nezavisna kopija zapisa; uzima se pre izmene "živog" zapisa da bi posle imalo sa čim da se uporedi.</summary>

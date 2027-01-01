@@ -12,7 +12,7 @@ public static class Permissions
     public const string MasterEdit = "master.edit", OrdersEdit = "orders.edit", ShipmentsEdit = "shipments.edit", ShipmentsStatus = "shipments.status",
         ManualTransaction = "transactions.manual", QueueManage = "queue.manage", LoadingOperate = "loading.operate", ReceiptsOperate = "receipts.operate",
         Override = "override", StockManage = "stock.manage", Devices = "devices", Kiosk = "kiosk", Erp = "erp", UsersManage = "users.manage", Simulator = "simulator",
-        QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage";
+        QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage", BillingManage = "billing.manage";
 
     public static readonly IReadOnlyList<(string Key, string Description)> All = new[]
     {
@@ -23,7 +23,8 @@ public static class Permissions
         (StockManage, "Sublot-ovi i poravnanje zaliha"), (Devices, "Čekaonica i događaji sa uređaja (kartice, LPR)"),
         (Kiosk, "Kiosk za vozače: samo prijava karticom i potvrda naloga"),
         (Erp, "Prijem naloga iz ERP-a i ponovno slanje poruka"), (UsersManage, "Korisnici i role"), (Simulator, "Upravljanje simulatorom"),
-        (QualityManage, "Kvalitet: rezultati ispitivanja i puštanje robe"), (CreditManage, "Kvote i kredit kupaca, odobravanje izuzetaka"), (AppointmentsManage, "Zakazivanje termina")
+        (QualityManage, "Kvalitet: rezultati ispitivanja i puštanje robe"), (CreditManage, "Kvote i kredit kupaca, odobravanje izuzetaka"), (AppointmentsManage, "Zakazivanje termina"),
+        (BillingManage, "Ugovori, cene usluga i obračuni")
     };
     public static bool Exists(string key) => All.Any(p => p.Key == key);
     /// <summary>
@@ -234,8 +235,8 @@ public static class ApiJson
 /// <param name="PasswordExpiresUtc">Kada lozinka ističe; prazno ako lozinke ne ističu.</param>
 /// <param name="PasswordNotice">Poruka za korisnika o lozinci (mora se promeniti, ističe uskoro); prazno ako nema šta da se kaže.</param>
 public record UserInfo(int Id, string Username, string FirstName, string LastName, int RoleId, string Role, bool Active, DateTime? LastLoginUtc, IReadOnlyList<string> Permissions, int Version,
-    bool MustChangePassword = false, DateTime? PasswordExpiresUtc = null, string? PasswordNotice = null);
-public record UserInput(string Username, string FirstName, string LastName, int RoleId, bool Active, string? Password, int Version = 0);
+    bool MustChangePassword = false, DateTime? PasswordExpiresUtc = null, string? PasswordNotice = null, int? CompanyId = null);
+public record UserInput(string Username, string FirstName, string LastName, int RoleId, bool Active, string? Password, int Version = 0, int? CompanyId = null);
 
 /// <summary>Korisnici, role i prijava (3.11.4, 3.11.5).</summary>
 public class UserService
@@ -252,8 +253,8 @@ public class UserService
     public UserInfo Info(User u)
     {
         var role = _store.Find<Role>(u.RoleId);
-        return new UserInfo(u.Id, u.Username, u.FirstName, u.LastName, u.RoleId, role?.Name ?? "-", u.Active, u.LastLoginUtc, role?.Permissions.ToList() ?? new List<string>(), u.Version,
-            MustChange(u), PasswordExpiresUtc(u), PasswordNotice(u));
+        return new UserInfo(u.Id, u.Username, u.FirstName, u.LastName, u.RoleId, role?.Name ?? "-", u.Active, u.LastLoginUtc, u.CompanyId is not null ? new List<string>() : role?.Permissions.ToList() ?? new List<string>(), u.Version,
+            MustChange(u), PasswordExpiresUtc(u), PasswordNotice(u), u.CompanyId);
     }
 
     // ----- Lozinka: obavezna promena, istek, istorija -----
@@ -331,10 +332,11 @@ public class UserService
         var role = _store.Find<Role>(input.RoleId) ?? throw new TmsException("Polje 'Uloga' je obavezno.");
         var username = input.Username.Trim();
         if (_store.Set<User>().ToList().Any(u => u.Id != id && string.Equals(u.Username, username, StringComparison.OrdinalIgnoreCase))) throw TmsException.Conflict("Korisničko ime već postoji.");
+        if (input.CompanyId is { } companyId && _store.Find<Company>(companyId)?.Types is not { } types) throw TmsException.NotFound("Kompanija");
         User user;
         if (id == 0)
         {
-            user = new User { Username = username, FirstName = input.FirstName, LastName = input.LastName, RoleId = role.Id, Active = true };
+            user = new User { Username = username, FirstName = input.FirstName, LastName = input.LastName, RoleId = role.Id, CompanyId = input.CompanyId, Active = true };
             SetPassword(user, input.Password, own: false);
             _store.Add(user);
             _audit.Created(user);
@@ -345,9 +347,9 @@ public class UserService
             user = _store.Get<User>(id);
             Concurrency.Check(user, input.Version);
             var before = Audit.Copy(user);
-            var losesAdmin = (!input.Active || !role.Permissions.Contains(Permissions.UsersManage)) && IsLastAdmin(user);
+            var losesAdmin = (!input.Active || input.CompanyId is not null || !role.Permissions.Contains(Permissions.UsersManage)) && IsLastAdmin(user);
             if (losesAdmin) throw TmsException.Conflict("Ovo je poslednji aktivan korisnik sa pravom upravljanja korisnicima.");
-            user.Username = username; user.FirstName = input.FirstName; user.LastName = input.LastName; user.RoleId = role.Id; user.Active = input.Active;
+            user.Username = username; user.FirstName = input.FirstName; user.LastName = input.LastName; user.RoleId = role.Id; user.CompanyId = input.CompanyId; user.Active = input.Active;
             if (!string.IsNullOrEmpty(input.Password)) { SetPassword(user, input.Password, own: _operator.UserId == user.Id); _journal.Write(LogCategory.Operator, $"Promenjena lozinka korisniku {user.Username}."); }
             _audit.Updated(before, user);
             _journal.Write(LogCategory.Operator, $"Izmenjen korisnik {user.Username}.");
@@ -356,7 +358,7 @@ public class UserService
     }
     private bool IsLastAdmin(User user)
     {
-        bool Admin(User u) => u.Active && (_store.Find<Role>(u.RoleId)?.Permissions.Contains(Permissions.UsersManage) ?? false);
+        bool Admin(User u) => u.Active && u.CompanyId is null && (_store.Find<Role>(u.RoleId)?.Permissions.Contains(Permissions.UsersManage) ?? false);
         return Admin(user) && !_store.Set<User>().ToList().Any(u => u.Id != user.Id && Admin(u));
     }
 
@@ -383,7 +385,7 @@ public class UserService
             var old = _store.Get<Role>(role.Id);
             Concurrency.Check(old, role.Version);
             if (old.Permissions.Contains(Permissions.UsersManage) && !role.Permissions.Contains(Permissions.UsersManage)
-                && !_store.Set<User>().ToList().Any(u => u.Active && u.RoleId != role.Id && (_store.Find<Role>(u.RoleId)?.Permissions.Contains(Permissions.UsersManage) ?? false)))
+                && !_store.Set<User>().ToList().Any(u => u.Active && u.CompanyId is null && u.RoleId != role.Id && (_store.Find<Role>(u.RoleId)?.Permissions.Contains(Permissions.UsersManage) ?? false)))
                 throw TmsException.Conflict("Bar jedna uloga sa aktivnim korisnikom mora zadržati pravo upravljanja korisnicima.");
             var changes = Audit.Diff(old, role);
             _store.Update(role);

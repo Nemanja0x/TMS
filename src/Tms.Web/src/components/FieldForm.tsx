@@ -87,7 +87,7 @@ export function FieldForm({ fields, initial, onSubmit, submitLabel = t('Sačuvaj
           <TextInput
             label={field.label}
             description={field.hint}
-            type={field.type === 'number' ? 'number' : field.type === 'date' ? 'datetime-local' : 'text'}
+            type={field.type === 'number' ? 'number' : field.type === 'date' ? 'datetime-local' : field.type === 'day' ? 'date' : 'text'}
             step={field.type === 'number' ? 'any' : undefined}
             value={value as string}
             onChange={(e) => set(field.k, e.currentTarget.value)}

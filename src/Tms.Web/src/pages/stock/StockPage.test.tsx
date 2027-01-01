@@ -262,6 +262,6 @@ describe('ekran Zalihe i poravnanje', () => {
     await user.type(dialog.getByLabelText('Deklarisana zapremina L *'), '1000')
     await user.click(dialog.getByRole('button', { name: 'Kreiraj prijem' }))
     expect(await screen.findByText('Kreiran prijem AD-9 u RA-1.')).toBeInTheDocument()
-    expect(sent(calls)[0].body).toEqual({ materialId: 8, tankId: 0, declaredVolumeL: 1000, declaredMassKg: null, supplierDocumentNumber: null, note: null })
+    expect(sent(calls)[0].body).toEqual({ materialId: 8, tankId: 0, declaredVolumeL: 1000, declaredMassKg: null, supplierDocumentNumber: null, note: null, ownerId: null })
   })
 })

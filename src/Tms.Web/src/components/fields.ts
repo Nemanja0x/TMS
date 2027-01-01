@@ -10,6 +10,8 @@ export type Field =
   | (Base & { type: 'select'; options: () => Option[]; raw?: boolean; required?: boolean })
   | (Base & { type: 'check' })
   | (Base & { type: 'date' })
+  /** Dan bez vremena (yyyy-mm-dd). */
+  | (Base & { type: 'day' })
   | (Base & { type: 'json' })
   | (Base & { type: 'multi'; options: Option[] })
 

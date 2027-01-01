@@ -11,10 +11,10 @@ public class LoadingService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IPresetController _controller;
     private readonly IFieldDevices _devices; private readonly QueueService _queue; private readonly ShipmentService _shipments; private readonly StockService _stock;
-    private readonly DocumentService _documents; private readonly TmsOptions _options; private readonly QualityService _quality;
+    private readonly DocumentService _documents; private readonly TmsOptions _options; private readonly QualityService _quality; private readonly OwnershipService _ownership;
     public LoadingService(ITmsStore store, Journal journal, Directory dir, IPresetController controller, IFieldDevices devices, QueueService queue,
-        ShipmentService shipments, StockService stock, DocumentService documents, IOptions<TmsOptions> options, QualityService quality)
-    { _store = store; _journal = journal; _dir = dir; _controller = controller; _devices = devices; _queue = queue; _shipments = shipments; _stock = stock; _documents = documents; _options = options.Value; _quality = quality; }
+        ShipmentService shipments, StockService stock, DocumentService documents, IOptions<TmsOptions> options, QualityService quality, OwnershipService ownership)
+    { _store = store; _journal = journal; _dir = dir; _controller = controller; _devices = devices; _queue = queue; _shipments = shipments; _stock = stock; _documents = documents; _options = options.Value; _quality = quality; _ownership = ownership; }
 
     /// <summary>Vozač na računaru protoka bira komoru; TMS proverava uslove i odobrava točenje.</summary>
     public async Task<MeterAuthorization> StartAsync(int bayId, int compartmentNo, int? shipmentId, CancellationToken ct = default)
@@ -45,6 +45,7 @@ public class LoadingService
             if (tank.MaterialId != c.MaterialId) throw TmsException.Conflict($"Rezervoar {tank.Name} sadrži robu koja nije ista kao na nalogu.");
             if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu.");
             _quality.EnsureReleased(tank);
+            _ownership.EnsureInTank(s, seg, tank, c);
             if (_store.Set<MeterAuthorization>().Any(a => a.Open && a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id))
                 throw TmsException.Conflict($"U rezervoar {tank.Name} je u toku prijem; istovremena otprema nije dozvoljena.");
             shares.Add(new TankShare(tank.Id, c.IsAdditive ? c.DosageMlPerM3 / 1_000_000m : c.Percent / 100m));
@@ -82,9 +83,12 @@ public class LoadingService
             TemperatureC = ticket.TemperatureC, StartedUtc = ticket.StartedUtc, EndedUtc = ticket.EndedUtc, CompletedNormally = ticket.CompletedNormally,
             MeasurementValid = ticket.MeasurementValid, Manual = manual, FaultText = ticket.FaultText
         });
-        if (ticket.NetVolumeL15 > 0) _stock.ApplyDispatch(tx, product, arm);
         var done = ticket.CompletedNormally && seg.LoadedQuantity + ticket.NetVolumeL15 >= seg.OrderedQuantity - _options.CompletionToleranceL;
+        // Komora sa više naloga: svaki nalog dobija svoj deo ovog točenja, pa se i zaliha skida vlasniku tog naloga.
+        var originals = seg.IsControl ? s.Segments.Where(x => x.ControlNumber == seg.Number).ToList() : new List<Segment> { seg };
+        var before = originals.Select(x => x.LoadedQuantity).ToList();
         _shipments.ApplyQuantity(s, seg, ticket.NetVolumeL15, ticket.GrossVolumeL, ticket.MassKg, done);
+        if (ticket.NetVolumeL15 > 0) _stock.ApplyDispatch(tx, product, arm, originals.Select((x, i) => (_store.Find<Order>(x.OrderId)?.StockOwnerId, x.LoadedQuantity - before[i])).ToList());
         _journal.Write(LogCategory.Workflow, $"Nalog {s.Number}: komora {seg.CompartmentNo}, utočeno {ticket.NetVolumeL15:0.#} L15{(ticket.MeasurementValid ? "" : " (merenje NEVALIDNO)")}{(ticket.CompletedNormally ? "" : " - prekinuto")}.", s.Id);
 
         var entry = _queue.OpenEntryFor(s.Id);
@@ -162,6 +166,7 @@ public class ReceiptService
         // Blokada bez mogućnosti premošćenja: pogrešan rezervoar za vrstu robe.
         if (tank.MaterialId != seg.MaterialId) throw TmsException.Conflict($"Rezervoar {tank.Name} sadrži {_dir.Name<Material>(tank.MaterialId)}; prijem robe {_dir.Name<Material>(seg.MaterialId)} nije dozvoljen (mešanje robe).");
         if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu.");
+        if (_store.Find<Order>(seg.OrderId)?.StockOwnerId is { } owner && _stock.Refuses(tank, owner) is { } refusal) throw TmsException.Conflict(refusal);
         var arm = _store.Get<Arm>(armId);
         if (_store.Get<Bay>(arm.BayId).Kind != BayKind.TruckUnloading) throw new TmsException($"{arm.Name} nije istovarno mesto.");
         if (arm.MaterialId is not null && arm.MaterialId != seg.MaterialId) throw TmsException.Conflict($"Istovarno mesto {arm.Name} nije predviđeno za ovu robu.");
@@ -208,7 +213,7 @@ public class ReceiptService
         });
         // Prijem odmah kreira sublot; kod povraćaja se stanje menja tek ako operater izabere storniranje.
         if (s.Type == ShipmentType.TruckReceipt && ticket.NetVolumeL15 > 0)
-            tx.CreatedSublotId = _stock.CreateSublot(tank, ticket.NetVolumeL15, $"Prijem {s.Number}", tx.Id).Id;
+            tx.CreatedSublotId = _stock.CreateSublot(tank, ticket.NetVolumeL15, $"Prijem {s.Number}", tx.Id, _store.Find<Order>(seg.OrderId)?.StockOwnerId, SublotKind.Receipt, s.Id).Id;
         _shipments.ApplyQuantity(s, seg, ticket.NetVolumeL15, ticket.GrossVolumeL, ticket.MassKg, ticket.CompletedNormally);
         if (!ticket.CompletedNormally && ticket.FaultText is not null) { s.Status = ShipmentStatus.Error; s.ErrorText = ticket.FaultText; }
         else if (!_store.Set<MeterAuthorization>().Any(a => a.Open && a.ShipmentId == s.Id)) s.Status = ShipmentStateMachine.AfterTransaction(s);
@@ -279,7 +284,16 @@ public class ReceiptService
         if (reverseStock && seg.LoadedQuantity > 0)
         {
             var tx = _store.Set<Transaction>().Where(t => t.ShipmentId == s.Id && !t.Reversed).ToList().Last();
-            tx.CreatedSublotId = _stock.CreateSublot(tank, seg.LoadedQuantity, $"Povraćaj {s.Number} (storno razduženja)", tx.Id).Id;
+            // Roba se vraća onome čija je i bila: kada je na nalogu bilo više vlasnika, srazmerno utovarenom.
+            var loaded = (_store.Find<Shipment>(s.OriginalShipmentId)?.Originals() ?? Enumerable.Empty<Segment>()).Where(x => x.LoadedQuantity > 0 && _store.Find<Product>(x.ProductId)?.Components.Any(c => c.MaterialId == tank.MaterialId) == true)
+                .GroupBy(x => _store.Find<Order>(x.OrderId)?.StockOwnerId).Select(g => (Owner: g.Key, Quantity: g.Sum(x => x.LoadedQuantity))).ToList();
+            if (loaded.Count == 0) loaded.Add((null, 1));
+            decimal left = seg.LoadedQuantity, total = loaded.Sum(x => x.Quantity);
+            for (var i = 0; i < loaded.Count; i++)
+            {
+                var part = i == loaded.Count - 1 ? left : Math.Round(seg.LoadedQuantity * loaded[i].Quantity / total, 1); left -= part;
+                if (part > 0) tx.CreatedSublotId = _stock.CreateSublot(tank, part, $"Povraćaj {s.Number} (storno razduženja)", tx.Id, loaded[i].Owner, SublotKind.Return, s.Id).Id;
+            }
             s.StockReversed = true;
         }
         s.Status = ShipmentStatus.Processed;

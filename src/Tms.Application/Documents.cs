@@ -74,8 +74,10 @@ public class DocumentService
             var order = _store.Find<Order>(seg.OrderId);
             var loadNo = seg.ControlNumber ?? seg.Number;
             var segTx = txs.Where(t => t.SegmentNumber == loadNo).ToList();
-            var tanks = segTx.SelectMany(t => t.Draws).Select(d => _dir.Name<Tank>(d.TankId)).Distinct();
-            var sublots = segTx.SelectMany(t => t.Draws).Select(d => _store.Find<Sublot>(d.SublotId)?.Number).Where(x => x is not null).Distinct();
+            // U komori sa robom više vlasnika otpremnica navodi samo robu svog vlasnika.
+            var draws = segTx.SelectMany(t => t.Draws).Where(d => order?.StockOwnerId is not { } owner || d.ForOwnerId == owner).ToList();
+            var tanks = draws.Select(d => _dir.Name<Tank>(d.TankId)).Distinct();
+            var sublots = draws.Select(d => _store.Find<Sublot>(d.SublotId)?.Number).Where(x => x is not null).Distinct();
             var product = _store.Find<Product>(seg.ProductId);
             docs.Add(Create(DocumentType.DeliveryNote, s, seg.Number, $"Otpremnica {s.Number}/{seg.Number}", Header(s).Concat(new (string, string?)[]
             {

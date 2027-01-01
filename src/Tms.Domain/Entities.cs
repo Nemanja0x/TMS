@@ -141,6 +141,8 @@ public class Tank : Entity
     public bool InService { get; set; } = true;
     /// <summary>Utovar iz rezervoara je dozvoljen tek kada laboratorija pusti robu, i ponovo posle svakog prijema.</summary>
     public bool RequiresRelease { get; set; }
+    /// <summary>Zajednički rezervoar: u njemu sme da bude roba više vlasnika. Inače prima samo robu svog vlasnika.</summary>
+    public bool Commingled { get; set; }
 }
 public enum BayKind { TruckLoading, TruckUnloading, RailLoading, RailUnloading }
 public class Bay : Entity
@@ -182,6 +184,8 @@ public class Order : Entity
     /// <summary>Kupac (prodaja) ili dobavljač (kupovina).</summary>
     public int PartnerId { get; set; }
     public int? ReceiverId { get; set; }
+    /// <summary>Čija je roba: kod prodaje iz čije zalihe se izdaje, kod nabavke kome se knjiži prijem. Prazno = vlasnik rezervoara.</summary>
+    public int? StockOwnerId { get; set; }
     public string? DeliveryAddress { get; set; }
     public int? ProductId { get; set; }
     public int? MaterialId { get; set; }
@@ -309,7 +313,8 @@ public class Shipment : Entity
 }
 
 public enum TransactionDirection { Dispatch, Receipt }
-public class SublotDraw { public int SublotId { get; set; } public int MaterialId { get; set; } public int TankId { get; set; } public decimal Quantity { get; set; } }
+/// <summary>Količina skinuta sa jednog sublot-a. ForOwnerId je vlasnik goriva za koje je skinuta: kod aditiva to može biti neko drugi, a ne vlasnik aditiva.</summary>
+public class SublotDraw { public int SublotId { get; set; } public int MaterialId { get; set; } public int TankId { get; set; } public decimal Quantity { get; set; } public int? ForOwnerId { get; set; } }
 public class Transaction : Entity
 {
     public string Reference { get; set; } = "";
@@ -356,6 +361,8 @@ public class Sublot : Entity
     public bool Closed { get; set; }
     public int? SourceTransactionId { get; set; }
     public string? Origin { get; set; }
+    public SublotKind Kind { get; set; }
+    public int? ShipmentId { get; set; }
 }
 public enum AdjustmentKind { ReconciliationLoss, ReconciliationGain, SublotClosing }
 public class StockAdjustment : Entity
@@ -433,6 +440,8 @@ public class Document : Entity
 public class AdditiveReceipt : Entity
 {
     public string Number { get; set; } = "";
+    /// <summary>Čiji je aditiv: kupac koji donosi svoj za uslužno aditiviranje. Prazno = vlasnik rezervoara.</summary>
+    public int? OwnerId { get; set; }
     public string? ExternalId { get; set; }
     public TransferStatus Status { get; set; }
     public int MaterialId { get; set; }
@@ -493,6 +502,8 @@ public class User : Entity
     public string FirstName { get; set; } = "";
     public string LastName { get; set; } = "";
     public int RoleId { get; set; }
+    /// <summary>Spoljni korisnik (kupac ili prevoznik): vidi samo portal i samo podatke svoje kompanije, ma koju ulogu imao.</summary>
+    public int? CompanyId { get; set; }
     [Secret] public string PasswordHash { get; set; } = "";
     /// <summary>Lozinku je postavio neko drugi (nov nalog, reset): korisnik mora da je promeni pre nego što nastavi rad.</summary>
     public bool MustChangePassword { get; set; }

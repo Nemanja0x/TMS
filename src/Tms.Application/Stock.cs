@@ -13,42 +13,85 @@ public class StockService
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly ITankGauging _gauging; private readonly Audit _audit;
     public StockService(ITmsStore store, Journal journal, ITankGauging gauging, Audit audit) { _store = store; _journal = journal; _gauging = gauging; _audit = audit; }
 
-    public Sublot CreateSublot(Tank tank, decimal quantity, string origin, int? sourceTransactionId = null)
+    /// <summary>Zašto rezervoar ne sme da primi robu tog vlasnika; null ako sme.</summary>
+    public string? Refuses(Tank tank, int ownerId) => tank.Commingled || tank.OwnerId == ownerId ? null
+        : $"Rezervoar {tank.Name} prima samo robu svog vlasnika ({_store.Find<Company>(tank.OwnerId)?.Name ?? "-"}). Za robu više vlasnika označite ga kao zajednički.";
+
+    /// <param name="ownerId">Čija je roba; bez njega pripada vlasniku rezervoara.</param>
+    public Sublot CreateSublot(Tank tank, decimal quantity, string origin, int? sourceTransactionId = null, int? ownerId = null, SublotKind kind = SublotKind.Opening, int? shipmentId = null)
     {
         Guard.Positive(quantity, "Količina");
         var seq = _store.Set<Sublot>().Count(s => s.TankId == tank.Id) + 1;
         var sublot = _store.Add(new Sublot
         {
-            Number = $"{tank.Name}-{seq:000}", TankId = tank.Id, MaterialId = tank.MaterialId, OwnerId = tank.OwnerId, CreatedUtc = _journal.Now,
-            ReceivedQuantity = quantity, RemainingQuantity = quantity, Origin = origin, SourceTransactionId = sourceTransactionId
+            Number = $"{tank.Name}-{seq:000}", TankId = tank.Id, MaterialId = tank.MaterialId, OwnerId = ownerId ?? tank.OwnerId, CreatedUtc = _journal.Now,
+            ReceivedQuantity = quantity, RemainingQuantity = quantity, Origin = origin, SourceTransactionId = sourceTransactionId, Kind = kind, ShipmentId = shipmentId
         });
         _journal.Write(LogCategory.Stock, $"Kreiran sublot {sublot.Number}: {quantity:0.#} L15 ({origin}).");
         return sublot;
     }
 
     /// <summary>Knjiži otpremu: po komponenti proizvoda skida količinu sa najstarijeg aktivnog sublot-a koji ima dovoljno.</summary>
-    public void ApplyDispatch(Transaction tx, Product product, Arm arm, decimal? quantityL15 = null)
+    public void ApplyDispatch(Transaction tx, Product product, Arm arm, decimal? quantityL15 = null) => ApplyDispatch(tx, product, arm, new (int?, decimal)[] { (null, quantityL15 ?? tx.NetVolumeL15) });
+
+    /// <summary>
+    /// Ista otprema podeljena na vlasnike robe (kada su u istu komoru točeni nalozi za različite vlasnike). Vlasnik bez oznake je vlasnik rezervoara.
+    /// Roba navedenog vlasnika skida se samo sa njegovih sublot-ova, po potrebi sa više njih; tuđa se nikada ne uzima umesto nje.
+    /// </summary>
+    public void ApplyDispatch(Transaction tx, Product product, Arm arm, IReadOnlyCollection<(int? OwnerId, decimal Quantity)> owners)
     {
-        var total = quantityL15 ?? tx.NetVolumeL15;
+        foreach (var share in owners.GroupBy(x => x.OwnerId).Select(g => (OwnerId: g.Key, Quantity: g.Sum(x => x.Quantity))).Where(x => x.Quantity > 0))
+            ApplyDispatch(tx, product, arm, share.OwnerId, share.Quantity);
+        tx.PendingAssignment = tx.Unassigned.Count > 0;
+    }
+
+    /// <summary>Skida količinu sa najstarijih aktivnih sublot-ova vlasnika; mora je biti dovoljno.</summary>
+    public List<SublotDraw> DrawOldest(int tankId, int materialId, int ownerId, decimal quantity, int? forOwnerId)
+    {
+        var draws = new List<SublotDraw>(); var left = quantity;
+        foreach (var s in _store.Set<Sublot>().Where(s => s.TankId == tankId && s.MaterialId == materialId && s.OwnerId == ownerId && s.Active && !s.Closed && s.RemainingQuantity > 0).OrderBy(s => s.CreatedUtc).ThenBy(s => s.Id).ToList())
+        {
+            if (left <= 0) break;
+            var q = Math.Min(left, s.RemainingQuantity); SublotAllocator.Draw(s, q); left -= q;
+            draws.Add(new SublotDraw { SublotId = s.Id, MaterialId = materialId, TankId = tankId, Quantity = q, ForOwnerId = forOwnerId });
+        }
+        if (left > 0) throw TmsException.Conflict("Vlasnik nema dovoljno robe u rezervoaru.");
+        return draws;
+    }
+
+    private void ApplyDispatch(Transaction tx, Product product, Arm arm, int? owner, decimal total)
+    {
+        int? TankOf(ProductComponent c) => arm.Tanks.FirstOrDefault(t => t.MaterialId == c.MaterialId)?.TankId;
+        // Čije je gorivo: bez oznake na porudžbini to je vlasnik rezervoara iz kog se toči osnovni materijal.
+        var forOwner = owner ?? _store.Find<Tank>(product.Components.Where(c => !c.IsAdditive).Select(TankOf).FirstOrDefault(t => t is not null))?.OwnerId;
         foreach (var c in product.Components)
         {
             var qty = c.IsAdditive ? Math.Round(total / 1000m * c.DosageMlPerM3 / 1000m, 3) : Math.Round(total * c.Percent / 100m, 1);
             if (qty <= 0) continue;
             var tankId = arm.Tanks.FirstOrDefault(t => t.MaterialId == c.MaterialId)?.TankId;
-            if (tankId is null) { tx.Unassigned.Add(new SublotDraw { MaterialId = c.MaterialId, Quantity = qty }); continue; }
-            var sublot = SublotAllocator.Pick(_store.Set<Sublot>().Where(s => s.TankId == tankId).ToList(), tankId.Value, c.MaterialId, qty);
+            if (tankId is null) { tx.Unassigned.Add(new SublotDraw { MaterialId = c.MaterialId, Quantity = qty, ForOwnerId = forOwner }); continue; }
+            var tank = _store.Get<Tank>(tankId.Value); var lots = _store.Set<Sublot>().Where(s => s.TankId == tankId).ToList();
+            // U zajedničkom rezervoaru aditiva vlasnik koji ima svoj aditiv troši svoj, a ostali aditiv terminala (vlasnika rezervoara).
+            int? from = !c.IsAdditive ? owner ?? (tank.Commingled ? tank.OwnerId : null)
+                : !tank.Commingled ? null : forOwner is { } f && lots.Any(s => s.OwnerId == f && s.Active && !s.Closed && s.RemainingQuantity > 0) ? f : tank.OwnerId;
+            if (from is { } only) lots = lots.Where(s => s.OwnerId == only).ToList();
+            var sublot = SublotAllocator.Pick(lots, tankId.Value, c.MaterialId, qty);
+            if (sublot is null && from is { } several && lots.Where(s => s.Active && !s.Closed && s.MaterialId == c.MaterialId).Sum(s => s.RemainingQuantity) >= qty)
+            {
+                tx.Draws.AddRange(DrawOldest(tankId.Value, c.MaterialId, several, qty, forOwner));
+                continue;
+            }
             if (sublot is null)
             {
-                tx.Unassigned.Add(new SublotDraw { MaterialId = c.MaterialId, TankId = tankId.Value, Quantity = qty });
+                tx.Unassigned.Add(new SublotDraw { MaterialId = c.MaterialId, TankId = tankId.Value, Quantity = qty, ForOwnerId = forOwner });
                 _journal.Write(LogCategory.Stock, $"Transakcija {tx.Reference}: nema aktivnog sublot-a sa dovoljno količine u rezervoaru; čeka ručnu dodelu.", tx.ShipmentId);
             }
             else
             {
                 SublotAllocator.Draw(sublot, qty);
-                tx.Draws.Add(new SublotDraw { SublotId = sublot.Id, MaterialId = c.MaterialId, TankId = tankId.Value, Quantity = qty });
+                tx.Draws.Add(new SublotDraw { SublotId = sublot.Id, MaterialId = c.MaterialId, TankId = tankId.Value, Quantity = qty, ForOwnerId = forOwner });
             }
         }
-        tx.PendingAssignment = tx.Unassigned.Count > 0;
     }
 
     /// <summary>Poništava efekat transakcije na zalihe.</summary>
@@ -69,12 +112,14 @@ public class StockService
     public Transaction AssignSublot(int transactionId, int materialId, int sublotId)
     {
         var tx = _store.Get<Transaction>(transactionId);
-        var pending = tx.Unassigned.FirstOrDefault(u => u.MaterialId == materialId) ?? throw new TmsException("Transakcija nema nedodeljenu količinu za taj materijal.");
+        var chosen = _store.Find<Sublot>(sublotId);
+        // Kada na dodelu čeka roba više vlasnika, prvo se bira ona čiji je i sublot.
+        var pending = tx.Unassigned.Where(u => u.MaterialId == materialId).OrderByDescending(u => u.ForOwnerId == chosen?.OwnerId).FirstOrDefault() ?? throw new TmsException("Transakcija nema nedodeljenu količinu za taj materijal.");
         var sublot = _store.Get<Sublot>(sublotId);
         if (sublot.MaterialId != materialId) throw new TmsException("Sublot sadrži drugi materijal.");
         Guard.Run(() => SublotAllocator.Draw(sublot, pending.Quantity));
         tx.Unassigned.Remove(pending); tx.PendingAssignment = tx.Unassigned.Count > 0;
-        tx.Draws.Add(new SublotDraw { SublotId = sublot.Id, MaterialId = materialId, TankId = sublot.TankId, Quantity = pending.Quantity });
+        tx.Draws.Add(new SublotDraw { SublotId = sublot.Id, MaterialId = materialId, TankId = sublot.TankId, Quantity = pending.Quantity, ForOwnerId = pending.ForOwnerId });
         _journal.Write(LogCategory.Stock, $"Transakciji {tx.Reference} ručno dodeljen sublot {sublot.Number}.", tx.ShipmentId);
         return tx;
     }
@@ -139,10 +184,10 @@ public class StockService
     }
 
     /// <summary>Poravnanje dobitka: izmerena količina je veća od knjižene; kreira se novi sublot.</summary>
-    public StockAdjustment ReconcileGain(int tankId, decimal quantity, string? note)
+    public StockAdjustment ReconcileGain(int tankId, decimal quantity, string? note, int? ownerId = null)
     {
         var tank = _store.Get<Tank>(tankId);
-        var sublot = CreateSublot(tank, quantity, "Poravnanje - dobitak");
+        var sublot = CreateSublot(tank, quantity, "Poravnanje - dobitak", null, ownerId, SublotKind.Gain);
         return _store.Add(new StockAdjustment { Kind = AdjustmentKind.ReconciliationGain, AtUtc = _journal.Now, TankId = tankId, MaterialId = tank.MaterialId, SublotId = sublot.Id,
             Quantity = quantity, Note = note, Operator = _journal.Operator });
     }
