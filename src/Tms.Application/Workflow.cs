@@ -4,17 +4,18 @@ using Tms.Domain.Rules;
 
 namespace Tms.Application;
 
-public record ManualQuantity(decimal NetVolumeL15, decimal GrossVolumeL, decimal MassKg, decimal DensityKgM3, decimal TemperatureC, bool MeasurementValid = true);
+public record ManualQuantity(decimal NetVolumeL15, decimal GrossVolumeL, decimal MassKg, decimal DensityKgM3, decimal TemperatureC, bool MeasurementValid = true, DateTime? StartedUtc = null, DateTime? EndedUtc = null, bool Final = false);
 
 /// <summary>Utovar autocisterne na ostrvu (procedura utovara, koraci 05-07).</summary>
 public class LoadingService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IPresetController _controller;
     private readonly IFieldDevices _devices; private readonly QueueService _queue; private readonly ShipmentService _shipments; private readonly StockService _stock;
-    private readonly DocumentService _documents; private readonly TmsOptions _options;
+    private readonly DocumentService _documents; private readonly TmsOptions _options; private readonly QualityService _quality; private readonly OwnershipService _ownership; private readonly MeterService _meters;
+    private readonly CredentialService _credentials; private readonly ExciseService _excise;
     public LoadingService(ITmsStore store, Journal journal, Directory dir, IPresetController controller, IFieldDevices devices, QueueService queue,
-        ShipmentService shipments, StockService stock, DocumentService documents, IOptions<TmsOptions> options)
-    { _store = store; _journal = journal; _dir = dir; _controller = controller; _devices = devices; _queue = queue; _shipments = shipments; _stock = stock; _documents = documents; _options = options.Value; }
+        ShipmentService shipments, StockService stock, DocumentService documents, IOptions<TmsOptions> options, QualityService quality, OwnershipService ownership, MeterService meters, CredentialService credentials, ExciseService excise)
+    { _credentials = credentials; _excise = excise; _meters = meters; _store = store; _journal = journal; _dir = dir; _controller = controller; _devices = devices; _queue = queue; _shipments = shipments; _stock = stock; _documents = documents; _options = options.Value; _quality = quality; _ownership = ownership; }
 
     /// <summary>Vozač na računaru protoka bira komoru; TMS proverava uslove i odobrava točenje.</summary>
     public async Task<MeterAuthorization> StartAsync(int bayId, int compartmentNo, int? shipmentId, CancellationToken ct = default)
@@ -34,7 +35,9 @@ public class LoadingService
         if (_store.Set<MeterAuthorization>().Any(a => a.Open && a.ArmId == arm.Id)) throw TmsException.Conflict($"Utakačka ruka {arm.Name} je zauzeta.");
         var product = _store.Get<Product>(seg.ProductId!.Value);
         if (arm.ProductId != product.Id || !arm.Active || !arm.RecipeActive || !arm.ControllerActive) throw TmsException.Conflict($"Utakačka ruka {arm.Name} trenutno ne može da toči {product.Name}.");
+        _meters.EnsureUsable(arm);
 
+        _credentials.EnsureChecked(s);
         // Dodela rezervoara je obavezna za svaku komponentu; roba u rezervoaru mora biti ista kao komponenta.
         var shares = new List<TankShare>();
         foreach (var c in product.Components)
@@ -44,8 +47,11 @@ public class LoadingService
             var tank = _store.Get<Tank>(assignment.TankId);
             if (tank.MaterialId != c.MaterialId) throw TmsException.Conflict($"Rezervoar {tank.Name} sadrži robu koja nije ista kao na nalogu.");
             if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu.");
+            _quality.EnsureReleased(tank);
+            _ownership.EnsureInTank(s, seg, tank, c);
             if (_store.Set<MeterAuthorization>().Any(a => a.Open && a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id))
                 throw TmsException.Conflict($"U rezervoar {tank.Name} je u toku prijem; istovremena otprema nije dozvoljena.");
+            BulkService.EnsureNoReceipt(_store, tank);
             shares.Add(new TankShare(tank.Id, c.IsAdditive ? c.DosageMlPerM3 / 1_000_000m : c.Percent / 100m));
         }
         var preset = seg.OrderedQuantity - seg.LoadedQuantity;
@@ -67,7 +73,7 @@ public class LoadingService
     }
 
     /// <summary>Obrada mernog listića za otpremu.</summary>
-    public async Task CompleteAsync(MeterAuthorization auth, MeterTicket ticket, bool manual, CancellationToken ct = default)
+    public async Task CompleteAsync(MeterAuthorization auth, MeterTicket ticket, bool manual, CancellationToken ct = default, bool final = false)
     {
         auth.Open = false;
         var s = _store.Get<Shipment>(auth.ShipmentId);
@@ -81,9 +87,13 @@ public class LoadingService
             TemperatureC = ticket.TemperatureC, StartedUtc = ticket.StartedUtc, EndedUtc = ticket.EndedUtc, CompletedNormally = ticket.CompletedNormally,
             MeasurementValid = ticket.MeasurementValid, Manual = manual, FaultText = ticket.FaultText
         });
-        if (ticket.NetVolumeL15 > 0) _stock.ApplyDispatch(tx, product, arm);
-        var done = ticket.CompletedNormally && seg.LoadedQuantity + ticket.NetVolumeL15 >= seg.OrderedQuantity - _options.CompletionToleranceL;
+        // Naknadno unet listić je konačan: kamion je otišao, pa se manjak ne dotače.
+        var done = final || ticket.CompletedNormally && seg.LoadedQuantity + ticket.NetVolumeL15 >= seg.OrderedQuantity - _options.CompletionToleranceL;
+        // Komora sa više naloga: svaki nalog dobija svoj deo ovog točenja, pa se i zaliha skida vlasniku tog naloga.
+        var originals = seg.IsControl ? s.Segments.Where(x => x.ControlNumber == seg.Number).ToList() : new List<Segment> { seg };
+        var before = originals.Select(x => x.LoadedQuantity).ToList();
         _shipments.ApplyQuantity(s, seg, ticket.NetVolumeL15, ticket.GrossVolumeL, ticket.MassKg, done);
+        if (ticket.NetVolumeL15 > 0) _stock.ApplyDispatch(tx, product, arm, originals.Select((x, i) => (_store.Find<Order>(x.OrderId)?.StockOwnerId, x.LoadedQuantity - before[i])).ToList());
         _journal.Write(LogCategory.Workflow, $"Nalog {s.Number}: komora {seg.CompartmentNo}, utočeno {ticket.NetVolumeL15:0.#} L15{(ticket.MeasurementValid ? "" : " (merenje NEVALIDNO)")}{(ticket.CompletedNormally ? "" : " - prekinuto")}.", s.Id);
 
         var entry = _queue.OpenEntryFor(s.Id);
@@ -97,6 +107,7 @@ public class LoadingService
 
         if (s.Status == ShipmentStatus.Loaded)
         {
+            _excise.OnCompleted(s);
             var docs = _documents.DeliveryDocuments(s);
             _journal.Write(LogCategory.Workflow, $"Nalog {s.Number} je utovaren; pripremljeno dokumenata: {docs.Count}.", s.Id);
             if (entry is not null)
@@ -121,9 +132,9 @@ public class LoadingService
         if (arm.ProductId != seg.ProductId) throw new TmsException($"Ruka {arm.Name} ne toči proizvod sa segmenta.");
         var now = _journal.Now;
         var auth = _store.Add(new MeterAuthorization { Reference = $"{s.Number}-{seg.Number}-RUCNO-{Guid.NewGuid().ToString("N")[..4]}", ShipmentId = s.Id, SegmentNumber = seg.Number, ArmId = arm.Id,
-            Direction = TransactionDirection.Dispatch, PresetQuantity = seg.OrderedQuantity - seg.LoadedQuantity, StartedUtc = now });
+            Direction = TransactionDirection.Dispatch, PresetQuantity = seg.OrderedQuantity - seg.LoadedQuantity, StartedUtc = q.StartedUtc ?? now });
         _journal.Write(LogCategory.Operator, $"Nalog {s.Number}: ručni unos transakcije za segment {seg.Number}.", s.Id);
-        await CompleteAsync(auth, new MeterTicket(auth.Reference, arm.Id, q.GrossVolumeL, q.NetVolumeL15, q.MassKg, q.DensityKgM3, q.TemperatureC, now, now, true, q.MeasurementValid, null), true, ct);
+        await CompleteAsync(auth, new MeterTicket(auth.Reference, arm.Id, q.GrossVolumeL, q.NetVolumeL15, q.MassKg, q.DensityKgM3, q.TemperatureC, q.StartedUtc ?? now, q.EndedUtc ?? now, true, q.MeasurementValid, null), true, ct, q.Final);
         return s;
     }
 
@@ -141,10 +152,11 @@ public class ReceiptService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IPresetController _controller;
     private readonly ITankGauging _gauging; private readonly ShipmentService _shipments; private readonly StockService _stock; private readonly DocumentService _documents;
-    private readonly ErpOutbox _erp; private readonly QueueService _queue; private readonly OrderService _orders; private readonly TmsOptions _options; private readonly TankHistoryService _history;
+    private readonly ErpOutbox _erp; private readonly QueueService _queue; private readonly OrderService _orders; private readonly TmsOptions _options; private readonly TankHistoryService _history; private readonly MeterService _meters;
+    private readonly OutboundService _outbound; private readonly CredentialService _credentials; private readonly ExciseService _excise;
     public ReceiptService(ITmsStore store, Journal journal, Directory dir, IPresetController controller, ITankGauging gauging, ShipmentService shipments, StockService stock,
-        DocumentService documents, ErpOutbox erp, QueueService queue, OrderService orders, IOptions<TmsOptions> options, TankHistoryService history)
-    { _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _queue = queue; _orders = orders; _options = options.Value; _history = history; }
+        DocumentService documents, ErpOutbox erp, QueueService queue, OrderService orders, IOptions<TmsOptions> options, TankHistoryService history, MeterService meters, OutboundService outbound, CredentialService credentials, ExciseService excise)
+    { _credentials = credentials; _excise = excise; _outbound = outbound; _meters = meters; _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _queue = queue; _orders = orders; _options = options.Value; _history = history; }
 
     private static TankMeasurement ToMeasurement(TankReading r) => new() { AtUtc = r.AtUtc, LevelMm = r.LevelMm, TemperatureC = r.TemperatureC, Density15 = r.Density15, VolumeL = r.VolumeL };
 
@@ -161,9 +173,11 @@ public class ReceiptService
         // Blokada bez mogućnosti premošćenja: pogrešan rezervoar za vrstu robe.
         if (tank.MaterialId != seg.MaterialId) throw TmsException.Conflict($"Rezervoar {tank.Name} sadrži {_dir.Name<Material>(tank.MaterialId)}; prijem robe {_dir.Name<Material>(seg.MaterialId)} nije dozvoljen (mešanje robe).");
         if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu.");
+        if (_store.Find<Order>(seg.OrderId)?.StockOwnerId is { } owner && _stock.Refuses(tank, owner) is { } refusal) throw TmsException.Conflict(refusal);
         var arm = _store.Get<Arm>(armId);
         if (_store.Get<Bay>(arm.BayId).Kind != BayKind.TruckUnloading) throw new TmsException($"{arm.Name} nije istovarno mesto.");
         if (arm.MaterialId is not null && arm.MaterialId != seg.MaterialId) throw TmsException.Conflict($"Istovarno mesto {arm.Name} nije predviđeno za ovu robu.");
+        _meters.EnsureUsable(arm); _credentials.EnsureChecked(s);
         var open = _store.Set<MeterAuthorization>().Where(a => a.Open).ToList();
         if (open.Any(a => a.ArmId == arm.Id)) throw TmsException.Conflict($"Istovarno mesto {arm.Name} je zauzeto.");
         if (open.Any(a => a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id)) throw TmsException.Conflict($"U rezervoar {tank.Name} je već u toku drugi prijem.");
@@ -207,7 +221,7 @@ public class ReceiptService
         });
         // Prijem odmah kreira sublot; kod povraćaja se stanje menja tek ako operater izabere storniranje.
         if (s.Type == ShipmentType.TruckReceipt && ticket.NetVolumeL15 > 0)
-            tx.CreatedSublotId = _stock.CreateSublot(tank, ticket.NetVolumeL15, $"Prijem {s.Number}", tx.Id).Id;
+            tx.CreatedSublotId = _stock.CreateSublot(tank, ticket.NetVolumeL15, $"Prijem {s.Number}", tx.Id, _store.Find<Order>(seg.OrderId)?.StockOwnerId, SublotKind.Receipt, s.Id).Id;
         _shipments.ApplyQuantity(s, seg, ticket.NetVolumeL15, ticket.GrossVolumeL, ticket.MassKg, ticket.CompletedNormally);
         if (!ticket.CompletedNormally && ticket.FaultText is not null) { s.Status = ShipmentStatus.Error; s.ErrorText = ticket.FaultText; }
         else if (!_store.Set<MeterAuthorization>().Any(a => a.Open && a.ShipmentId == s.Id)) s.Status = ShipmentStateMachine.AfterTransaction(s);
@@ -251,8 +265,10 @@ public class ReceiptService
         }
         else throw new TmsException("Mora se izabrati način knjiženja.");
         s.Posting = mode; s.Status = ShipmentStatus.Processed;
+        _excise.OnCompleted(s);
         var report = _documents.ReceiptReport(s, _options.AllowedDeviationPercent);
-        await _documents.PrintAsync(new[] { report }, ct);
+        _documents.Print(new[] { report });
+        _outbound.Shipment(NotificationKind.ShipmentCompleted, s);
         var orders = s.Originals().Select(x => _store.Find<Order>(x.OrderId)).Where(o => o is not null).ToList();
         if (skipErp) _journal.Write(LogCategory.Erp, $"Nalog {s.Number}: operater je izabrao da se podaci ne šalju u ERP; knjiženje se radi ručno.", s.Id);
         else if (orders.Any(o => o!.InternalProcurement))
@@ -278,12 +294,22 @@ public class ReceiptService
         if (reverseStock && seg.LoadedQuantity > 0)
         {
             var tx = _store.Set<Transaction>().Where(t => t.ShipmentId == s.Id && !t.Reversed).ToList().Last();
-            tx.CreatedSublotId = _stock.CreateSublot(tank, seg.LoadedQuantity, $"Povraćaj {s.Number} (storno razduženja)", tx.Id).Id;
+            // Roba se vraća onome čija je i bila: kada je na nalogu bilo više vlasnika, srazmerno utovarenom.
+            var loaded = (_store.Find<Shipment>(s.OriginalShipmentId)?.Originals() ?? Enumerable.Empty<Segment>()).Where(x => x.LoadedQuantity > 0 && _store.Find<Product>(x.ProductId)?.Components.Any(c => c.MaterialId == tank.MaterialId) == true)
+                .GroupBy(x => _store.Find<Order>(x.OrderId)?.StockOwnerId).Select(g => (Owner: g.Key, Quantity: g.Sum(x => x.LoadedQuantity))).ToList();
+            if (loaded.Count == 0) loaded.Add((null, 1));
+            decimal left = seg.LoadedQuantity, total = loaded.Sum(x => x.Quantity);
+            for (var i = 0; i < loaded.Count; i++)
+            {
+                var part = i == loaded.Count - 1 ? left : Math.Round(seg.LoadedQuantity * loaded[i].Quantity / total, 1); left -= part;
+                if (part > 0) tx.CreatedSublotId = _stock.CreateSublot(tank, part, $"Povraćaj {s.Number} (storno razduženja)", tx.Id, loaded[i].Owner, SublotKind.Return, s.Id).Id;
+            }
             s.StockReversed = true;
         }
         s.Status = ShipmentStatus.Processed;
         var report = _documents.ReceiptReport(s);
-        await _documents.PrintAsync(new[] { report }, ct);
+        _documents.Print(new[] { report });
+        _outbound.Shipment(NotificationKind.ShipmentCompleted, s);
         _journal.Write(LogCategory.Workflow, $"Nalog {s.Number}: povraćaj zaključen ({(reverseStock ? "storno razduženja" : "bez promene stanja")}). ERP interfejs se ne aktivira.", s.Id);
 
         if (requeueOriginal)
@@ -311,9 +337,10 @@ public class ReceiptService
 public class FieldEventService : IFieldEvents
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IFieldDevices _devices;
-    private readonly QueueService _queue; private readonly LoadingService _loading; private readonly ReceiptService _receipts; private readonly ShipmentService _shipments; private readonly DocumentService _documents; private readonly RailService _rail; private readonly ErpOutbox _erp; private readonly TankHistoryService _tankHistory; private readonly SignInLog _signIns;
-    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents, RailService rail, ErpOutbox erp, TankHistoryService tankHistory, SignInLog signIns)
-    { _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; _rail = rail; _erp = erp; _tankHistory = tankHistory; _signIns = signIns; }
+    private readonly QueueService _queue; private readonly LoadingService _loading; private readonly ReceiptService _receipts; private readonly ShipmentService _shipments; private readonly DocumentService _documents; private readonly RailService _rail; private readonly ErpOutbox _erp; private readonly TankHistoryService _tankHistory; private readonly SignInLog _signIns; private readonly BalanceService _balances;
+    private readonly NoticeService _notices;
+    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents, RailService rail, ErpOutbox erp, TankHistoryService tankHistory, SignInLog signIns, BalanceService balances, NoticeService notices)
+    { _notices = notices; _balances = balances; _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; _rail = rail; _erp = erp; _tankHistory = tankHistory; _signIns = signIns; }
 
     public async Task OnMeterTicketAsync(MeterTicket ticket, CancellationToken ct = default)
     {
@@ -325,7 +352,7 @@ public class FieldEventService : IFieldEvents
         else await _receipts.CompleteAsync(auth, ticket, ct);
     }
 
-    public async Task OnTickAsync(CancellationToken ct = default) { await _queue.TickAsync(ct); await _erp.SendPendingAsync(ct); await _tankHistory.TickAsync(ct); _signIns.Tick(); }
+    public async Task OnTickAsync(CancellationToken ct = default) { await _queue.TickAsync(ct); await _erp.SendPendingAsync(ct); await _tankHistory.TickAsync(ct); _balances.Tick(); _signIns.Tick(); _notices.Tick(); }
 
     /// <summary>LPR kamera na ulaznoj rampi očitala registraciju.</summary>
     public Task<string> OnPlateReadAsync(string registration, CancellationToken ct = default)
@@ -357,12 +384,12 @@ public class FieldEventService : IFieldEvents
             case CardReader.DocumentDesk:
                 if (entry.Status != QueueStatus.Loaded) throw TmsException.Conflict($"Nalog {s.Number} još nije utovaren.");
                 var docs = _store.Set<Document>().Where(d => d.ShipmentId == s.Id && d.Type != DocumentType.LoadingPlan).ToList();
-                await _documents.PrintAsync(docs, ct);
+                var printed = _documents.Print(docs);
                 await _shipments.ProcessAsync(s, ct);
                 entry.Status = QueueStatus.DocumentsIssued;
-                _journal.Write(LogCategory.Workflow, $"Vozilo {reg}: odštampana otpremna dokumentacija ({docs.Count}), nalog {s.Number} obrađen.", s.Id);
+                _journal.Write(LogCategory.Workflow, $"Vozilo {reg}: otpremna dokumentacija ({docs.Count}), na štampu poslato {printed}, nalog {s.Number} obrađen.", s.Id);
                 await _queue.SignalAsync(entry, NextCallSignal.DocumentDeskCardRead, ct);
-                return $"Odštampano dokumenata: {docs.Count}. Nalog {s.Number} je obrađen.";
+                return printed > 0 ? $"Dokumenata poslato na štampu: {printed}. Nalog {s.Number} je obrađen." : $"Nalog {s.Number} je obrađen. Dokumenta odštampajte iz naloga.";
             case CardReader.ExitGate:
                 if (entry.Status is QueueStatus.Loading) throw TmsException.Conflict("Utovar je u toku.");
                 var finished = entry.Status is QueueStatus.DocumentsIssued or QueueStatus.Loaded;

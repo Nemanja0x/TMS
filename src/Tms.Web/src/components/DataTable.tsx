@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Table } from '@mantine/core'
+import { t } from '../i18n'
 
 export type Column<T> = {
   title: string
@@ -18,7 +19,7 @@ type Props<T> = {
 }
 
 export function DataTable<T>({ columns, rows, rowKey, rowClass, noWrap }: Props<T>) {
-  if (rows.length === 0) return <div className="empty">Nema podataka.</div>
+  if (rows.length === 0) return <div className="empty">{t('Nema podataka.')}</div>
   return (
     <div className={noWrap ? 'scroll nowrap' : 'scroll'}>
       <Table className="data" verticalSpacing={7} horizontalSpacing={10}>

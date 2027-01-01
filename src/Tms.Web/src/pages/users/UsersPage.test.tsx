@@ -49,7 +49,7 @@ describe('ekran Korisnici i role', () => {
     await actor.type(dialog.getByLabelText('Početna lozinka * (korisnik je menja pri prvoj prijavi)'), 'Pocetna-Lozinka-1')
     await actor.click(dialog.getByRole('button', { name: 'Sačuvaj' }))
     expect(await screen.findByText('Sačuvano.')).toBeInTheDocument()
-    expect(sent(calls)[0].body).toEqual({ active: true, roleId: 2, username: 'petar', firstName: 'Petar', lastName: 'Perić', password: 'Pocetna-Lozinka-1' })
+    expect(sent(calls)[0].body).toEqual({ active: true, roleId: 2, username: 'petar', firstName: 'Petar', lastName: 'Perić', companyId: null, password: 'Pocetna-Lozinka-1', cardSerial: null, pin: null })
   })
 
   it('izmena korisnika: prazna lozinka znači bez promene', async () => {

@@ -55,9 +55,9 @@ public class TmsDbContext : DbContext
         Map<Transaction>("transactions", e =>
         {
             e.OwnsMany(x => x.Draws, o => o.ToJson()); e.OwnsMany(x => x.Unassigned, o => o.ToJson());
-            e.HasIndex(x => x.ShipmentId); e.HasIndex(x => x.Reference); e.HasIndex(x => x.PendingAssignment);
+            e.HasIndex(x => x.ShipmentId); e.HasIndex(x => x.Reference); e.HasIndex(x => x.PendingAssignment); e.HasIndex(x => x.EndedUtc);
         });
-        Map<Sublot>("sublots", e => e.HasIndex(x => x.TankId));
+        Map<Sublot>("sublots", e => { e.HasIndex(x => x.TankId); e.HasIndex(x => x.CreatedUtc); });
         Map<StockAdjustment>("stock_adjustments");
         Map<QueueEntry>("queue_entries", e => { e.OwnsMany(x => x.Plan, o => o.ToJson()); e.HasIndex(x => x.Status); e.HasIndex(x => x.ShipmentId); });
         Map<QueueSettings>("queue_settings");
@@ -66,7 +66,9 @@ public class TmsDbContext : DbContext
         Map<ErpPosting>("erp_postings", e => { e.HasIndex(x => new { x.Status, x.NextAttemptUtc }); e.HasIndex(x => x.ShipmentId); });
         Map<MeterAuthorization>("meter_authorizations", e => { e.HasIndex(x => x.Open); e.HasIndex(x => x.Reference); });
         Map<Role>("roles");
-        Map<User>("users", e => e.HasIndex(x => x.Username).IsUnique());
+        Map<User>("users", e => { e.HasIndex(x => x.Username).IsUnique(); e.HasIndex(x => x.CardSerial).IsUnique(); });
+        Map<NotificationRule>("notification_rules"); Map<PrinterDevice>("printers");
+        Map<OutboundMessage>("outbound_messages", e => { e.HasIndex(x => new { x.Status, x.NextAttemptUtc }); e.HasIndex(x => new { x.RuleId, x.Once }); });
         Map<TankTransfer>("tank_transfers", e =>
         {
             e.OwnsOne(x => x.SourceStart, o => o.ToJson()); e.OwnsOne(x => x.SourceEnd, o => o.ToJson());
@@ -76,6 +78,37 @@ public class TmsDbContext : DbContext
         Map<AuditEntry>("audit_entries", e => { e.OwnsMany(x => x.Changes, o => o.ToJson()); e.HasIndex(x => new { x.EntityType, x.EntityId }); e.HasIndex(x => x.AtUtc); e.HasIndex(x => x.UserId); });
         Map<SignInEvent>("sign_in_events", e => { e.HasIndex(x => new { x.UserId, x.AtUtc }); e.HasIndex(x => x.AtUtc); e.HasIndex(x => x.Username); });
         Map<TankSnapshot>("tank_snapshots", e => { e.HasIndex(x => new { x.TankId, x.AtUtc }); e.HasIndex(x => new { x.Source, x.AtUtc }); });
+        Map<TerminalSettings>("terminal_settings");
+        Map<QualitySpec>("quality_specs", e => { e.OwnsMany(x => x.Limits, o => o.ToJson()); e.HasIndex(x => x.MaterialId); });
+        Map<QualityTest>("quality_tests", e => { e.OwnsMany(x => x.Results, o => o.ToJson()); e.HasIndex(x => new { x.TankId, x.SampledUtc }); });
+        Map<Attachment>("attachments", e => e.HasIndex(x => new { x.EntityType, x.EntityId }));
+        Map<AttachmentContent>("attachment_contents", e => e.HasIndex(x => x.AttachmentId).IsUnique());
+        Map<Quota>("quotas", e => e.HasIndex(x => x.CustomerId));
+        Map<CreditAccount>("credit_accounts", e => e.HasIndex(x => x.CustomerId).IsUnique());
+        Map<LiftingWaiver>("lifting_waivers", e => e.HasIndex(x => x.ShipmentId));
+        Map<SlotSchedule>("slot_schedules");
+        Map<OwnershipTransfer>("ownership_transfers", e => { e.OwnsMany(x => x.Draws, o => o.ToJson()); e.HasIndex(x => x.AtUtc); });
+        Map<ServiceContract>("service_contracts", e => { e.OwnsMany(x => x.Prices, o => { o.ToJson(); o.OwnsMany(p => p.Tiers); }); e.HasIndex(x => x.CustomerId); });
+        Map<ServiceStatement>("service_statements", e => { e.OwnsMany(x => x.Lines, o => o.ToJson()); e.OwnsMany(x => x.Details, o => o.ToJson()); e.HasIndex(x => new { x.CustomerId, x.PeriodFrom }); });
+        Map<LoadRequest>("load_requests", e => { e.HasIndex(x => x.CompanyId); e.HasIndex(x => x.Status); });
+        Map<Meter>("meters", e => e.HasIndex(x => x.ArmId));
+        Map<MeterCalibration>("meter_calibrations", e => { e.OwnsMany(x => x.Runs, o => o.ToJson()); e.HasIndex(x => new { x.MeterId, x.AtUtc }); });
+        Map<BalanceRule>("balance_rules");
+        Map<DailyBalance>("daily_balances", e => { e.OwnsMany(x => x.Parts, o => o.ToJson()); e.HasIndex(x => new { x.TankId, x.Day }).IsUnique(); e.HasIndex(x => x.Status); });
+        Map<LateEntry>("late_entries", e => { e.HasIndex(x => x.PaperNumber).IsUnique(); e.HasIndex(x => x.ShipmentId); });
+        Map<CenterMessage>("center_messages", e => e.HasIndex(x => x.SentUtc)); Map<CenterInbox>("center_inbox", e => e.HasIndex(x => x.OrderKey).IsUnique());
+        Map<CenterSite>("center_sites", e => { e.OwnsMany(x => x.Tanks, o => o.ToJson()); e.HasIndex(x => x.Code).IsUnique(); });
+        Map<CenterLoad>("center_loads", e => { e.HasIndex(x => new { x.Site, x.MessageKey }); e.HasIndex(x => x.CompletedUtc); }); Map<CenterOrder>("center_orders", e => e.HasIndex(x => new { x.Site, x.Status }));
+        Map<CredentialType>("credential_types"); Map<Credential>("credentials", e => e.HasIndex(x => new { x.TypeId, x.SubjectId }));
+        Map<TruckCheck>("truck_checks", e => { e.OwnsMany(x => x.Items, o => o.ToJson()); e.HasIndex(x => x.ShipmentId); });
+        Map<ExciseDocument>("excise_documents", e => { e.HasIndex(x => x.ShipmentId); e.HasIndex(x => x.Status); }); Map<ExciseRate>("excise_rates", e => e.HasIndex(x => new { x.ProductId, x.ValidFrom }));
+        Map<BioLot>("bio_lots", e => e.HasIndex(x => x.Number)); Map<BioClaim>("bio_claims", e => e.OwnsMany(x => x.Parts, o => o.ToJson()));
+        Map<Berth>("berths"); Map<Vessel>("vessels", e => e.HasIndex(x => x.RegistrationNumber));
+        Map<VesselCall>("vessel_calls", e => { e.OwnsMany(x => x.Cargo, o => o.ToJson()); e.OwnsMany(x => x.Checklist, o => o.ToJson()); e.OwnsMany(x => x.Stoppages, o => o.ToJson()); e.HasIndex(x => x.Status); e.HasIndex(x => x.VesselId); });
+        Map<ChecklistTemplate>("checklist_templates", e => e.OwnsMany(x => x.Questions, o => o.ToJson()));
+        Map<BulkMovement>("bulk_movements", e => { e.OwnsOne(x => x.Start, o => o.ToJson()); e.OwnsOne(x => x.End, o => o.ToJson()); e.HasIndex(x => new { x.Source, x.SourceId }); e.HasIndex(x => new { x.TankId, x.Status }); });
+        Map<Pipeline>("pipelines"); Map<PipelineBatch>("pipeline_batches", e => e.HasIndex(x => new { x.PipelineId, x.Status }));
+        Map<Appointment>("appointments", e => { e.HasIndex(x => x.StartUtc); e.HasIndex(x => x.ShipmentId); });
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

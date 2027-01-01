@@ -47,8 +47,34 @@ export type SimulationSettings = S['Tms.Infrastructure.Simulation.SimulationSett
 export type DeviceEvent = S['Tms.Infrastructure.Simulation.DeviceEvent']
 export type ErpMessage = S['Tms.Infrastructure.Simulation.ErpMessage']
 export type ClaimKind = S['Tms.Domain.ClaimKind']
+export type TerminalSettings = S['Tms.Domain.TerminalSettings']
+export type QualitySpec = S['Tms.Domain.QualitySpec']
+export type QualityLimit = S['Tms.Domain.QualityLimit']
+export type QualityTest = S['Tms.Domain.QualityTest']
+export type Attachment = S['Tms.Domain.Attachment']
+export type AttachmentKind = S['Tms.Domain.AttachmentKind']
+export type Quota = S['Tms.Domain.Quota']
+export type QuotaPeriod = S['Tms.Domain.QuotaPeriod']
+export type CreditAccount = S['Tms.Domain.CreditAccount']
+export type SlotSchedule = S['Tms.Domain.SlotSchedule']
+export type AuditEntry = S['Tms.Domain.AuditEntry']
+export type SignInEvent = S['Tms.Domain.SignInEvent']
+export type TankSnapshot = S['Tms.Domain.TankSnapshot']
+export type TankQuality = S['Tms.Application.TankQuality']
+export type QualityCheck = S['Tms.Application.QualityCheck']
+export type LiftingCheck = S['Tms.Application.LiftingCheck']
+export type QuotaUsage = S['Tms.Application.QuotaUsage']
+export type CreditUsage = S['Tms.Application.CreditUsage']
+export type Slot = S['Tms.Application.Slot']
+export type AppointmentView = S['Tms.Application.AppointmentView']
+export type Report = S['Tms.Application.Report']
+
+export type ReportInfo = { id: string; title: string; description: string; hasPeriod: boolean }
 
 export type SystemInfo = {
+  /** Prijava karticom je uključena u podešavanjima servisa. */
+  cardSignIn?: boolean
+  cardNeedsPin?: boolean
   name: string
   version: string
   ports: Record<string, 'Simulation' | 'Production'>
@@ -72,7 +98,7 @@ export type Lookups = {
 
 export type ShipmentRow = { shipment: Shipment; registration: string; driver: string; carrier: string }
 
-export type DocumentInfo = { id: number; type: S['Tms.Domain.DocumentType']; title: string; createdUtc: string; printed: boolean }
+export type DocumentInfo = { id: number; type: S['Tms.Domain.DocumentType']; title: string; createdUtc: string; printed: boolean; attachmentId?: number | null }
 
 export type ReceiptComparison = {
   declaredL15: number
@@ -123,3 +149,95 @@ export type SimulatorView = {
 
 /** Pravo koje se dodeljuje ulozi. */
 export type Permission = { key: string; description: string }
+
+export type OwnerStock = S['Tms.Application.OwnerStock']
+export type OwnerTankStock = S['Tms.Application.OwnerTankStock']
+export type OwnerBalance = S['Tms.Application.OwnerBalance']
+export type OwnershipTransfer = S['Tms.Domain.OwnershipTransfer']
+export type DifferenceShare = S['Tms.Application.DifferenceShare']
+export type StockMovementKind = S['Tms.Application.StockMovementKind']
+export type ServiceKind = S['Tms.Domain.ServiceKind']
+export type ServiceInfo = S['Tms.Api.ServiceInfo']
+export type ServicePrice = S['Tms.Domain.ServicePrice']
+export type ServiceContract = S['Tms.Domain.ServiceContract']
+export type ServiceStatement = S['Tms.Domain.ServiceStatement']
+export type StatementCheck = S['Tms.Application.StatementCheck']
+export type LoadRequest = S['Tms.Domain.LoadRequest']
+export type LoadRequestStatus = S['Tms.Domain.LoadRequestStatus']
+export type PortalHome = S['Tms.Application.PortalHome']
+export type PortalStock = S['Tms.Application.PortalStock']
+export type PortalMovement = S['Tms.Application.PortalMovement']
+export type PortalOrder = S['Tms.Application.PortalOrder']
+export type PortalShipment = S['Tms.Application.PortalShipment']
+export type PortalSlot = S['Tms.Application.PortalSlot']
+export type PortalFleet = S['Tms.Application.PortalFleet']
+export type PortalLimits = S['Tms.Application.PortalLimits']
+
+export type DailyBalance = S['Tms.Domain.DailyBalance']
+export type BalanceDay = S['Tms.Application.BalanceDay']
+export type MaterialBalance = S['Tms.Application.MaterialBalance']
+export type BalanceRule = S['Tms.Domain.BalanceRule']
+export type BalanceTrend = S['Tms.Application.BalanceTrend']
+export type BalancePattern = S['Tms.Application.BalancePattern']
+export type LossCause = S['Tms.Domain.LossCause']
+export type Meter = S['Tms.Domain.Meter']
+export type MeterView = S['Tms.Application.MeterView']
+export type MeterCalibration = S['Tms.Domain.MeterCalibration']
+export type CalibrationPreview = S['Tms.Application.CalibrationPreview']
+
+export type NotificationKind = S['Tms.Domain.NotificationKind']
+export type NotificationRule = S['Tms.Domain.NotificationRule']
+export type OutboundChannel = S['Tms.Domain.OutboundChannel']
+export type OutboundStatus = S['Tms.Domain.OutboundStatus']
+export type OutboundMessage = S['Tms.Domain.OutboundMessage']
+export type PrinterDevice = S['Tms.Domain.PrinterDevice']
+export type DocumentType = S['Tms.Domain.DocumentType']
+export type ImportResult = S['Tms.Application.ImportResult']
+export type ImportRow = S['Tms.Application.ImportRow']
+/** Opis vrste uvoza (`GET /import/kinds`). */
+export type ImportKindInfo = { key: string; title: string; fields: { key: string; label: string; required: boolean; hint: string | null }[] }
+
+export type Vessel = S['Tms.Domain.Vessel']
+export type Berth = S['Tms.Domain.Berth']
+export type VesselCall = S['Tms.Domain.VesselCall']
+export type VesselCargo = S['Tms.Domain.VesselCargo']
+export type VesselCallRow = S['Tms.Api.VesselCallRow']
+export type VesselCallView = S['Tms.Application.VesselCallView']
+export type VesselStep = S['Tms.Application.VesselStep']
+export type Laytime = S['Tms.Domain.Rules.LaytimeResult']
+export type ChecklistTemplate = S['Tms.Domain.ChecklistTemplate']
+export type CheckAnswer = S['Tms.Domain.CheckAnswer']
+export type BulkMovement = S['Tms.Domain.BulkMovement']
+export type BulkProgress = S['Tms.Application.BulkProgress']
+export type BulkFinding = S['Tms.Application.BulkFinding']
+export type Pipeline = S['Tms.Domain.Pipeline']
+export type PipelineBatch = S['Tms.Domain.PipelineBatch']
+export type BatchView = S['Tms.Application.BatchView']
+export type RailBoard = S['Tms.Application.RailBoard']
+export type RailWagonSpot = S['Tms.Application.RailWagonSpot']
+
+export type CredentialType = S['Tms.Domain.CredentialType']
+export type Credential = S['Tms.Domain.Credential']
+export type CredentialView = S['Tms.Application.CredentialView']
+export type Readiness = S['Tms.Api.Readiness']
+export type CountryPack = S['Tms.Domain.Rules.CountryPack']
+export type ExciseDocument = S['Tms.Domain.ExciseDocument']
+export type ExciseRate = S['Tms.Domain.ExciseRate']
+export type ExciseReturn = S['Tms.Application.ExciseReturn']
+export type ExciseLine = S['Tms.Application.ExciseLine']
+export type BioLot = S['Tms.Domain.BioLot']
+export type BioLotView = S['Tms.Application.BioLotView']
+export type BioClaim = S['Tms.Domain.BioClaim']
+export type BioBalance = S['Tms.Application.BioBalance']
+export type Document = S['Tms.Domain.Document']
+
+export type LateEntry = S['Tms.Domain.LateEntry']
+export type CenterInbox = S['Tms.Domain.CenterInbox']
+export type CenterOrder = S['Tms.Domain.CenterOrder']
+export type CenterSite = S['Tms.Domain.CenterSite']
+export type CenterOverview = S['Tms.Api.CenterOverview']
+export type CenterSummary = S['Tms.Api.CenterSummary']
+export type CenterStatus = S['Tms.Application.CenterStatus']
+export type NodeStatus = S['Tms.Application.NodeStatus']
+export type NodePeer = S['Tms.Application.NodePeer']
+export type NodeSwitch = S['Tms.Application.NodeSwitch']

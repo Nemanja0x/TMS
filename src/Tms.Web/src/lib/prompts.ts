@@ -1,6 +1,8 @@
 // Pitanje i potvrda u prozoru aplikacije, umesto prompt() i confirm() pregledača.
 // Pozivaju se kao obične funkcije i vraćaju odgovor: tekst (null ako je korisnik odustao) ili da/ne.
 // Prozor crta PromptHost, koji stoji jednom u korenu aplikacije.
+import { t } from '../i18n'
+
 export type Pending =
   | { id: number; kind: 'ask'; label: string; initial: string; resolve: (answer: string | null) => void }
   | { id: number; kind: 'confirm'; label: string; resolve: (answer: boolean) => void }
@@ -45,7 +47,7 @@ export async function askNumber(label: string, initial?: number | null): Promise
 /** Radnja od koje je korisnik odustao: prekida se bez poruke o grešci. */
 export class Cancelled extends Error {
   constructor() {
-    super('Otkazano.')
+    super(t('Otkazano.'))
     this.name = 'Cancelled'
   }
 }

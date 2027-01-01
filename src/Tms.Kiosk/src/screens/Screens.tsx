@@ -4,6 +4,7 @@ import type { Message } from '../flow/machine'
 import { useTexts, type TextKey } from '../i18n'
 import { AlertIcon, CardArt, CheckIcon } from '../ui/art'
 import { Frame, type ProgressStep } from '../ui/Frame'
+import { LanguageSwitch } from '../ui/LanguageSwitch'
 import { ReturnCountdown } from '../ui/timing'
 
 export interface FrameInfo {
@@ -23,6 +24,7 @@ export function IdleScreen({ frame, online, demoCards, onPresent }: { frame: Fra
           </span>
           <h1>{t('idle.offline.title')}</h1>
           <p>{t('idle.offline.text')}</p>
+          <LanguageSwitch />
         </div>
       </Frame>
     )
@@ -30,6 +32,7 @@ export function IdleScreen({ frame, online, demoCards, onPresent }: { frame: Fra
   return (
     <Frame {...frame} progress="card">
       <div className="hero">
+        <LanguageSwitch />
         <CardArt />
         <h1>{t('idle.title')}</h1>
         <p className="lead">{t('idle.text')}</p>

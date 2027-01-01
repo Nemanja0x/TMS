@@ -108,17 +108,37 @@ public interface IRailScale { Task<decimal> ReadAsync(TransportUnit wagon, Cance
 /// Kuka samo za simulaciju: javlja simuliranom postrojenju da je stigao pun vagon.
 /// U produkciji je implementacija prazna, jer stvarni vagon ne treba nikome javljati.
 /// </summary>
-public interface ISimulationHooks { void LoadedWagonArrived(int wagonId, decimal contentKg); }
-public class NoSimulationHooks : ISimulationHooks { public void LoadedWagonArrived(int wagonId, decimal contentKg) { } }
+public interface ISimulationHooks
+{
+    void LoadedWagonArrived(int wagonId, decimal contentKg);
+    /// <summary>Brod ili cevovod: u stvarnosti pumpe vodi automatika, ovde ih pomera takt simulacije.</summary>
+    void PumpStarted(int? sourceTankId, int? destinationTankId, decimal quantity, string label);
+    void PumpStopped(string label);
+}
+public class NoSimulationHooks : ISimulationHooks
+{
+    public void LoadedWagonArrived(int wagonId, decimal contentKg) { }
+    public void PumpStarted(int? sourceTankId, int? destinationTankId, decimal quantity, string label) { }
+    public void PumpStopped(string label) { }
+}
 
-/// <summary>Štampa dokumenata (otpremnica, izveštaji).</summary>
-public interface IDocumentPrinter { Task PrintAsync(Document document, CancellationToken ct = default); }
+/// <summary>Štampa dokumenata (otpremnica, izveštaji) na štampač sa zadatom adresom. Neuspeh je izuzetak, pa se štampa ponavlja.</summary>
+public interface IDocumentPrinter { Task PrintAsync(string address, string title, int copies, byte[] pdf, CancellationToken ct = default); }
+
+/// <summary>Sistem nadležnog organa za akcizu: predaje dokument i vraća njegovu oznaku.</summary>
+public interface IExciseGateway { Task<string> SubmitAsync(ExciseDocument document, Domain.Rules.CountryPack pack, CancellationToken ct = default); }
+/// <summary>Slanje događaja drugom programu. Neuspeh je izuzetak, pa se slanje ponavlja.</summary>
+public interface IWebhookSender { Task SendAsync(OutboundJob job, CancellationToken ct = default); }
+/// <summary>Slanje e-pošte sa dokumentima u prilogu.</summary>
+public interface IEmailSender { Task SendAsync(OutboundJob job, IReadOnlyList<(string Name, byte[] Pdf)> files, CancellationToken ct = default); }
 
 /// <summary>Ko izvršava operaciju (za dnevnik). API ga puni iz zaglavlja zahteva.</summary>
 public interface IOperatorContext
 {
     string? Name { get; set; }
     int? UserId { get; set; }
+    /// <summary>Kompanija spoljnog korisnika (kupac, prevoznik); prazno za zaposlene na terminalu i za uređaje.</summary>
+    int? CompanyId { get; set; }
     /// <summary>Adresa i program sa kog je zahtev stigao (za zapis o prijavama); prazno za unutrašnje operacije.</summary>
     string? ClientAddress { get; set; }
     string? ClientAgent { get; set; }
@@ -129,6 +149,7 @@ public class OperatorContext : IOperatorContext
 {
     public string? Name { get; set; }
     public int? UserId { get; set; }
+    public int? CompanyId { get; set; }
     public string? ClientAddress { get; set; }
     public string? ClientAgent { get; set; }
     public ISet<string> Permissions { get; } = new HashSet<string>();
@@ -147,10 +168,14 @@ public class TmsOptions
     public int[] RailTrackPlaces { get; set; } = { 5, 7 };
     /// <summary>Dozvoljeno odstupanje izmerene od deklarisane količine pri prijemu, u % (primer izveštaja u proceduri istovara VC: 0,15 %).</summary>
     public decimal AllowedDeviationPercent { get; set; } = 0.15m;
+    /// <summary>Dozvoljena razlika pri pretovaru broda, u %: obala prema tovarnom listu i brod prema obali.</summary>
+    public decimal BulkDeviationPercent { get; set; } = 0.3m;
     /// <summary>Koliko sme da nedostaje do zadate količine da bi se stavka smatrala završenom, u litrima.</summary>
     public decimal CompletionToleranceL { get; set; } = 5m;
     /// <summary>Na koliko minuta se snimaju merenja svih rezervoara; 0 = bez periodičnog snimanja.</summary>
     public int TankSnapshotIntervalMinutes { get; set; } = 15;
     /// <summary>Koliko dana se čuvaju periodična merenja rezervoara; 0 = trajno. Merenja uz operacije i ručna se ne brišu.</summary>
     public int TankSnapshotRetentionDays { get; set; } = 0;
+    /// <summary>Merač daje zapreminu na temperaturi robe, a ne na 15 °C; tada je dnevni bilans svodi sam, približno, samo za potrebe analize.</summary>
+    public bool TankVolumeObserved { get; set; } = false;
 }

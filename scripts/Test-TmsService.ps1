@@ -47,7 +47,7 @@ Check 'API bez prijave odbija pristup (401)' {
   try { Invoke-WebRequest "$Url/api/shipments?type=TruckLoading" -UseBasicParsing -TimeoutSec 10 | Out-Null; $false }
   catch { [int]$_.Exception.Response.StatusCode -eq 401 }
 }
-Check 'Kiosk za vozače se isporučuje (/kiosk/)' { (Invoke-WebRequest "$Url/kiosk/" -UseBasicParsing -TimeoutSec 10).Content -match '<title>Prijava vozila</title>' }
+Check 'Kiosk za vozače se isporučuje (/kiosk/)' { (Invoke-WebRequest "$Url/kiosk/" -UseBasicParsing -TimeoutSec 10).Content -match '/kiosk/assets/' }
 Check 'Kiosk bez ključa nema pristup (401)' {
   try { Invoke-WebRequest "$Url/api/kiosk/info" -UseBasicParsing -TimeoutSec 10 | Out-Null; $false }
   catch { [int]$_.Exception.Response.StatusCode -eq 401 }

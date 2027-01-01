@@ -28,7 +28,7 @@ public class ArmRun
         : Math.Min(Authorization.PresetQuantityL15, Math.Round(Authorization.NominalQuantityL15 * (1 + s.ReceiptDeviationPercent / 100m), 0));
 }
 
-public class PumpRun { public int? SourceTankId { get; init; } public int DestinationTankId { get; init; } public decimal Remaining { get; set; } public string Label { get; init; } = ""; }
+public class PumpRun { public int? SourceTankId { get; init; } public int? DestinationTankId { get; init; } public decimal? LitersPerSecond { get; init; } public decimal Remaining { get; set; } public string Label { get; init; } = ""; }
 public record DeviceEvent(DateTime AtUtc, string Device, string Text);
 public record ErpMessage(DateTime AtUtc, string Kind, string Payload, string MessageId);
 
@@ -62,9 +62,9 @@ public class SimulatedPlant
         var tickets = new List<MeterTicket>();
         foreach (var pump in Pumps.ToList())
         {
-            var step = Math.Min(pump.Remaining, Settings.FlowLitersPerSecond * seconds);
+            var step = Math.Min(pump.Remaining, (pump.LitersPerSecond ?? Settings.FlowLitersPerSecond) * seconds);
             if (pump.SourceTankId is { } source) TankVolumes[source] = TankVolumes.GetValueOrDefault(source) - step;
-            TankVolumes[pump.DestinationTankId] = TankVolumes.GetValueOrDefault(pump.DestinationTankId) + step * (1 + Settings.TankDeviationPercent / 100m);
+            if (pump.DestinationTankId is { } target) TankVolumes[target] = TankVolumes.GetValueOrDefault(target) + step * (1 + Settings.TankDeviationPercent / 100m);
             pump.Remaining -= step;
             if (pump.Remaining <= 0) { Pumps.Remove(pump); Log("Prepumpavanje", $"Završeno prepumpavanje {pump.Label}"); }
         }
@@ -156,7 +156,27 @@ public class SimulatedFieldDevices : IFieldDevices
 public class SimulatedDocumentPrinter : IDocumentPrinter
 {
     private readonly SimulatedPlant _plant; public SimulatedDocumentPrinter(SimulatedPlant plant) => _plant = plant;
-    public Task PrintAsync(Document document, CancellationToken ct = default) { _plant.Log("Štampač", $"Odštampano: {document.Title}"); return Task.CompletedTask; }
+    public Task PrintAsync(string address, string title, int copies, byte[] pdf, CancellationToken ct = default) { _plant.Log("Štampač", $"Odštampano: {title}"); return Task.CompletedTask; }
+}
+/// <summary>Probna oznaka pravog oblika; ne šalje se nigde.</summary>
+public class SimulatedExciseGateway : IExciseGateway
+{
+    private readonly SimulatedPlant _plant; private readonly TimeProvider _clock; public SimulatedExciseGateway(SimulatedPlant plant, TimeProvider clock) { _plant = plant; _clock = clock; }
+    public Task<string> SubmitAsync(ExciseDocument d, Tms.Domain.Rules.CountryPack pack, CancellationToken ct = default)
+    {
+        _plant.Log("Akciza", $"Predat dokument {d.Number}"); var year = _clock.GetUtcNow().Year % 100; var country = d.ConsignorNumber is { Length: >= 2 } c ? c[..2] : "XX";
+        return Task.FromResult(pack.NumberPattern is null ? $"PROBA-{d.Id:000000}" : $"{year:00}{country}PROBA{d.Id:00000000000}0");
+    }
+}
+public class SimulatedWebhookSender : IWebhookSender
+{
+    private readonly SimulatedPlant _plant; public SimulatedWebhookSender(SimulatedPlant plant) => _plant = plant;
+    public Task SendAsync(OutboundJob job, CancellationToken ct = default) { _plant.Log("Webhook", $"Poslato: {job.Subject}"); return Task.CompletedTask; }
+}
+public class SimulatedEmailSender : IEmailSender
+{
+    private readonly SimulatedPlant _plant; public SimulatedEmailSender(SimulatedPlant plant) => _plant = plant;
+    public Task SendAsync(OutboundJob job, IReadOnlyList<(string Name, byte[] Pdf)> files, CancellationToken ct = default) { _plant.Log("E-pošta", $"Poslato: {job.Subject}"); return Task.CompletedTask; }
 }
 
 public class SimulatedRailScale : IRailScale
@@ -174,4 +194,8 @@ public class SimulatedArrivals : ISimulationHooks
 {
     private readonly SimulatedPlant _plant; public SimulatedArrivals(SimulatedPlant plant) => _plant = plant;
     public void LoadedWagonArrived(int wagonId, decimal contentKg) => _plant.WagonContentKg[wagonId] = Math.Round(contentKg * (1 + _plant.Settings.ReceiptDeviationPercent / 100m), 0);
+    // Brod i cevovod se u simulaciji završe za oko dva minuta, ma kolika bila količina.
+    public void PumpStarted(int? sourceTankId, int? destinationTankId, decimal quantity, string label) =>
+        _plant.Pumps.Add(new PumpRun { SourceTankId = sourceTankId, DestinationTankId = destinationTankId, Remaining = quantity, LitersPerSecond = Math.Max(_plant.Settings.FlowLitersPerSecond, quantity / 120m), Label = label });
+    public void PumpStopped(string label) => _plant.Pumps.RemoveAll(p => p.Label == label);
 }

@@ -1,5 +1,7 @@
 // Jedini ulaz ka /api. Prijava je kolačić istog porekla; izmene nose zaglavlje X-Tms-Client, bez kog ih servis odbija.
 
+import { language, t } from '../i18n'
+
 export class ApiError extends Error {
   readonly status: number
   readonly details: string[]
@@ -30,26 +32,31 @@ export function setAuthHandlers(next: AuthHandlers) {
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
-export async function api<T = unknown>(method: Method, path: string, body?: unknown): Promise<T> {
+/** Slanje fajla: sadržaj ide neizmenjen u telu zahteva. */
+export const upload = <T = unknown>(path: string, file: Blob): Promise<T> => send<T>('POST', path, file, 'application/octet-stream')
+
+export const api = <T = unknown>(method: Method, path: string, body?: unknown): Promise<T> => send<T>(method, path, body === undefined ? undefined : JSON.stringify(body), 'application/json')
+
+async function send<T>(method: Method, path: string, body: BodyInit | undefined, contentType: string): Promise<T> {
   const res = await fetch('/api' + path, {
     method,
-    headers: { 'Content-Type': 'application/json', 'X-Tms-Client': 'web' },
+    headers: { 'Content-Type': contentType, 'X-Tms-Client': 'web', 'Accept-Language': language() },
     credentials: 'same-origin',
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body,
   })
   const text = await res.text()
   let data: unknown = null
   try {
     data = text ? JSON.parse(text) : null
   } catch {
-    data = { error: `Greška ${res.status}` }
+    data = { error: t('Greška {status}', { status: res.status }) }
   }
   if (!res.ok) {
     const failure = (data ?? {}) as { error?: string; details?: string[] }
     const details = failure.details ?? []
     if (res.status === 401 && !path.startsWith('/auth/login')) handlers.unauthorized()
     if (res.status === 403 && details.includes(PASSWORD_CHANGE_REQUIRED)) handlers.passwordChangeRequired()
-    throw new ApiError(failure.error || `Greška ${res.status}`, res.status, details)
+    throw new ApiError(failure.error || t('Greška {status}', { status: res.status }), res.status, details)
   }
   return data as T
 }

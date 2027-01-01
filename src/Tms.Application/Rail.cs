@@ -10,6 +10,12 @@ public record RailSummary(IReadOnlyList<RailWagonRow> Wagons, decimal? Density15
     decimal? PostMassTotalKg, decimal? PostVolumeTotalL15, bool AllWeighed, decimal DeclaredTotalL15, decimal? DeclaredTotalKg, decimal AllowedL15, decimal? AllowedKg, Deviation Meter, Deviation Scale,
     decimal? TankDensityBefore, decimal? TankDensityAfterComputed);
 
+public record RailWagonSpot(int ShipmentId, string Shipment, bool Loading, int SegmentNumber, string Wagon, string Goods, decimal QuantityL15, string Status);
+public record RailPlace(int Place, RailWagonSpot? Wagon);
+public record RailTrack(int Track, List<RailPlace> Places);
+/// <param name="Waiting">Vagoni na otvorenim nalozima koji još nemaju mesto.</param>
+public record RailBoard(List<RailTrack> Tracks, List<RailWagonSpot> Waiting);
+
 /// <summary>
 /// Utovar i istovar vagon cisterni (3.7.2, Dodatak A 5.2). Fiskalna količina je razlika vaganja na železničkoj vagi;
 /// merenje preko računara protoka i mere rezervoara su kontrolne.
@@ -19,9 +25,12 @@ public class RailService
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IPresetController _controller; private readonly ITankGauging _gauging;
     private readonly IRailScale _scale; private readonly ShipmentService _shipments; private readonly StockService _stock; private readonly DocumentService _documents; private readonly ErpOutbox _erp;
     private readonly OrderService _orders; private readonly ISimulationHooks _hooks; private readonly TmsOptions _options; private readonly TankHistoryService _history;
+    private readonly QualityService _quality; private readonly LiftingService _lifting; private readonly OwnershipService _ownership; private readonly MeterService _meters;
+    private readonly OutboundService _outbound;
+    private readonly ExciseService _excise;
     public RailService(ITmsStore store, Journal journal, Directory dir, IPresetController controller, ITankGauging gauging, IRailScale scale, ShipmentService shipments, StockService stock,
-        DocumentService documents, ErpOutbox erp, OrderService orders, ISimulationHooks hooks, IOptions<TmsOptions> options, TankHistoryService history)
-    { _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _scale = scale; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _orders = orders; _hooks = hooks; _options = options.Value; _history = history; }
+        DocumentService documents, ErpOutbox erp, OrderService orders, ISimulationHooks hooks, IOptions<TmsOptions> options, TankHistoryService history, QualityService quality, LiftingService lifting, OwnershipService ownership, MeterService meters, OutboundService outbound, ExciseService excise)
+    { _excise = excise; _outbound = outbound; _meters = meters; _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _scale = scale; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _orders = orders; _hooks = hooks; _options = options.Value; _history = history; _quality = quality; _lifting = lifting; _ownership = ownership; }
 
     private static TankMeasurement M(TankReading r) => new() { AtUtc = r.AtUtc, LevelMm = r.LevelMm, TemperatureC = r.TemperatureC, Density15 = r.Density15, VolumeL = r.VolumeL };
     private Shipment Rail(int id)
@@ -103,7 +112,60 @@ public class RailService
         if (track is null || place is null || track < 1 || track > places.Length || place < 1 || place > places[track.Value - 1])
             throw new TmsException($"Pozicija nije ispravna. Koloseci: {string.Join(", ", places.Select((p, i) => $"{i + 1} (mesta 1-{p})"))}.");
         if (s.Originals().Any(x => x.Number != seg.Number && x.Track == track && x.Place == place && x.Status != SegmentStatus.Done)) throw TmsException.Conflict($"Na poziciji {track}/{place} je već drugi vagon sa ovog naloga.");
+        if (Occupied(s.Id).FirstOrDefault(x => x.Segment.Track == track && x.Segment.Place == place) is { Shipment: not null } other) throw TmsException.Conflict($"Na poziciji {track}/{place} stoji vagon {Reg(other.Segment)} sa naloga {other.Shipment.Number}.");
         seg.Track = track; seg.Place = place;
+    }
+
+    // ---------- Raspored vagona ----------
+    /// <summary>Vagoni koji zauzimaju mesto: postavljeni su, a nalog još nije proknjižen.</summary>
+    private List<(Shipment Shipment, Segment Segment)> Occupied(int? exceptShipmentId = null) => _store.Set<Shipment>()
+        .Where(s => (s.Type == ShipmentType.RailLoading || s.Type == ShipmentType.RailReceipt) && s.Status != ShipmentStatus.Processed && s.Status != ShipmentStatus.Cancelled && s.Id != exceptShipmentId).ToList()
+        .SelectMany(s => s.Originals().Where(x => x.Track is not null && !Gone(x)).Select(x => (s, x))).ToList();
+    /// <summary>Vagon sa oba vaganja je gotov i mesto je slobodno za sledeći.</summary>
+    private static bool Gone(Segment x) => x.Status == SegmentStatus.Done && x.WeighedGrossKg is not null && x.WeighedTareKg is not null;
+
+    public RailBoard Board()
+    {
+        var open = _store.Set<Shipment>().Where(s => (s.Type == ShipmentType.RailLoading || s.Type == ShipmentType.RailReceipt) && s.Status != ShipmentStatus.Processed && s.Status != ShipmentStatus.Cancelled).OrderBy(s => s.Id).ToList();
+        RailWagonSpot Spot(Shipment s, Segment x) => new(s.Id, s.Number, s.Type == ShipmentType.RailLoading, x.Number, Reg(x), x.ProductId is not null ? _dir.Name<Product>(x.ProductId) : _dir.Name<Material>(x.MaterialId), x.OrderedQuantity, x.Status.ToString());
+        var placed = Occupied().ToDictionary(o => (o.Segment.Track!.Value, o.Segment.Place!.Value), o => Spot(o.Shipment, o.Segment));
+        return new RailBoard(_options.RailTrackPlaces.Select((places, t) => new RailTrack(t + 1, Enumerable.Range(1, places).Select(p => new RailPlace(p, placed.GetValueOrDefault((t + 1, p)))).ToList())).ToList(),
+            open.SelectMany(s => s.Originals().Where(x => x.Track is null && x.Status == SegmentStatus.Pending).OrderBy(x => x.CompartmentNo).Select(x => Spot(s, x))).ToList());
+    }
+
+    /// <summary>Postavlja vagon na mesto pre nego što stigne na vagu, ili ga sa mesta sklanja.</summary>
+    public RailBoard Place(int shipmentId, int segmentNumber, int? track, int? place)
+    {
+        var s = Rail(shipmentId); var seg = Wagon(s, segmentNumber);
+        if (seg.Status != SegmentStatus.Pending) throw TmsException.Conflict($"Pretakanje vagona {Reg(seg)} je počelo; mesto se više ne menja.");
+        if (track is null && place is null) { seg.Track = null; seg.Place = null; } else SetPosition(s, seg, track, place);
+        _journal.Write(LogCategory.Workflow, track is null ? $"Nalog {s.Number}: vagon {Reg(seg)} je sklonjen sa mesta." : $"Nalog {s.Number}: vagon {Reg(seg)} je na mestu {track}/{place}.", s.Id);
+        return Board();
+    }
+
+    /// <summary>
+    /// Raspoređuje vagone naloga po slobodnim mestima redom kojim stoje u kompoziciji. Traži kolosek na koji staje najviše vagona
+    /// zaredom, da se kompozicija što manje rastavlja; vagoni za koje nema mesta ostaju za sledeću postavu.
+    /// </summary>
+    public RailBoard Arrange(int shipmentId)
+    {
+        var s = Rail(shipmentId); if (s.Status is ShipmentStatus.Processed or ShipmentStatus.Cancelled) throw TmsException.Conflict($"Nalog je u statusu {s.Status}.");
+        var taken = Occupied().Select(o => (o.Segment.Track!.Value, o.Segment.Place!.Value)).ToHashSet(); var waiting = new Queue<Segment>(s.Originals().Where(x => x.Track is null && x.Status == SegmentStatus.Pending).OrderBy(x => x.CompartmentNo));
+        var runs = new List<List<(int Track, int Place)>>();
+        for (var t = 1; t <= _options.RailTrackPlaces.Length; t++)
+        {
+            var run = new List<(int, int)>();
+            for (var p = 1; p <= _options.RailTrackPlaces[t - 1] + 1; p++) { if (p <= _options.RailTrackPlaces[t - 1] && !taken.Contains((t, p))) { run.Add((t, p)); continue; } if (run.Count > 0) runs.Add(run); run = new(); }
+        }
+        var count = waiting.Count; if (count == 0) throw TmsException.Conflict("Svi vagoni naloga već imaju mesto.");
+        while (waiting.Count > 0 && runs.Count > 0)
+        {
+            // Najkraći niz u koji staje sve što je ostalo; ako takvog nema, najduži.
+            var run = runs.Where(r => r.Count >= waiting.Count).MinBy(r => r.Count) ?? runs.MaxBy(r => r.Count)!; runs.Remove(run);
+            foreach (var (t, p) in run) { if (waiting.Count == 0) break; var x = waiting.Dequeue(); x.Track = t; x.Place = p; }
+        }
+        _journal.Write(LogCategory.Workflow, $"Nalog {s.Number}: raspoređeno {count - waiting.Count} od {count} vagona.", s.Id);
+        return Board();
     }
 
     /// <summary>Utovar jednog vagona: operater zadaje segment (vagon), računar protoka preuzima količinu sa naloga.</summary>
@@ -120,14 +182,20 @@ public class RailService
         if (_store.Get<Bay>(arm.BayId).Kind != BayKind.RailLoading) throw new TmsException($"{arm.Name} nije utovarna ruka vagon pretakališta.");
         var product = _store.Get<Product>(seg.ProductId!.Value);
         if (arm.ProductId != product.Id || !arm.Active || !arm.RecipeActive || !arm.ControllerActive) throw TmsException.Conflict($"Ruka {arm.Name} trenutno ne može da toči {product.Name}.");
+        _meters.EnsureUsable(arm);
         if (_store.Set<MeterAuthorization>().Any(a => a.Open && a.ArmId == arm.Id)) throw TmsException.Conflict($"Merna grupa {arm.Name} je zauzeta; vagoni se toče jedan po jedan.");
+        if (s.Status == ShipmentStatus.Created) _lifting.Ensure(s.Id);
         var shares = new List<TankShare>();
         foreach (var c in product.Components)
         {
             var assignment = arm.Tanks.FirstOrDefault(t => t.MaterialId == c.MaterialId) ?? throw TmsException.Conflict($"Ruka {arm.Name}: nije dodeljen rezervoar za {_dir.Name<Material>(c.MaterialId)}; utovar nije dozvoljen.");
             var tank = _store.Get<Tank>(assignment.TankId);
             if (tank.MaterialId != c.MaterialId) throw TmsException.Conflict($"Rezervoar {tank.Name} sadrži robu koja nije ista kao na nalogu.");
+            if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu.");
+            _quality.EnsureReleased(tank);
+            _ownership.EnsureInTank(s, seg, tank, c);
             if (_store.Set<MeterAuthorization>().Any(a => a.Open && a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id)) throw TmsException.Conflict($"U rezervoar {tank.Name} je u toku prijem; istovremena otprema nije dozvoljena.");
+            BulkService.EnsureNoReceipt(_store, tank);
             shares.Add(new TankShare(tank.Id, c.IsAdditive ? c.DosageMlPerM3 / 1_000_000m : c.Percent / 100m));
         }
         var preset = seg.OrderedQuantity - seg.LoadedQuantity;
@@ -161,6 +229,7 @@ public class RailService
         var arm = _store.Get<Arm>(armId);
         if (_store.Get<Bay>(arm.BayId).Kind != BayKind.RailUnloading) throw new TmsException($"{arm.Name} nije merna grupa za istovar vagona.");
         if (arm.MaterialId is not null && arm.MaterialId != control.MaterialId) throw TmsException.Conflict($"Merna grupa {arm.Name} nije predviđena za ovu robu.");
+        _meters.EnsureUsable(arm);
         var open = _store.Set<MeterAuthorization>().Where(a => a.Open).ToList();
         if (open.Any(a => a.ArmId == arm.Id)) throw TmsException.Conflict($"Merna grupa {arm.Name} je zauzeta.");
         if (open.Any(a => a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id)) throw TmsException.Conflict($"U rezervoar {tank.Name} je već u toku drugi prijem.");
@@ -289,21 +358,23 @@ public class RailService
             {
                 seg.BookedMassKg = row.WeighedNetKg; seg.BookedVolumeL15 = row.WeighedVolumeL15;
                 var tx = txs.LastOrDefault(t => t.SegmentNumber == seg.Number) ?? throw TmsException.Conflict($"Vagon {row.Wagon} nema transakciju utovara.");
-                _stock.ApplyDispatch(tx, _store.Get<Product>(seg.ProductId!.Value), _store.Get<Arm>(tx.ArmId!.Value), row.WeighedVolumeL15);
+                _stock.ApplyDispatch(tx, _store.Get<Product>(seg.ProductId!.Value), _store.Get<Arm>(tx.ArmId!.Value), new[] { (_store.Find<Order>(seg.OrderId)?.StockOwnerId, row.WeighedVolumeL15 ?? 0) });
             }
             else
             {
                 if (row.PostMassKg is null || row.PostVolumeL15 is null) throw TmsException.Conflict($"Vagon {row.Wagon}: nedostaju deklarisani podaci (masa i zapremina) za knjiženje.");
                 var tank = _store.Get<Tank>(seg.TankId!.Value);
-                _stock.CreateSublot(tank, row.WeighedVolumeL15!.Value, $"Prijem {s.Number}, vagon {row.Wagon}");      // svaki vagon je zaseban zapis na skladištu
+                _stock.CreateSublot(tank, row.WeighedVolumeL15!.Value, $"Prijem {s.Number}, vagon {row.Wagon}", null, _store.Find<Order>(seg.OrderId)?.StockOwnerId, SublotKind.Receipt, s.Id);      // svaki vagon je zaseban zapis na skladištu
                 if (seg.Claim == ClaimKind.None) { seg.BookedMassKg = row.PostMassKg; seg.BookedVolumeL15 = row.PostVolumeL15; }
             }
         }
         s.BookedMassKg = summary.PostMassTotalKg; s.BookedVolumeL15 = summary.PostVolumeTotalL15; s.Status = ShipmentStatus.Processed;
         s.Posting = s.Originals().Any(x => x.Claim != ClaimKind.None) ? PostingMode.Claim : PostingMode.Declared;
         foreach (var id in s.Originals().Select(x => x.OrderId).Distinct()) _orders.Recalculate(id);
+        _excise.OnCompleted(s);
         var report = _documents.RailReport(s, Summary(shipmentId));
-        await _documents.PrintAsync(new[] { report }, ct);
+        _documents.Print(new[] { report });
+        _outbound.Shipment(NotificationKind.ShipmentCompleted, s);
         var post = s.Type == ShipmentType.RailLoading || s.Originals().Select(x => _store.Find<Order>(x.OrderId)).Any(o => o is { InternalProcurement: true });
         if (post)
             await _erp.PostAsync(s.Type == ShipmentType.RailLoading ? "RailGoodsIssue" : "RailGoodsReceipt", s, new

@@ -2,7 +2,7 @@
 import type { KioskInfo, KioskShipment } from '../api/types'
 
 export const info: KioskInfo = {
-  terminal: 'Terminal Niš',
+  terminal: 'Terminal Proba',
   simulation: true,
   cardReader: 'Simulation',
   idleSeconds: 60,
@@ -21,10 +21,10 @@ export const order = (over: Partial<KioskShipment> = {}): KioskShipment => ({
   pinRequired: true,
   vehicle: 'NI 123-AA',
   segments: [
-    { compartment: 1, product: 'Evro dizel (ED)', quantityL15: 8000, customer: 'Maloprodaja', address: 'Bulevar Nemanjića 12, Niš' },
+    { compartment: 1, product: 'Evro dizel (ED)', quantityL15: 8000, customer: 'Maloprodaja', address: 'Glavna ulica 12' },
     { compartment: 2, product: 'Evro dizel (ED)', quantityL15: 5000, customer: 'Jug Petrol d.o.o.', address: null },
     { compartment: 2, product: 'Evro dizel (ED)', quantityL15: 3000, customer: 'VIP kupac d.o.o.', address: null },
-    { compartment: 3, product: 'Evro premijum BMB-95', quantityL15: 6000, customer: 'Maloprodaja', address: 'Vizantijski bulevar 40, Niš' },
+    { compartment: 3, product: 'Evro premijum BMB-95', quantityL15: 6000, customer: 'Maloprodaja', address: 'Obilaznica 40' },
   ],
   problems: [],
   ...over,

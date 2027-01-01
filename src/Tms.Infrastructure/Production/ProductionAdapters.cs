@@ -14,16 +14,15 @@ public class IntegrationNotImplementedException : Exception
 // pa se ostatak servisa ne menja. Dok adapter nije napisan, poziv vraća jasnu grešku umesto lažnog uspeha.
 // Adapteri za sistem automatike (računari protoka, rezervoari, rampe i semafori, vaga) su u folderu OpcUa.
 
+/// <summary>Veza sa sistemom za akcizu nije napisana: svaka zemlja ima svoj pristup i traži prijavu. Oznaka se do tada upisuje ručno.</summary>
+public class NationalExciseGateway : IExciseGateway
+{
+    public Task<string> SubmitAsync(ExciseDocument document, Tms.Domain.Rules.CountryPack pack, CancellationToken ct = default) =>
+        throw new IntegrationNotImplementedException("Akciza", "pristup sistemu nadležnog organa zemlje u kojoj je terminal (adresa, sertifikat, format poruka). Do tada upišite oznaku ručno.");
+}
 /// <summary>Knjiženje u SAP.</summary>
 public class SapErpGateway : IErpGateway
 {
     public Task<ErpResult> SendAsync(string kind, string payloadJson, string messageId, CancellationToken ct = default) =>
         throw new IntegrationNotImplementedException("ERP (SAP)", "specifikacija SAP-TMS interfejsa (format poruka, adresa, autentifikacija).");
-}
-
-/// <summary>Štampa na mrežni štampač.</summary>
-public class NetworkDocumentPrinter : IDocumentPrinter
-{
-    public Task PrintAsync(Document document, CancellationToken ct = default) =>
-        throw new IntegrationNotImplementedException("Štampač", "izbor načina štampe (HTML u PDF pa na red štampača) i naziv štampača po mestu štampe.");
 }

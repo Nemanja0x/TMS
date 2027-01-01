@@ -11,7 +11,8 @@ public static class Permissions
 {
     public const string MasterEdit = "master.edit", OrdersEdit = "orders.edit", ShipmentsEdit = "shipments.edit", ShipmentsStatus = "shipments.status",
         ManualTransaction = "transactions.manual", QueueManage = "queue.manage", LoadingOperate = "loading.operate", ReceiptsOperate = "receipts.operate",
-        Override = "override", StockManage = "stock.manage", Devices = "devices", Kiosk = "kiosk", Erp = "erp", UsersManage = "users.manage", Simulator = "simulator";
+        Override = "override", StockManage = "stock.manage", Devices = "devices", Kiosk = "kiosk", Erp = "erp", UsersManage = "users.manage", Simulator = "simulator",
+        QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage", BillingManage = "billing.manage", NotificationsManage = "notifications.manage", BulkOperate = "bulk.operate", ComplianceManage = "compliance.manage", NodeManage = "node.manage", CenterNode = "center.node";
 
     public static readonly IReadOnlyList<(string Key, string Description)> All = new[]
     {
@@ -21,14 +22,20 @@ public static class Permissions
         (ReceiptsOperate, "Istovar, knjiženje prijema, povraćaj, transfer"), (Override, "Premošćenje blokada i daljinsko otvaranje rampe"),
         (StockManage, "Sublot-ovi i poravnanje zaliha"), (Devices, "Čekaonica i događaji sa uređaja (kartice, LPR)"),
         (Kiosk, "Kiosk za vozače: samo prijava karticom i potvrda naloga"),
-        (Erp, "Prijem naloga iz ERP-a i ponovno slanje poruka"), (UsersManage, "Korisnici i role"), (Simulator, "Upravljanje simulatorom")
+        (Erp, "Prijem naloga iz ERP-a i ponovno slanje poruka"), (UsersManage, "Korisnici i role"), (Simulator, "Upravljanje simulatorom"),
+        (QualityManage, "Kvalitet: rezultati ispitivanja i puštanje robe"), (CreditManage, "Kvote i kredit kupaca, odobravanje izuzetaka"), (AppointmentsManage, "Zakazivanje termina"),
+        (BillingManage, "Ugovori, cene usluga i obračuni"),
+        (NotificationsManage, "Obaveštenja, štampači i neuspela slanja"),
+        (BulkOperate, "Pristan i cevovod: najave, pretovar, kontrolna lista i vreme stajanja"),
+        (ComplianceManage, "Propisi: akciza, poreklo biogoriva, dozvole i obuke"),
+        (NodeManage, "Rad bez prekida: predaja posla rezervnom serveru"), (CenterNode, "Terminal: javljanje centru (samo za ključ terminala)")
     };
     public static bool Exists(string key) => All.Any(p => p.Key == key);
     /// <summary>
     /// Uska prava: ključ uređaja koji ima samo njih (kiosk stoji u čekaonici, pred vozačima) vidi isključivo rute koje to pravo
     /// izričito traže. Čitanja otvorena svakom prijavljenom korisniku (nalozi, matični podaci, dnevnik) mu nisu dostupna.
     /// </summary>
-    public static bool IsNarrow(string key) => key == Kiosk;
+    public static bool IsNarrow(string key) => key is Kiosk or CenterNode;
 }
 
 /// <summary>Heš lozinke: PBKDF2-SHA256 sa nasumičnom solju. Format: pbkdf2$iteracije$so$heš (Base64).</summary>
@@ -60,8 +67,40 @@ public class SecurityOptions
 {
     public PasswordPolicy Password { get; set; } = new();
     public PinPolicy Pin { get; set; } = new();
+    public SignInPolicy SignIn { get; set; } = new();
     /// <summary>Koliko dana se čuva zapis o prijavama i odjavama; 0 = trajno.</summary>
     public int SignInRetentionDays { get; set; } = 0;
+}
+
+/// <summary>Ograničenje po adresi klijenta i prijava operatera karticom.</summary>
+public class SignInPolicy
+{
+    /// <summary>Koliko neuspelih prijava sme da stigne sa jedne adrese u zadatom vremenu, za sva imena zajedno; 0 = bez ograničenja.</summary>
+    public int MaxFailuresPerAddress { get; set; } = 20;
+    public int WindowMinutes { get; set; } = 10;
+    public bool CardEnabled { get; set; }
+    /// <summary>Bez PIN-a je dovoljna i nađena kartica, pa se isključuje samo tamo gde ekranima pristupa mali, poznat krug ljudi.</summary>
+    public bool CardNeedsPin { get; set; } = true;
+}
+
+/// <summary>Broji neuspele prijave i pogrešne ključeve uređaja po adresi klijenta. Uspešna prijava ne briše brojač, da ga napadač ne bi čistio svojim nalogom.</summary>
+public class SignInThrottle
+{
+    private readonly ConcurrentDictionary<string, (int Count, DateTime Until)> _failures = new(); private readonly SignInPolicy _policy; private readonly TimeProvider _clock;
+    public SignInThrottle(IOptions<SecurityOptions> options, TimeProvider clock) { _policy = options.Value.SignIn; _clock = clock; }
+    private DateTime Now => _clock.GetUtcNow().UtcDateTime;
+    public void Check(string? address)
+    {
+        if (_policy.MaxFailuresPerAddress > 0 && address is not null && _failures.TryGetValue(address, out var f) && f.Count >= _policy.MaxFailuresPerAddress && f.Until > Now)
+            throw new TmsException("Previše neuspelih pokušaja sa ove adrese. Pokušajte ponovo za nekoliko minuta.", 429);
+    }
+    public void Failed(string? address)
+    {
+        if (address is null) return;
+        var now = Now; var until = now.AddMinutes(Math.Max(1, _policy.WindowMinutes));
+        if (_failures.Count > 10_000) foreach (var old in _failures.Where(f => f.Value.Until <= now).ToList()) _failures.TryRemove(old.Key, out _);
+        _failures.AddOrUpdate(address, (1, until), (_, f) => f.Until <= now ? (1, until) : (f.Count + 1, f.Until));
+    }
 }
 
 /// <summary>Ograničenje pogrešnih unosa PIN-a u čekaonici.</summary>
@@ -232,8 +271,8 @@ public static class ApiJson
 /// <param name="PasswordExpiresUtc">Kada lozinka ističe; prazno ako lozinke ne ističu.</param>
 /// <param name="PasswordNotice">Poruka za korisnika o lozinci (mora se promeniti, ističe uskoro); prazno ako nema šta da se kaže.</param>
 public record UserInfo(int Id, string Username, string FirstName, string LastName, int RoleId, string Role, bool Active, DateTime? LastLoginUtc, IReadOnlyList<string> Permissions, int Version,
-    bool MustChangePassword = false, DateTime? PasswordExpiresUtc = null, string? PasswordNotice = null);
-public record UserInput(string Username, string FirstName, string LastName, int RoleId, bool Active, string? Password, int Version = 0);
+    bool MustChangePassword = false, DateTime? PasswordExpiresUtc = null, string? PasswordNotice = null, int? CompanyId = null, string? CardSerial = null, bool HasPin = false);
+public record UserInput(string Username, string FirstName, string LastName, int RoleId, bool Active, string? Password, int Version = 0, int? CompanyId = null, string? CardSerial = null, string? Pin = null);
 
 /// <summary>Korisnici, role i prijava (3.11.4, 3.11.5).</summary>
 public class UserService
@@ -241,17 +280,17 @@ public class UserService
     public const int MaxFailedAttempts = 5;
     private static readonly TimeSpan LockTime = TimeSpan.FromMinutes(5);
     private static readonly ConcurrentDictionary<string, (int Count, DateTime Until)> Failures = new();
-    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit; private readonly SignInLog _signIns; private readonly PasswordPolicy _policy; private readonly IOperatorContext _operator;
-    public UserService(ITmsStore store, Journal journal, Audit audit, SignInLog signIns, IOptions<SecurityOptions> options, IOperatorContext op)
-    { _store = store; _journal = journal; _audit = audit; _signIns = signIns; _policy = options.Value.Password; _operator = op; }
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit; private readonly SignInLog _signIns; private readonly PasswordPolicy _policy; private readonly IOperatorContext _operator; private readonly SignInPolicy _signIn; private readonly SignInThrottle _throttle;
+    public UserService(ITmsStore store, Journal journal, Audit audit, SignInLog signIns, IOptions<SecurityOptions> options, IOperatorContext op, SignInThrottle throttle)
+    { _signIn = options.Value.SignIn; _throttle = throttle; _store = store; _journal = journal; _audit = audit; _signIns = signIns; _policy = options.Value.Password; _operator = op; }
 
     public PasswordPolicy Policy => _policy;
 
     public UserInfo Info(User u)
     {
         var role = _store.Find<Role>(u.RoleId);
-        return new UserInfo(u.Id, u.Username, u.FirstName, u.LastName, u.RoleId, role?.Name ?? "-", u.Active, u.LastLoginUtc, role?.Permissions.ToList() ?? new List<string>(), u.Version,
-            MustChange(u), PasswordExpiresUtc(u), PasswordNotice(u));
+        return new UserInfo(u.Id, u.Username, u.FirstName, u.LastName, u.RoleId, role?.Name ?? "-", u.Active, u.LastLoginUtc, u.CompanyId is not null ? new List<string>() : role?.Permissions.ToList() ?? new List<string>(), u.Version,
+            MustChange(u), PasswordExpiresUtc(u), PasswordNotice(u), u.CompanyId, u.CardSerial, u.HasPin);
     }
 
     // ----- Lozinka: obavezna promena, istek, istorija -----
@@ -291,6 +330,7 @@ public class UserService
     public UserInfo Authenticate(string? username, string? password)
     {
         var key = (username ?? "").Trim().ToLowerInvariant();
+        _throttle.Check(_operator.ClientAddress);
         if (Failures.TryGetValue(key, out var f) && f.Count >= MaxFailedAttempts && f.Until > _journal.Now)
             throw new TmsException("Previše neuspelih pokušaja prijave. Pokušajte ponovo za nekoliko minuta.", 429);
         var user = _store.Set<User>().ToList().FirstOrDefault(u => u.Username.ToLowerInvariant() == key);
@@ -298,6 +338,7 @@ public class UserService
         var passwordOk = PasswordHasher.Verify(password ?? "", user?.PasswordHash ?? DummyHash);
         if (!passwordOk || user is not { Active: true })
         {
+            _throttle.Failed(_operator.ClientAddress);
             var failures = Failures.AddOrUpdate(key, _ => (1, _journal.Now + LockTime), (_, old) => (old.Until < _journal.Now ? 1 : old.Count + 1, _journal.Now + LockTime)).Count;
             // Razlog ostaje u zapisu (vidi ga samo ko upravlja korisnicima); onome ko se prijavljuje se ne otkriva.
             _signIns.Record(SignInEventKind.Failed, user?.Id, key, user is null ? "nepoznato korisničko ime" : !passwordOk ? "pogrešna lozinka" : "nalog nije aktivan");
@@ -311,6 +352,41 @@ public class UserService
         _signIns.Record(SignInEventKind.SignedIn, user.Id, user.Username);
         _journal.Write(LogCategory.System, $"Prijavljen korisnik {user.Username}.");
         return Info(user);
+    }
+
+    public bool CardEnabled => _signIn.CardEnabled;
+    public bool CardNeedsPin => _signIn.CardNeedsPin;
+    /// <summary>Prijava karticom (i PIN-om). Kartica se ne upisuje u zapis o prijavama, jer je ona deo dokaza identiteta.</summary>
+    public UserInfo AuthenticateCard(string? card, string? pin)
+    {
+        if (!_signIn.CardEnabled) throw new TmsException("Prijava karticom nije uključena.", 403);
+        _throttle.Check(_operator.ClientAddress);
+        var serial = (card ?? "").Trim(); var user = serial.Length == 0 ? null : _store.Set<User>().FirstOrDefault(u => u.CardSerial == serial); var key = "card:" + (user?.Id.ToString() ?? "-");
+        if (user is not null && Failures.TryGetValue(key, out var f) && f.Count >= MaxFailedAttempts && f.Until > _journal.Now) throw new TmsException("Previše neuspelih pokušaja prijave. Pokušajte ponovo za nekoliko minuta.", 429);
+        var pinOk = PasswordHasher.Verify((pin ?? "").Trim(), user?.PinHash ?? DummyHash) || !_signIn.CardNeedsPin;
+        if (user is not { Active: true } || !pinOk)
+        {
+            _throttle.Failed(_operator.ClientAddress);
+            var failures = user is null ? 0 : Failures.AddOrUpdate(key, _ => (1, _journal.Now + LockTime), (_, old) => (old.Until < _journal.Now ? 1 : old.Count + 1, _journal.Now + LockTime)).Count;
+            _signIns.Record(SignInEventKind.Failed, user?.Id, user?.Username, user is null ? "nepoznata kartica" : !user.Active ? "nalog nije aktivan" : user.HasPin ? "pogrešan PIN uz karticu" : "korisnik nema PIN za karticu");
+            if (failures == MaxFailedAttempts) _signIns.Record(SignInEventKind.LockedOut, user?.Id, user?.Username, $"{MaxFailedAttempts} neuspelih pokušaja; prijava je blokirana {LockTime.TotalMinutes:0} min");
+            _journal.Write(LogCategory.System, "Neuspela prijava karticom.");
+            throw new TmsException("Kartica ili PIN nisu ispravni.", 401) { KeepChanges = true };
+        }
+        Failures.TryRemove(key, out _); user.LastLoginUtc = _journal.Now;
+        _signIns.Record(SignInEventKind.SignedIn, user.Id, user.Username, "karticom");
+        _journal.Write(LogCategory.System, $"Prijavljen korisnik {user.Username} (kartica).");
+        return Info(user);
+    }
+    /// <summary>Kartica i PIN. Bez kartice nema ni PIN-a; prazan PIN ostavlja postojeći.</summary>
+    private void SetCard(User user, UserInput input)
+    {
+        var serial = string.IsNullOrWhiteSpace(input.CardSerial) ? null : input.CardSerial.Trim();
+        if (serial is { Length: < 4 }) throw new TmsException("Serijski broj kartice je prekratak.");
+        if (serial is not null && _store.Set<User>().Any(u => u.Id != user.Id && u.CardSerial == serial)) throw TmsException.Conflict("Kartica je već dodeljena drugom korisniku.");
+        if (serial != user.CardSerial) Failures.TryRemove("card:" + user.Id, out _);
+        user.PinHash = serial is null ? null : string.IsNullOrWhiteSpace(input.Pin) ? user.PinHash : PasswordHasher.Hash(PinRules.Check(input.Pin));
+        user.CardSerial = serial;
     }
 
     /// <summary>Odjava: beleži se u zapis o prijavama. Istek sesije bez odjave se ne može zabeležiti (sesija je u kolačiću).</summary>
@@ -329,11 +405,12 @@ public class UserService
         var role = _store.Find<Role>(input.RoleId) ?? throw new TmsException("Polje 'Uloga' je obavezno.");
         var username = input.Username.Trim();
         if (_store.Set<User>().ToList().Any(u => u.Id != id && string.Equals(u.Username, username, StringComparison.OrdinalIgnoreCase))) throw TmsException.Conflict("Korisničko ime već postoji.");
+        if (input.CompanyId is { } companyId && _store.Find<Company>(companyId)?.Types is not { } types) throw TmsException.NotFound("Kompanija");
         User user;
         if (id == 0)
         {
-            user = new User { Username = username, FirstName = input.FirstName, LastName = input.LastName, RoleId = role.Id, Active = true };
-            SetPassword(user, input.Password, own: false);
+            user = new User { Username = username, FirstName = input.FirstName, LastName = input.LastName, RoleId = role.Id, CompanyId = input.CompanyId, Active = true };
+            SetPassword(user, input.Password, own: false); SetCard(user, input);
             _store.Add(user);
             _audit.Created(user);
             _journal.Write(LogCategory.Operator, $"Dodat korisnik {user.Username} (uloga {role.Name}).");
@@ -343,9 +420,9 @@ public class UserService
             user = _store.Get<User>(id);
             Concurrency.Check(user, input.Version);
             var before = Audit.Copy(user);
-            var losesAdmin = (!input.Active || !role.Permissions.Contains(Permissions.UsersManage)) && IsLastAdmin(user);
+            var losesAdmin = (!input.Active || input.CompanyId is not null || !role.Permissions.Contains(Permissions.UsersManage)) && IsLastAdmin(user);
             if (losesAdmin) throw TmsException.Conflict("Ovo je poslednji aktivan korisnik sa pravom upravljanja korisnicima.");
-            user.Username = username; user.FirstName = input.FirstName; user.LastName = input.LastName; user.RoleId = role.Id; user.Active = input.Active;
+            user.Username = username; user.FirstName = input.FirstName; user.LastName = input.LastName; user.RoleId = role.Id; user.CompanyId = input.CompanyId; user.Active = input.Active; SetCard(user, input);
             if (!string.IsNullOrEmpty(input.Password)) { SetPassword(user, input.Password, own: _operator.UserId == user.Id); _journal.Write(LogCategory.Operator, $"Promenjena lozinka korisniku {user.Username}."); }
             _audit.Updated(before, user);
             _journal.Write(LogCategory.Operator, $"Izmenjen korisnik {user.Username}.");
@@ -354,7 +431,7 @@ public class UserService
     }
     private bool IsLastAdmin(User user)
     {
-        bool Admin(User u) => u.Active && (_store.Find<Role>(u.RoleId)?.Permissions.Contains(Permissions.UsersManage) ?? false);
+        bool Admin(User u) => u.Active && u.CompanyId is null && (_store.Find<Role>(u.RoleId)?.Permissions.Contains(Permissions.UsersManage) ?? false);
         return Admin(user) && !_store.Set<User>().ToList().Any(u => u.Id != user.Id && Admin(u));
     }
 
@@ -381,7 +458,7 @@ public class UserService
             var old = _store.Get<Role>(role.Id);
             Concurrency.Check(old, role.Version);
             if (old.Permissions.Contains(Permissions.UsersManage) && !role.Permissions.Contains(Permissions.UsersManage)
-                && !_store.Set<User>().ToList().Any(u => u.Active && u.RoleId != role.Id && (_store.Find<Role>(u.RoleId)?.Permissions.Contains(Permissions.UsersManage) ?? false)))
+                && !_store.Set<User>().ToList().Any(u => u.Active && u.CompanyId is null && u.RoleId != role.Id && (_store.Find<Role>(u.RoleId)?.Permissions.Contains(Permissions.UsersManage) ?? false)))
                 throw TmsException.Conflict("Bar jedna uloga sa aktivnim korisnikom mora zadržati pravo upravljanja korisnicima.");
             var changes = Audit.Diff(old, role);
             _store.Update(role);
@@ -421,7 +498,7 @@ public class UserService
         catch (TmsException ex) { throw new TmsException("Početna lozinka administratora (Security:InitialAdminPassword) nije prihvaćena. " + ex.Message, 400, ex.Details); }
         var adminRole = _store.Set<Role>().ToList().First(r => r.Permissions.Contains(Permissions.UsersManage));
         // Početnu lozinku zna onaj ko je podešavao servis (stoji u podešavanjima ili u konzoli), pa je administrator menja pri prvoj prijavi.
-        var admin = new User { Username = "admin", FirstName = "Administrator", LastName = "sistema", RoleId = adminRole.Id };
+        var admin = new User { Username = "admin", FirstName = "System", LastName = "Administrator", RoleId = adminRole.Id };
         SetPassword(admin, password, own: false);
         _store.Add(admin);
         _journal.Write(LogCategory.System, "Kreiran početni korisnik 'admin'.");

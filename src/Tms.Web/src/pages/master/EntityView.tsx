@@ -8,6 +8,7 @@ import { DataTable } from '../../components/DataTable'
 import { FieldForm } from '../../components/FieldForm'
 import { PageState } from '../../components/PageState'
 import { TabBar } from '../../components/TabBar'
+import { t } from '../../i18n'
 import { PageHeader } from '../../layout/PageHeader'
 import { useLookups } from '../../lib/lookups'
 import { Cancelled, confirmAction } from '../../lib/prompts'
@@ -32,15 +33,15 @@ function EntityView({ pageTitle, def, tabs }: { pageTitle: string; def: EntityDe
       const result = await (editing?.id ? api('PUT', `${def.path}/${editing.id as number}`, values) : api('POST', def.path, values))
       await afterChange()
       return result ?? true
-    }, 'Sačuvano.')
+    }, t('Sačuvano.'))
     if (saved) setEditing(null)
   }
   const remove = (row: Row) =>
     run(async () => {
-      if (!(await confirmAction('Obrisati zapis?'))) throw new Cancelled()
+      if (!(await confirmAction(t('Obrisati zapis?')))) throw new Cancelled()
       await api('DELETE', `${def.path}/${row.id}`)
       await afterChange()
-    }, 'Obrisano.')
+    }, t('Obrisano.'))
 
   return (
     <>
@@ -48,7 +49,7 @@ function EntityView({ pageTitle, def, tabs }: { pageTitle: string; def: EntityDe
         title={pageTitle}
         actions={
           <Button variant="filled" onClick={() => setEditing({ ...def.blank })}>
-            + Dodaj
+            {t('+ Dodaj')}
           </Button>
         }
       />
@@ -65,11 +66,11 @@ function EntityView({ pageTitle, def, tabs }: { pageTitle: string; def: EntityDe
                 render: (row: Row) => (
                   <div className="row">
                     <ActionButton small onClick={() => setEditing({ ...row })}>
-                      Izmeni
+                      {t('Izmeni')}
                     </ActionButton>
                     {def.extra?.(row, { run, refreshLookups })}
                     <ActionButton small danger onClick={() => remove(row)}>
-                      Obriši
+                      {t('Obriši')}
                     </ActionButton>
                   </div>
                 ),
@@ -81,7 +82,7 @@ function EntityView({ pageTitle, def, tabs }: { pageTitle: string; def: EntityDe
         <PageState queries={[list]} />
       )}
       {editing && (
-        <Modal opened onClose={() => setEditing(null)} size={1280} title={(editing.id ? 'Izmena – ' : 'Novo – ') + def.title} yOffset={40}>
+        <Modal opened onClose={() => setEditing(null)} size={1280} title={editing.id ? t('Izmena – {title}', { title: def.title }) : t('Novo – {title}', { title: def.title })} yOffset={40}>
           <FieldForm fields={def.fields} initial={editing} onSubmit={save} />
         </Modal>
       )}
@@ -92,7 +93,7 @@ function EntityView({ pageTitle, def, tabs }: { pageTitle: string; def: EntityDe
 /** Prodajne porudžbine i porudžbenice. */
 export function OrdersPage() {
   const defs = entityDefs(useLookups())
-  return <EntityView pageTitle="Porudžbine" def={defs.orders} />
+  return <EntityView pageTitle={t('Porudžbine')} def={defs.orders} />
 }
 
 const isMasterKey = (value: string | null): value is MasterKey => (MASTER_KEYS as readonly string[]).includes(value ?? '')
@@ -105,5 +106,5 @@ export function MasterDataPage() {
   const key: MasterKey = isMasterKey(requested) ? requested : 'companies'
   const tabs = <TabBar tabs={MASTER_KEYS.map((k) => [k, defs[k].title] as const)} value={key} onChange={(k) => setParams({ vrsta: k })} />
   // Svaka vrsta ima svoj spisak i svoju formu, pa se pri promeni kartice ekran pravi iznova.
-  return <EntityView key={key} pageTitle="Master podaci i oprema" def={defs[key]} tabs={tabs} />
+  return <EntityView key={key} pageTitle={t('Master podaci i oprema')} def={defs[key]} tabs={tabs} />
 }

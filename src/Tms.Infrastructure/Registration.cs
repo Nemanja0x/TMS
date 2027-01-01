@@ -25,11 +25,13 @@ public class IntegrationModes
 
 public static class InfrastructureRegistration
 {
-    public static readonly string[] PortNames = { "PresetController", "TankGauging", "Erp", "FieldDevices", "Printer", "RailScale" };
+    public static readonly string[] PortNames = { "PresetController", "TankGauging", "Erp", "FieldDevices", "Printer", "RailScale", "Webhook", "Email", "Excise" };
 
     public static IServiceCollection AddTmsInfrastructure(this IServiceCollection services, IConfiguration config)
     {
         services.Configure<TmsOptions>(config.GetSection("Tms"));
+        // Niz iz podešavanja se inače dodaje na podrazumevani, pa bi dva koloseka postala četiri.
+        services.PostConfigure<TmsOptions>(o => { if (config.GetSection("Tms:RailTrackPlaces").Get<int[]>() is { Length: > 0 } places) o.RailTrackPlaces = places; });
         services.Configure<SecurityOptions>(config.GetSection("Security"));
         services.Configure<KioskOptions>(config.GetSection("Kiosk"));
         services.AddScoped<KioskService>();
@@ -63,6 +65,12 @@ public static class InfrastructureRegistration
         Add<IErpGateway, SimulatedErpGateway, SapErpGateway>("Erp");
         Add<IFieldDevices, SimulatedFieldDevices, OpcUaFieldDevices>("FieldDevices");
         Add<IDocumentPrinter, SimulatedDocumentPrinter, NetworkDocumentPrinter>("Printer");
+        Add<IExciseGateway, SimulatedExciseGateway, NationalExciseGateway>("Excise");
+        Add<IWebhookSender, SimulatedWebhookSender, HttpWebhookSender>("Webhook");
+        Add<IEmailSender, SimulatedEmailSender, SmtpEmailSender>("Email");
+        services.Configure<PrintingOptions>(config.GetSection("Printing")); services.Configure<WebhookOptions>(config.GetSection("Webhooks")); services.Configure<EmailOptions>(config.GetSection("Email"));
+        services.AddSingleton<OutboundPump>();
+        Work<OutboundLoop>();
         Add<IRailScale, SimulatedRailScale, OpcUaRailScale>("RailScale");
         if (modes.Ports["RailScale"] == IntegrationMode.Simulation) services.AddSingleton<ISimulationHooks, SimulatedArrivals>(); else services.AddSingleton<ISimulationHooks, NoSimulationHooks>();
         // Priključci na sistem automatike dele jednu OPC UA vezu. Ona se pravi samo ako je bar jedan od njih u produkciji.
@@ -74,10 +82,23 @@ public static class InfrastructureRegistration
             services.TryAddSingleton<IOpcUaLink, WorkstationOpcUaLink>();
             services.AddSingleton<FieldOperations>();
             services.AddSingleton<OpcUaPlant>();
-            services.AddHostedService(sp => sp.GetRequiredService<OpcUaPlant>());
+            services.AddSingleton(new ActiveWork(typeof(OpcUaPlant)));
         }
-        services.AddHostedService<FieldLoopService>();
+        Work<FieldLoopService>();
+        // Rad bez prekida: uloga servera, veza sa centrom i spisak za rad bez sistema.
+        services.Configure<AvailabilityOptions>(config.GetSection("Availability")); services.Configure<CenterOptions>(config.GetSection("Center"));
+        if (config.GetValue("Availability:Standby", false))
+        {
+            if (!string.Equals(config["Persistence:Provider"], "Postgres", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Rezervni server (Availability:Standby) traži PostgreSQL.");
+            services.TryAddSingleton<INodeLease>(new PostgresNodeLease(config.GetConnectionString("Tms")!));
+        }
+        services.TryAddSingleton<INodeExit, ProcessExit>(); services.AddSingleton<NodeHost>().AddHostedService(sp => sp.GetRequiredService<NodeHost>());
+        services.TryAddSingleton<ICenterClient, HttpCenterClient>(); services.AddSingleton<CenterPump>();
+        if (!string.IsNullOrWhiteSpace(config["Center:Url"])) Work<CenterLoop>();
+        services.AddSingleton<OutageLoop>(); if (!string.IsNullOrWhiteSpace(config["Availability:OutageFolder"])) services.AddSingleton(new ActiveWork(typeof(OutageLoop)));
         return services;
+
+        void Work<T>() where T : class, IHostedService { services.AddSingleton<T>(); services.AddSingleton(new ActiveWork(typeof(T))); }
 
         void Add<TPort, TSim, TProd>(string port) where TPort : class where TSim : class, TPort where TProd : class, TPort
         {
@@ -157,8 +178,8 @@ public static class SimulationBootstrap
             store.Add(new LogEntry { AtUtc = DateTime.UtcNow, Category = LogCategory.System, ShipmentId = shipment.Id, Message = $"Servis je ponovo pokrenut tokom točenja {auth.Reference}; odobrenje je zatvoreno bez mernog listića." });
         }
         if (!freshSeed) return;
-        // Dve namerne razlike između izmerenog i knjiženog stanja, da poravnanje ima šta da pokaže.
-        foreach (var (name, delta) in new[] { ("T1", -350m), ("T6", 120m) })
+        // Namerne razlike između izmerenog i knjiženog stanja, da poravnanje ima šta da pokaže.
+        foreach (var (name, delta) in new[] { ("T1", -350m), ("T2", -1190m), ("T6", 120m) })
             if (store.Set<Tank>().FirstOrDefault(t => t.Name == name) is { } t) plant.TankVolumes[t.Id] += delta;
     }
 }

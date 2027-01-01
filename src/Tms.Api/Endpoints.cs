@@ -51,6 +51,8 @@ public record PersonInput(string? FirstName, string? LastName, int CarrierId, Pe
 public record NeedPermission(string Permission, string? Alternative = null);
 /// <summary>Ruta je dostupna bez prijave.</summary>
 public record AnonymousAccess;
+/// <summary>Ruta portala: otvorena samo korisnicima kupaca i prevoznika.</summary>
+public record PortalAccess;
 /// <summary>Ruta koja radi i dok korisnik mora da promeni lozinku (sve ostale su mu do tada zatvorene).</summary>
 public record AllowedBeforePasswordChange;
 public class ApiKeyEntry { public string Name { get; set; } = ""; public string Key { get; set; } = ""; public List<string> Permissions { get; set; } = new(); }
@@ -58,7 +60,7 @@ public class ApiKeyEntry { public string Name { get; set; } = ""; public string 
 /// <summary>U opisu API-ja (Swagger) ne prikazuje tajna polja, koja API ni ne vraća ni ne prima.</summary>
 public class HideSecretsSchemaFilter : Swashbuckle.AspNetCore.SwaggerGen.ISchemaFilter
 {
-    public void Apply(Microsoft.OpenApi.Models.OpenApiSchema schema, Swashbuckle.AspNetCore.SwaggerGen.SchemaFilterContext context)
+    public void Apply(Microsoft.OpenApi.IOpenApiSchema schema, Swashbuckle.AspNetCore.SwaggerGen.SchemaFilterContext context)
     {
         if (schema.Properties is null) return;
         foreach (var property in context.Type.GetProperties().Where(p => p.IsDefined(typeof(SecretAttribute), true)))
@@ -72,19 +74,20 @@ public class HideSecretsSchemaFilter : Swashbuckle.AspNetCore.SwaggerGen.ISchema
 /// </summary>
 public class ApiContractSchemaFilter : Swashbuckle.AspNetCore.SwaggerGen.ISchemaFilter
 {
-    public void Apply(Microsoft.OpenApi.Models.OpenApiSchema schema, Swashbuckle.AspNetCore.SwaggerGen.SchemaFilterContext context)
+    public void Apply(Microsoft.OpenApi.IOpenApiSchema schema, Swashbuckle.AspNetCore.SwaggerGen.SchemaFilterContext context)
     {
         var type = Nullable.GetUnderlyingType(context.Type) ?? context.Type;
         if (type.IsEnum)
         {
-            if (schema.AllOf.Count > 0) return;      // svojstvo koje samo upućuje na opis nabrajanja
-            schema.Type = "string"; schema.Format = null; schema.Enum.Clear();
+            if (schema is not Microsoft.OpenApi.OpenApiSchema values || values.AllOf is { Count: > 0 }) return;      // svojstvo koje samo upućuje na opis nabrajanja
+            values.Type = Microsoft.OpenApi.JsonSchemaType.String; values.Format = null; values.Enum = new List<System.Text.Json.Nodes.JsonNode>();
             // Nabrajanje sa više vrednosti odjednom (tipovi kompanije) stiže kao tekst "A, B", pa nema zatvoren spisak.
             if (!type.IsDefined(typeof(FlagsAttribute), false))
-                foreach (var name in Enum.GetNames(type)) schema.Enum.Add(new Microsoft.OpenApi.Any.OpenApiString(name));
+                foreach (var name in Enum.GetNames(type)) values.Enum.Add(System.Text.Json.Nodes.JsonValue.Create(name));
             return;
         }
-        if (schema.Properties is null || schema.Properties.Count == 0) return;
+        if (schema is not Microsoft.OpenApi.OpenApiSchema target || target.Properties is null || target.Properties.Count == 0 || schema.Properties is null) return;
+        target.Required ??= new HashSet<string>();
         var nullability = new System.Reflection.NullabilityInfoContext();
         foreach (var property in type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
         {
@@ -93,7 +96,7 @@ public class ApiContractSchemaFilter : Swashbuckle.AspNetCore.SwaggerGen.ISchema
             var canBeNull = property.PropertyType.IsValueType
                 ? Nullable.GetUnderlyingType(property.PropertyType) is not null
                 : nullability.Create(property).ReadState != System.Reflection.NullabilityState.NotNull;
-            if (!canBeNull) schema.Required.Add(key);
+            if (!canBeNull) target.Required.Add(key);
         }
     }
 }
@@ -105,6 +108,18 @@ public static class EndpointSecurity
 
 public static class Endpoints
 {
+    /// <summary>Dnevnik se čuva kako je upisan; prevodi se kopija koja ide klijentu.</summary>
+    private static LogEntry Translated(LogEntry l, HttpContext ctx) => new() { Id = l.Id, Version = l.Version, AtUtc = l.AtUtc, Category = l.Category, Operator = l.Operator, ShipmentId = l.ShipmentId, Message = Tr(l.Message, ctx)! };
+    private static string? Tr(string? text, HttpContext ctx) => text is null ? null : Tms.Application.Localization.MessageCatalog.Translate(text, ctx.Request.Headers.AcceptLanguage.ToString());
+
+    /// <summary>Dokument koji je napravio TMS, kao strana za gledanje i štampu.</summary>
+    public static IResult Page(Document d)
+    {
+        const string css = "body{font:14px/1.45 system-ui,sans-serif;margin:32px;color:#111}h1{font-size:20px;border-bottom:2px solid #111;padding-bottom:8px}table{border-collapse:collapse;margin:12px 0}" +
+                           ".kv th{text-align:left;padding:3px 18px 3px 0;font-weight:600;vertical-align:top}.kv td{padding:3px 0}.grid th,.grid td{border:1px solid #999;padding:5px 10px;text-align:left}.foot{color:#666;font-size:12px;margin-top:24px}";
+        return Results.Content($"<!doctype html><html lang=\"sr\"><head><meta charset=\"utf-8\"><title>{System.Net.WebUtility.HtmlEncode(d.Title)}</title><style>{css}</style></head><body>{d.Html}</body></html>", "text/html; charset=utf-8");
+    }
+
     public static void MapTmsEndpoints(this WebApplication app, IntegrationModes modes)
     {
         var api = app.MapGroup("/api");
@@ -118,11 +133,16 @@ public static class Endpoints
             return result;
         });
 
+        api.MapProductEndpoints();
+        api.MapOwnerEndpoints();
+        api.MapBalanceEndpoints();
+        api.MapOutboundEndpoints(); api.MapBulkEndpoints(); api.MapComplianceEndpoints(); api.MapContinuityEndpoints();
+
         // ---------- Sistem ----------
-        api.MapGet("/system", () => new
+        api.MapGet("/system", (UserService users) => new
         {
             name = "Tank Management Service", version = "0.1.0",
-            ports = modes.Ports.ToDictionary(p => p.Key, p => p.Value.ToString()), simulation = modes.AnySimulated
+            ports = modes.Ports.ToDictionary(p => p.Key, p => p.Value.ToString()), simulation = modes.AnySimulated, cardSignIn = users.CardEnabled, cardNeedsPin = users.CardNeedsPin
         }).WithMetadata(new AnonymousAccess());
         // Stanje veze sa sistemom automatike (OPC UA); kada nijedan priključak na automatiku nije u produkciji, veze nema ni u planu.
         api.MapGet("/integration/automation", (IServiceProvider sp) => sp.GetService<OpcUaPlant>()?.Status
@@ -140,24 +160,25 @@ public static class Endpoints
 
 
         // ---------- Prijava, korisnici i role ----------
-        api.MapPost("/auth/login", async (LoginRequest r, UserService users, HttpContext ctx) =>
+        api.MapPost("/auth/login", (LoginRequest r, UserService users, HttpContext ctx) => SignIn(users.Authenticate(r.Username, r.Password), ctx)).WithMetadata(new AnonymousAccess());
+        api.MapPost("/auth/card", (CardLoginRequest r, UserService users, HttpContext ctx) => SignIn(users.AuthenticateCard(r.Card, r.Pin), ctx)).WithMetadata(new AnonymousAccess());
+        static async Task<UserInfo> SignIn(UserInfo info, HttpContext ctx)
         {
-            var info = users.Authenticate(r.Username, r.Password);
             var identity = new ClaimsIdentity(new[] { new Claim("uid", info.Id.ToString()), new Claim(ClaimTypes.Name, info.Username) }, CookieAuthenticationDefaults.AuthenticationScheme);
             await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
             return info;
-        }).WithMetadata(new AnonymousAccess());
+        }
         api.MapPost("/auth/logout", async (HttpContext ctx, IOperatorContext op, UserService users) =>
         {
             if (op.UserId is { } id) users.SignOut(id);
             await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.NoContent();
         }).WithMetadata(new AnonymousAccess());
-        api.MapGet("/auth/password-policy", (UserService users) => new
+        api.MapGet("/auth/password-policy", (UserService users, HttpContext ctx) => new
         {
             minLength = users.Policy.EffectiveMinLength, maxLength = PasswordPolicy.MaxLength, requireUppercase = users.Policy.RequireUppercase, requireLowercase = users.Policy.RequireLowercase,
             requireDigit = users.Policy.RequireDigit, requireSymbol = users.Policy.RequireSymbol, rejectCommon = users.Policy.RejectCommon,
-            changeOnFirstLogin = users.Policy.ChangeOnFirstLogin, maxAgeDays = users.Policy.MaxAgeDays, warnDays = users.Policy.WarnDays, history = users.Policy.History, description = users.Policy.Describe()
+            changeOnFirstLogin = users.Policy.ChangeOnFirstLogin, maxAgeDays = users.Policy.MaxAgeDays, warnDays = users.Policy.WarnDays, history = users.Policy.History, description = Tr(users.Policy.Describe(), ctx)!
         }).WithMetadata(new AllowedBeforePasswordChange());
         // Zapis o prijavama i odjavama: svoje vidi svaki korisnik, sve vidi ko upravlja korisnicima.
         api.MapGet("/auth/sign-ins", (int? take, IOperatorContext op, SignInLog log) => op.UserId is { } id ? log.Query(id, null, null, null, null, take ?? 50) : new List<SignInEvent>());
@@ -170,7 +191,7 @@ public static class Endpoints
             users.ChangeOwnPassword(op.UserId ?? throw new TmsException("Lozinku može da menja samo prijavljen korisnik.", 403), r.Current, r.New);
             return Results.NoContent();
         }).WithMetadata(new AllowedBeforePasswordChange());
-        api.MapGet("/permissions", () => Permissions.All.Select(p => new { key = p.Key, description = p.Description }));
+        api.MapGet("/permissions", (HttpContext ctx) => Permissions.All.Select(p => new { key = p.Key, description = Tr(p.Description, ctx)! }));
         api.MapGet("/roles", (ITmsStore s) => s.Set<Role>().OrderBy(r => r.Id).ToList());
         api.MapPost("/roles", (Role r, UserService users) => { r.Id = 0; return users.SaveRole(r); }).Need(Permissions.UsersManage);
         api.MapPut("/roles/{id:int}", (int id, Role r, UserService users) => { r.Id = id; Concurrency.Require(r.Version); return users.SaveRole(r); }).Need(Permissions.UsersManage);
@@ -222,9 +243,10 @@ public static class Endpoints
         // ---------- Nalozi ----------
         api.MapGet("/shipments", (ShipmentType? type, int? take, ITmsStore s, Tms.Application.Directory d) => s.Set<Shipment>().Where(x => type == null || x.Type == type).OrderByDescending(x => x.Id).Take(Math.Clamp(take ?? 200, 1, 2000)).ToList()
             .Select(x => new { shipment = x, registration = d.Registration(x), driver = d.Name<Person>(x.DriverId), carrier = d.Name<Company>(x.CarrierId) }));
-        api.MapGet("/shipments/{id:int}", (int id, ITmsStore s, Tms.Application.Directory d, QueueService q, Microsoft.Extensions.Options.IOptions<TmsOptions> options) =>
+        api.MapGet("/shipments/{id:int}", (int id, HttpContext ctx, ITmsStore s, Tms.Application.Directory d, QueueService q, Microsoft.Extensions.Options.IOptions<TmsOptions> options) =>
         {
             var x = s.Get<Shipment>(id);
+            if (x.ErrorText is not null) { x = Audit.Copy(x); x.ErrorText = Tr(x.ErrorText, ctx); }      // prevodi se kopija, ne zapis
             var declaredL = x.Originals().Sum(o => o.OrderedQuantity);
             decimal? declaredKg = x.Originals().All(o => o.DeclaredMassKg is not null) ? x.Originals().Sum(o => o.DeclaredMassKg) : null;
             var loadedL = x.Originals().Sum(o => o.LoadedQuantity);
@@ -232,7 +254,7 @@ public static class Endpoints
             {
                 shipment = x, registration = d.Registration(x), driver = d.Name<Person>(x.DriverId), carrier = d.Name<Company>(x.CarrierId),
                 transactions = s.Set<Transaction>().Where(t => t.ShipmentId == id).OrderBy(t => t.Id).ToList(),
-                documents = s.Set<Document>().Where(doc => doc.ShipmentId == id).OrderBy(doc => doc.Id).ToList().Select(doc => new { doc.Id, doc.Type, doc.Title, doc.CreatedUtc, doc.Printed }),
+                documents = s.Set<Document>().Where(doc => doc.ShipmentId == id).OrderBy(doc => doc.Id).ToList().Select(doc => new { doc.Id, doc.Type, doc.Title, doc.CreatedUtc, doc.Printed, doc.AttachmentId }),
                 comparison = x.Type != ShipmentType.TruckReceipt || loadedL <= 0 ? null : new
                 {
                     declaredL15 = declaredL, declaredKg, allowedL15 = Tms.Domain.Rules.DeviationCheck.Allowed(declaredL, options.Value.AllowedDeviationPercent), allowedPercent = options.Value.AllowedDeviationPercent,
@@ -240,7 +262,7 @@ public static class Endpoints
                 },
                 queue = q.OpenEntryFor(id), erp = s.Set<ErpPosting>().Where(p => p.ShipmentId == id).OrderBy(p => p.Id).ToList(),
                 controlQuantityL = x.StartMeasurement is not null && x.EndMeasurement is not null ? x.EndMeasurement.VolumeL - x.StartMeasurement.VolumeL : (decimal?)null,
-                log = s.Set<LogEntry>().Where(l => l.ShipmentId == id).OrderByDescending(l => l.Id).Take(60).ToList()
+                log = s.Set<LogEntry>().Where(l => l.ShipmentId == id).OrderByDescending(l => l.Id).Take(60).ToList().Select(l => Translated(l, ctx)).ToList()
             };
         });
         api.MapPost("/shipments", (Shipment x, ShipmentService svc, RailService rail) => x.Type is ShipmentType.RailLoading or ShipmentType.RailReceipt ? rail.Create(x) : svc.Create(x)).Need(Permissions.ShipmentsEdit);
@@ -264,7 +286,7 @@ public static class Endpoints
             var entry = await q.ConfirmAsync(r.ShipmentId, r.Pin, op.Has(Permissions.Devices) ? r.TagSerial : r.TagSerial ?? "", ct);
             return new KioskConfirmation(entry.QueueNumber, entry.Status.ToString(), entry.BayId is null ? null : d.Name<Bay>(entry.BayId));
         }).Need(Permissions.Kiosk, or: Permissions.Devices);
-        api.MapGet("/queue", async (QueueService q, ITmsStore s, Tms.Application.Directory d, IPresetController pc, CancellationToken ct) =>
+        api.MapGet("/queue", async (HttpContext ctx, QueueService q, ITmsStore s, Tms.Application.Directory d, IPresetController pc, CancellationToken ct) =>
         {
             var live = await pc.GetLiveStatusAsync(ct);
             return new
@@ -273,7 +295,8 @@ public static class Endpoints
                 entries = q.Open().Select(e =>
                 {
                     var x = s.Find<Shipment>(e.ShipmentId);
-                    return new { entry = e, shipmentNumber = x?.Number, shipmentStatus = x?.Status.ToString(), registration = x is null ? "-" : d.Registration(x), bay = e.BayId is null ? null : d.Name<Bay>(e.BayId),
+                    var shown = Audit.Copy(e); shown.WaitingReason = Tr(e.WaitingReason, ctx);      // prevodi se kopija, ne zapis
+                    return new { entry = shown, shipmentNumber = x?.Number, shipmentStatus = x?.Status.ToString(), registration = x is null ? "-" : d.Registration(x), bay = e.BayId is null ? null : d.Name<Bay>(e.BayId),
                         progress = q.Progress(e, live), plan = e.Plan.OrderBy(p => p.Sequence).ThenBy(p => p.CompartmentNo).Select(p =>
                         {
                             // Količina i stanje segmenta, da pregled pretakališta zna šta tek sledi na ruci, a šta je već natočeno.
@@ -292,8 +315,8 @@ public static class Endpoints
         api.MapPost("/queue/dispatch", async (QueueService q, CancellationToken ct) => { await q.DispatchAsync(ct); return Results.NoContent(); }).Need(Permissions.QueueManage);
 
         // ---------- Uređaji ----------
-        api.MapPost("/devices/card", async (CardRequest r, FieldEventService f, CancellationToken ct) => new { message = await f.OnCardReadAsync(r.Reader, r.TagSerial, r.BayId, ct) }).Need(Permissions.Devices);
-        api.MapPost("/devices/plate", async (PlateRequest r, FieldEventService f, CancellationToken ct) => new { message = await f.OnPlateReadAsync(r.Registration, ct) }).Need(Permissions.Devices);
+        api.MapPost("/devices/card", async (CardRequest r, FieldEventService f, HttpContext ctx, CancellationToken ct) => new { message = Tr(await f.OnCardReadAsync(r.Reader, r.TagSerial, r.BayId, ct), ctx)! }).Need(Permissions.Devices);
+        api.MapPost("/devices/plate", async (PlateRequest r, FieldEventService f, HttpContext ctx, CancellationToken ct) => new { message = Tr(await f.OnPlateReadAsync(r.Registration, ct), ctx)! }).Need(Permissions.Devices);
         api.MapPost("/devices/barrier", async (BarrierRequest r, FieldEventService f, CancellationToken ct) => { await f.OpenBarrierRemotelyAsync(r.Gate, r.Reason, ct); return Results.NoContent(); }).Need(Permissions.Override);
 
         // ---------- Utovar ----------
@@ -406,11 +429,10 @@ public static class Endpoints
         api.MapGet("/documents/{id:int}/html", (int id, ITmsStore s) =>
         {
             var d = s.Get<Document>(id);
-            const string css = "body{font:14px/1.45 system-ui,sans-serif;margin:32px;color:#111}h1{font-size:20px;border-bottom:2px solid #111;padding-bottom:8px}table{border-collapse:collapse;margin:12px 0}" +
-                               ".kv th{text-align:left;padding:3px 18px 3px 0;font-weight:600;vertical-align:top}.kv td{padding:3px 0}.grid th,.grid td{border:1px solid #999;padding:5px 10px;text-align:left}.foot{color:#666;font-size:12px;margin-top:24px}";
-            return Results.Content($"<!doctype html><html lang=\"sr\"><head><meta charset=\"utf-8\"><title>{System.Net.WebUtility.HtmlEncode(d.Title)}</title><style>{css}</style></head><body>{d.Html}</body></html>", "text/html; charset=utf-8");
+            if (d.AttachmentId is { } file) return Results.Redirect($"/api/attachments/{file}/content");
+            return Page(d);
         });
-        api.MapGet("/log", (LogCategory? category, int? take, ITmsStore s) => s.Set<LogEntry>().Where(l => category == null || l.Category == category).OrderByDescending(l => l.Id).Take(Math.Clamp(take ?? 200, 1, 1000)).ToList());
+        api.MapGet("/log", (LogCategory? category, int? take, HttpContext ctx, ITmsStore s) => s.Set<LogEntry>().Where(l => category == null || l.Category == category).OrderByDescending(l => l.Id).Take(Math.Clamp(take ?? 200, 1, 1000)).ToList().Select(l => Translated(l, ctx)).ToList());
         api.MapPost("/erp/loading-orders", (ErpLoadingOrder dto, ErpInboundService svc, CancellationToken ct) => svc.ImportLoadingAsync(dto, ct)).Need(Permissions.Erp);
         api.MapPost("/erp/receipt-orders", (ErpReceiptOrder dto, ErpInboundService svc, CancellationToken ct) => svc.ImportReceiptAsync(dto, ct)).Need(Permissions.Erp);
         api.MapGet("/erp/postings", (ITmsStore s) => s.Set<ErpPosting>().OrderByDescending(p => p.Id).Take(200).ToList());
@@ -419,9 +441,9 @@ public static class Endpoints
         // ---------- Simulator (samo kada je bar jedan port u simulaciji) ----------
         if (!modes.AnySimulated) return;
         var sim = api.MapGroup("/sim");
-        sim.MapGet("", (SimulatedPlant p, ITmsStore s) => new
+        sim.MapGet("", (HttpContext ctx, SimulatedPlant p, ITmsStore s) => new
         {
-            settings = p.Settings, events = p.Events.AsEnumerable().Reverse().Take(80), erpMessages = p.ErpMessages.AsEnumerable().Reverse().Take(30),
+            settings = p.Settings, events = p.Events.AsEnumerable().Reverse().Take(80).Select(e => e with { Device = Tr(e.Device, ctx)!, Text = Tr(e.Text, ctx)! }), erpMessages = p.ErpMessages.AsEnumerable().Reverse().Take(30),
             lights = s.Set<Bay>().OrderBy(b => b.Id).ToList().Select(b => new { bayId = b.Id, bay = b.Name, entry = p.Lights.GetValueOrDefault(b.Id, ("Red", "Red")).Item1, exit = p.Lights.GetValueOrDefault(b.Id, ("Red", "Red")).Item2 }),
             runs = p.Runs.Select(r => new { armId = r.Key, r.Value.Authorization.ArmName, r.Value.Authorization.Reference, target = r.Value.Target(p.Settings), loaded = r.Value.Loaded })
         });

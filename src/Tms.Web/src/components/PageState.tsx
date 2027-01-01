@@ -1,4 +1,5 @@
 import { Loader } from '@mantine/core'
+import { t } from '../i18n'
 
 type QueryState = { data: unknown; error: Error | null }
 
@@ -9,5 +10,5 @@ type QueryState = { data: unknown; error: Error | null }
  */
 export function PageState({ queries }: { queries: QueryState[] }) {
   const failed = queries.find((q) => q.data === undefined && q.error)
-  return <div className="card">{failed ? <>Greška pri učitavanju: {failed.error!.message}</> : <Loader size="sm" />}</div>
+  return <div className="card">{failed ? <>{t('Greška pri učitavanju: {error}', { error: failed.error!.message })}</> : <Loader size="sm" />}</div>
 }

@@ -86,3 +86,6 @@ static PlantLayout DemoLayout()
     SeedData.Run(sp);
     return PlantLayouts.FromStore(sp.GetRequiredService<ITmsStore>(), sp.GetRequiredService<StockService>());
 }
+
+/// <summary>Program ostaje interni, da se u testovima ne sudara sa istoimenom klasom servisa.</summary>
+internal partial class Program { }

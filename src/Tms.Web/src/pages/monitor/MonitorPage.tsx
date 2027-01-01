@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import type { DisplayContent } from '../../api/types'
 import { PageState } from '../../components/PageState'
+import { t } from '../../i18n'
 import { PageHeader } from '../../layout/PageHeader'
 import { statusLabel } from '../../lib/format'
 import { LIVE } from '../../lib/live'
@@ -11,7 +12,7 @@ export function MonitorPage() {
   const board = useQuery({ queryKey: ['queue', 'monitor'], queryFn: () => api<DisplayContent>('GET', '/queue/monitor'), ...LIVE })
   return (
     <>
-      <PageHeader title="Monitor za vozače" />
+      <PageHeader title={t('Monitor za vozače')} />
       {board.data ? (
         <div className="board">
           {board.data.message && <div className="msg">{board.data.message}</div>}
@@ -19,7 +20,7 @@ export function MonitorPage() {
             <table>
               <thead>
                 <tr>
-                  {['Red. br.', 'Vozilo', 'Ostrvo', 'Status', 'Utakačke ruke', 'Napredak'].map((title) => (
+                  {[t('Red. br.'), t('Vozilo'), t('Ostrvo'), t('Status'), t('Utakačke ruke'), t('Napredak')].map((title) => (
                     <th key={title}>{title}</th>
                   ))}
                 </tr>
@@ -39,7 +40,7 @@ export function MonitorPage() {
               </tbody>
             </table>
           ) : (
-            <div className="empty">Red čekanja je prazan.</div>
+            <div className="empty">{t('Red čekanja je prazan.')}</div>
           )}
         </div>
       ) : (

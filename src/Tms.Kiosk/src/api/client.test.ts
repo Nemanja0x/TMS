@@ -22,6 +22,7 @@ describe('pozivi servisa', () => {
     expect(url).toBe('/api/kiosk/confirm')
     expect(init.headers['X-Api-Key']).toBeUndefined()
     expect(init.headers['X-Tms-Client']).toBe('kiosk')
+    expect(init.headers['Accept-Language']).toBe('sr')
     expect(init.credentials).toBe('same-origin')
     // Potvrda uvek nosi karticu: servis potvrđuje samo nalog vozila sa te kartice.
     expect(JSON.parse(init.body as string)).toEqual({ shipmentId: 7, tagSerial: 'TAG-1001', pin: '1234' })

@@ -1,0 +1,88 @@
+# Plan proizvoda
+
+Cilj: jedan proizvod za terminale za naftne derivate, koji se bez izmene koda postavlja kod različitih kupaca i u različitim zemljama. Radi se po krugovima. Svaki krug se završava izgradnjom, testovima i proverom na ekranu.
+
+Pravila koja važe za svaki krug:
+
+- Bezbednosne blokade ostaju u automatici (PLC). TMS ih ne zamenjuje.
+- Spoljni sistemi i uređaji su iza portova. Port bez napisanog adaptera vraća grešku 501, ne glumi uspeh.
+- Granice kvaliteta, akcize i tablice iz standarda unosi korisnik ili se ugrađuju tek kada postoji tekst standarda.
+- Ne tvrdi se da nešto radi sa stvarnom opremom dok nije isprobano na njoj.
+
+## Krug 1: proizvod za bilo koji terminal (urađeno)
+
+- .NET 10; ekrani, kiosk, poruke i dokumenti na engleskom i srpskom
+- podešavanja terminala: naziv, vremenska zona, valuta, jezik dokumenata, pravila za termine
+- kvalitet robe: zahtevi, uzorci, odobrenje pre utovara, izveštaji laboratorije uz otpremu
+- kvote i kredit kupca, sa izuzecima uz razlog
+- zakazivanje termina
+- 14 izveštaja, i u Excelu
+- ekrani za istoriju izmena, prijave i merenja rezervoara
+- izmišljen terminal za prikaz, bez podataka kupca
+
+## Krug 2: više vlasnika robe i naplata usluga (urađeno)
+
+- roba više vlasnika na jednom terminalu, stanje i promet po vlasniku
+- cenovnik usluga: pretovar, skladištenje, aditiviranje, čekanje; obračun i prilog za fakturu
+- pristup za kupce i prevoznike: svoji nalozi, stanje, termini, dokumenti
+- uslužno aditiviranje aditivom kupca
+
+Ostaje za krug 4: slanje izdatog obračuna u ERP. Migracije iz krugova 1 i 2 nisu isprobane nad PostgreSQL bazom.
+
+## Krug 3: gubici i bilans (urađeno)
+
+- dnevni bilans po rezervoaru i robi, sa upozorenjem kada razlika pređe granicu
+- objašnjenje razlike: temperatura, merilo, prenos, neproknjiženo, isparenje
+- praćenje merila: faktori, baždarenja, upozorenje pre isteka
+- šta razlika prati kroz dane: promet nekog merila, prijem, temperaturu ili prosto vreme (curenje)
+
+Dnevni bilans je proveren samo nad izmišljenim podacima. Koeficijent širenja služi analizi, a ne obračunu robe.
+
+## Krug 4: veze sa drugim sistemima (urađeno)
+
+- obaveštenja po događaju: webhook sa potpisom (HMAC) i e-pošta sa dokumentima u PDF-u; svaka kompanija dobija samo svoje podatke
+- spisak slanja: neuspela se ponavljaju, a čovek može da ponovi ili odustane
+- štampa na mrežni štampač (IPP ili direktan priključak), sama po vrsti dokumenta ili na dugme; PDF pravi sam servis
+- uvoz kompanija, lica, prikolica, vozila i porudžbina iz tabele (.xlsx, .csv), sa pregledom pre upisa
+- ograničenje broja prijava po adresi; prijava operatera karticom i PIN-om
+
+Provereno nad probnim prijemnicima na istom računaru. Nije provereno: pravi štampač, pravi server za poštu i pravi čitač kartica.
+
+## Krug 5: železnica, brodovi i cevovod (urađeno)
+
+- železnica: nalog za vagone iz ERP-a (`POST /api/erp/rail-orders`) i raspored vagona po kolosecima i mestima; vagoni za koje nema mesta čekaju sledeću postavu
+- pristan: najava broda sa proverom veza (dužina, gaz, nosivost, roba, preklapanje), koraci od najave do isplovljenja, kontrolna lista koju unosi terminal, zastoji, vreme stajanja, prekostojnica i zapisnik
+- cevovod: redosled serija sa predviđenim vremenom i mestom u rezervoaru, mešavina na granici serija, promena rezervoara, listić prevoznika i razlika
+- pretovar se meri po rezervoaru (uz odbitak kamiona i vagona kroz isti rezervoar), po merilu ili ručno, a knjiženje se može poništiti
+- količine ulaze u promet vlasnika, dnevni bilans, obračun (i zauzeće veza), izveštaj „Brod i cevovod" i obaveštenja
+
+Provereno samo u simulaciji. Nije provereno: pravo merenje na brodu i cevovodu, poruke pravog ERP-a. Pumpama i ventilima upravlja automatika; servis samo beleži.
+
+## Krug 6: propisi po zemljama (urađeno)
+
+- paketi po zemlji (opšti, EU, Ujedinjeno Kraljevstvo, Srbija, SAD): oblik oznake i akciznog broja, jedinica prijave, rok za izveštaj o prijemu
+- akcizni dokument nastaje sam za robu u odloženom plaćanju; obračun za period razdvaja izdato u promet; stope i poreske oznake unosi terminal
+- poreklo biogoriva po bilansu mase: primljene potvrde, potvrda kupcu najviše do isporučene količine, emisija i bilans za period
+- dozvole i obuke vozača, vozila i prevoznika kao uslov za red čekanja; pregled cisterne pre pretakanja; obaveštenja o rokovima i na portalu
+
+Nije provereno: nijedna veza sa sistemom nadležnog organa (adapter nije napisan, oznaka se upisuje ručno), ni pravila paketa sa carinskim savetnikom. Obračun ne obuhvata brod i cevovod.
+
+## Krug 7: rad bez prekida (urađeno)
+
+- rezervni server: dva servera nad istom bazom, radi samo jedan; drugi preuzima kada se prvi ne javlja ili kada mu se posao preda sa ekrana; svaki prelazak ostaje zapisan
+- rad po papiru: spisak otvorenih naloga (štampa ili upis u folder) i naknadni unos sa listića u vreme kada je stvarno točeno, uz ponovni obračun dana i spisak onoga što bi sistem zaustavio
+- terminal i centar: terminal radi i bez centra; promet se skuplja i šalje kada se veza vrati, bez gubitka i dupliranja; nalozi iz centra se uvoze kao nalozi iz ERP-a, a centar dobija ishod
+- spisak sastavnih delova (`sbom.cdx.json`, CycloneDX 1.5) u svakom paketu i opis bezbednosti u `docs/bezbednost.md`
+
+Prelazak između servera je proveren sa zakupom u memoriji, a zakup i zaštita od dva aktivna servera testom nad PostgreSQL-om na GitHub-u. Nije provereno: dva prava servera, replika baze, razdelnik opterećenja, veza terminala i centra preko mreže. Nalozi iz centra se zadaju preko API-ja; ekrana za njihov unos nema. Centru se ne šalju stanje kvaliteta, bilans ni obračun.
+
+## Krug 8: pomoć veštačke inteligencije
+
+- pitanja rečima nad podacima terminala, sa vezom ka zapisima iz kojih je odgovor
+- predlog redosleda poziva i termina, i objašnjenje gubitaka
+- čovek odobrava svaki predlog; komande ka opremi AI ne šalje
+
+## Krug 9: oprema
+
+- biblioteka drajvera za računare protoka, merače nivoa, vage i štampače, svaki sa simulatorom
+- proba u prostoru sa stvarnom opremom; do tada je oprema označena kao neisprobana

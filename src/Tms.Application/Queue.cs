@@ -23,8 +23,10 @@ public class QueueService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir;
     private readonly IFieldDevices _devices; private readonly IPresetController _controller; private readonly DocumentService _documents; private readonly Audit _audit; private readonly PinPolicy _pinPolicy;
-    public QueueService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, IPresetController controller, DocumentService documents, Audit audit, Microsoft.Extensions.Options.IOptions<SecurityOptions> security)
-    { _store = store; _journal = journal; _dir = dir; _devices = devices; _controller = controller; _documents = documents; _audit = audit; _pinPolicy = security.Value.Pin; }
+    private readonly LiftingService _lifting; private readonly AppointmentService _appointments;
+    private readonly OutboundService _outbound; private readonly CredentialService _credentials;
+    public QueueService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, IPresetController controller, DocumentService documents, Audit audit, Microsoft.Extensions.Options.IOptions<SecurityOptions> security, LiftingService lifting, AppointmentService appointments, OutboundService outbound, CredentialService credentials)
+    { _credentials = credentials; _outbound = outbound; _store = store; _journal = journal; _dir = dir; _devices = devices; _controller = controller; _documents = documents; _audit = audit; _pinPolicy = security.Value.Pin; _lifting = lifting; _appointments = appointments; }
 
     // Podešavanja su jedan red; redosled se zadaje da upit bude određen (i da baza pri svakom pokretanju ne upisuje upozorenje u dnevnik).
     public QueueSettings Settings() => _store.Set<QueueSettings>().OrderBy(s => s.Id).FirstOrDefault() ?? _store.Add(new QueueSettings());
@@ -54,7 +56,6 @@ public class QueueService
     public List<KioskShipment> CheckIn(string tagSerial)
     {
         var vehicle = _dir.VehicleByTag(tagSerial) ?? throw new TmsException("Kartica nije dodeljena nijednom vozilu.", 404);
-        var units = _dir.UnitsOf(vehicle.Id);
         return _store.Set<Shipment>().Where(s => s.VehicleId == vehicle.Id && s.Type == ShipmentType.TruckLoading && (s.Status == ShipmentStatus.Created || s.Status == ShipmentStatus.PartiallyLoaded)).ToList()
             .Where(s => !ShipmentInQueue(s.Id))
             .Select(s =>
@@ -66,7 +67,7 @@ public class QueueService
                         var order = _store.Find<Order>(x.OrderId);
                         return new KioskSegment(x.CompartmentNo, _dir.Name<Product>(x.ProductId), x.OrderedQuantity, _dir.Name<Company>(x.PartnerId), order?.DeliveryAddress);
                     }).ToList(),
-                    AdmissionRules.Check(s, driver, units, _journal.Now));
+                    _credentials.Problems(s));
             }).ToList();
     }
     private bool ShipmentInQueue(int id) => OpenEntryFor(id) is not null;
@@ -84,7 +85,7 @@ public class QueueService
         s ??= _store.Get<Shipment>(shipmentId);
         var driver = _store.Find<Person>(s.DriverId);
         if (driver is { HasPin: true }) CheckPin(driver, pin);
-        return await EnqueueAsync(shipmentId, false, ct);
+        return await EnqueueAsync(shipmentId, false, ct, driver: true);
     }
 
     /// <summary>
@@ -122,14 +123,16 @@ public class QueueService
     }
 
     /// <summary>Dodavanje naloga u red (iz čekaonice ili ručno od strane operatera, opciono sa prioritetom).</summary>
-    public async Task<QueueEntry> EnqueueAsync(int shipmentId, bool topPriority, CancellationToken ct = default)
+    public async Task<QueueEntry> EnqueueAsync(int shipmentId, bool topPriority, CancellationToken ct = default, bool driver = false)
     {
         var s = _store.Get<Shipment>(shipmentId);
         if (s.Type != ShipmentType.TruckLoading) throw new TmsException("U red čekanja ulaze samo nalozi za utovar.");
         if (s.Status is not (ShipmentStatus.Created or ShipmentStatus.PartiallyLoaded)) throw TmsException.Conflict($"Nalog u statusu {s.Status} ne može u red čekanja.");
         if (ShipmentInQueue(s.Id)) throw new TmsException("Nalog je već u redu čekanja.", 409, new[] { KioskCodes.AlreadyQueued });
-        var problems = AdmissionRules.Check(s, _store.Find<Person>(s.DriverId), _dir.UnitsOf(s.VehicleId), _journal.Now);
+        var problems = _credentials.Problems(s);
         if (problems.Count > 0) throw new TmsException("Nalog ne može biti otvoren vozaču.", 409, problems);
+        _lifting.Ensure(s.Id, driver);
+        _appointments.Arrive(s, driver);
 
         var settings = Settings();
         var priority = topPriority ? 0 : 9;
@@ -235,10 +238,11 @@ public class QueueService
         foreach (var p in allocation.Plan) s.Segments.First(x => x.Number == p.SegmentNumber).ArmId = p.ArmId;
         var bay = _store.Get<Bay>(allocation.BayId);
         var plan = _documents.LoadingPlan(s, entry);
-        await _documents.PrintAsync(new[] { plan }, ct);
+        _documents.Print(new[] { plan });
         await _devices.SetTrafficLightAsync(bay, LightPosition.Entry, LightColor.Green, ct);
         await _devices.SetTrafficLightAsync(bay, LightPosition.Exit, LightColor.Red, ct);
         _journal.Write(LogCategory.Queue, $"Vozilo {_dir.Registration(s)} (red. br. {entry.QueueNumber}) pozvano na ostrvo {bay.Name}.", s.Id);
+        _outbound.Shipment(NotificationKind.VehicleCalled, s);
     }
 
     /// <summary>Signal iz toka rada koji može da oslobodi ostrvo za sledeće vozilo.</summary>

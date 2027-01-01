@@ -8,11 +8,11 @@ import { openScreen, serve, type Call } from '../../test/host'
 import { MasterDataPage, OrdersPage } from './EntityView'
 
 const lookups = {
-  companies: [{ id: 1, name: 'NIS a.d.', types: 'Supplier, Internal' }, { id: 2, name: 'Jug Petrol', types: 'Customer' }, { id: 5, name: 'Transport Morava', types: 'Carrier' }],
+  companies: [{ id: 1, name: 'Naftni terminal a.d.', types: 'Supplier, Internal' }, { id: 2, name: 'Jug Petrol', types: 'Customer' }, { id: 5, name: 'Transport Morava', types: 'Carrier' }],
   products: [{ id: 1, name: 'Evro dizel (ED)' }],
   materials: [{ id: 7, name: 'Dizel ED (bazni)' }],
 }
-const order = (id: number, extra: object = {}) => ({ id, version: 2, type: 'Sales', subType: 'Road', externalId: `SO-${id}`, partnerId: 2, productId: 1, materialId: null, quantity: 8000, uom: 'L15', contract: false, exactQuantity: false, internalProcurement: false, validTo: null, deliveryAddress: null, status: 'Created', processedQuantity: 0, ...extra })
+const order = (id: number, extra: object = {}) => ({ id, version: 2, type: 'Sales', subType: 'Road', externalId: `SO-${id}`, partnerId: 2, productId: 1, materialId: null, quantity: 8000, uom: 'L15', unitPrice: null, contract: false, exactQuantity: false, internalProcurement: false, validTo: null, deliveryAddress: null, status: 'Created', processedQuantity: 0, ...extra })
 const orders = [order(3, { status: 'Loaded', processedQuantity: 8000 }), order(2, { contract: true, exactQuantity: true }), order(1, { type: 'Purchase', productId: null, materialId: 7, partnerId: 1 })]
 
 const sent = (calls: Call[]) => calls.filter((c) => c.method !== 'GET')
@@ -68,7 +68,7 @@ describe('ekran Porudžbine', () => {
     await user.click(dialog.getByRole('button', { name: 'Sačuvaj' }))
     expect(await screen.findByText('Sačuvano.')).toBeInTheDocument()
     expect(sent(calls)[0]).toMatchObject({ method: 'POST', path: '/orders' })
-    expect(sent(calls)[0].body).toEqual({ type: 'Sales', uom: 'L15', quantity: 4000, externalId: null, partnerId: 2, productId: 1, materialId: null, deliveryAddress: null, validTo: null, contract: false, exactQuantity: false, internalProcurement: false })
+    expect(sent(calls)[0].body).toEqual({ type: 'Sales', uom: 'L15', unitPrice: null, quantity: 4000, externalId: null, partnerId: 2, productId: 1, materialId: null, deliveryAddress: null, validTo: null, stockOwnerId: null, contract: false, exactQuantity: false, internalProcurement: false, dutySuspended: false })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(calls.filter((c) => c.path === '/lookups')).toHaveLength(1)
   })
@@ -82,7 +82,7 @@ describe('ekran Porudžbine', () => {
     await user.click(dialog.getByLabelText('Ugovorna (neograničena količina)'))
     await user.click(dialog.getByRole('button', { name: 'Sačuvaj' }))
     expect(await screen.findByText('Sačuvano.')).toBeInTheDocument()
-    expect(sent(calls)[0].body).toEqual({ ...order(2, { exactQuantity: true }), contract: false })
+    expect(sent(calls)[0].body).toEqual({ ...order(2, { exactQuantity: true }), contract: false, stockOwnerId: null, dutySuspended: false })
     await user.click((await rowWith('SO-1')).getByRole('button', { name: 'Obriši' }))
     expect(await screen.findByText('Obrisati zapis?')).toBeInTheDocument()
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Otkaži' }))
@@ -140,7 +140,7 @@ describe('ekran Master podaci i oprema', () => {
     await user.type(dialog.getByLabelText('Prioritet u redu (1–3)'), '2')
     await user.click(dialog.getByRole('button', { name: 'Sačuvaj' }))
     expect(await screen.findByText('Sačuvano.')).toBeInTheDocument()
-    expect(sent(calls)[0].body).toEqual({ id: 2, name: 'Jug Petrol', types: 'Customer', version: 4, priority: 2, externalId: null, locations: [] })
+    expect(sent(calls)[0].body).toEqual({ id: 2, name: 'Jug Petrol', types: 'Customer', version: 4, priority: 2, externalId: null, exciseNumber: null, locations: [] })
     expect(calls.filter((c) => c.path === '/lookups')).toHaveLength(2)
   })
 

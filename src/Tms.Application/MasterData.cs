@@ -9,8 +9,11 @@ public class MasterDataService
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit;
     public MasterDataService(ITmsStore store, Journal journal, Audit audit) { _store = store; _journal = journal; _audit = audit; }
 
+    /// <summary>Samo provera: sva pravila važe, a ništa se ne upisuje (pregled uvoza iz tabele).</summary>
+    public bool DryRun { get; set; }
     private T Upsert<T>(T entity, string label) where T : Entity
     {
+        if (DryRun) return entity;
         if (entity.Id == 0)
         {
             _store.Add(entity); _audit.Created(entity);
@@ -44,6 +47,7 @@ public class MasterDataService
     {
         Guard.Required(m.Name, "Naziv"); Guard.Required(m.Uom, "Jedinica mere"); Guard.Required(m.DensityUom, "Jedinica mere gustine");
         CompanyOfType(m.OwnerId, CompanyType.Supplier, "Dobavljač");
+        if (m.BioPercent is < 0 or > 100) throw new TmsException("Udeo biogoriva je od 0 do 100 %."); if (m.BioKind == BioKind.None) m.BioPercent = 0;
         return Upsert(m, m.Name);
     }
     public Product Save(Product p)
@@ -116,6 +120,8 @@ public class MasterDataService
         var old = _store.Find<Tank>(t.Id);
         if (old is not null && old.MaterialId != t.MaterialId && _store.Set<Sublot>().Any(s => s.TankId == t.Id && !s.Closed && s.RemainingQuantity > 0))
             throw TmsException.Conflict("Materijal rezervoara ne može da se menja dok u njemu ima otvorenih sublot-ova.");
+        if (old is not null && !t.Commingled && _store.Set<Sublot>().Any(s => s.TankId == t.Id && !s.Closed && s.RemainingQuantity > 0 && s.OwnerId != t.OwnerId))
+            throw TmsException.Conflict("U rezervoaru ima robe drugog vlasnika, pa mora ostati zajednički.");
         return Upsert(t, t.Name);
     }
     public Bay Save(Bay b)
@@ -150,15 +156,19 @@ public class MasterDataService
         var used = e switch
         {
             Company => _store.Set<Order>().Any(o => o.PartnerId == id) || _store.Set<Shipment>().Any(s => s.CarrierId == id) || _store.Set<Material>().Any(m => m.OwnerId == id)
-                       || _store.Set<Person>().Any(p => p.CarrierId == id) || _store.Set<TransportUnit>().Any(u => u.CarrierId == id),
-            Material => _store.Set<Tank>().Any(t => t.MaterialId == id) || _store.Set<Product>().ToList().Any(p => p.Components.Any(c => c.MaterialId == id)) || _store.Set<Order>().Any(o => o.MaterialId == id),
-            Product => _store.Set<Order>().Any(o => o.ProductId == id) || _store.Set<Arm>().Any(a => a.ProductId == id),
+                       || _store.Set<Person>().Any(p => p.CarrierId == id) || _store.Set<TransportUnit>().Any(u => u.CarrierId == id)
+                       || _store.Set<Quota>().Any(q => q.CustomerId == id) || _store.Set<CreditAccount>().Any(a => a.CustomerId == id) || _store.Set<Appointment>().Any(a => a.CarrierId == id)
+                       || _store.Set<Sublot>().Any(s => s.OwnerId == id) || _store.Set<Tank>().Any(t => t.OwnerId == id) || _store.Set<Order>().Any(o => o.StockOwnerId == id) || _store.Set<ServiceContract>().Any(c => c.CustomerId == id)
+                       || _store.Set<User>().Any(u => u.CompanyId == id) || _store.Set<LoadRequest>().Any(r => r.CompanyId == id) || _store.Set<OwnershipTransfer>().Any(t => t.FromOwnerId == id || t.ToOwnerId == id),
+            Material => _store.Set<Tank>().Any(t => t.MaterialId == id) || _store.Set<Product>().ToList().Any(p => p.Components.Any(c => c.MaterialId == id)) || _store.Set<Order>().Any(o => o.MaterialId == id)
+                        || _store.Set<QualitySpec>().Any(q => q.MaterialId == id) || _store.Set<QualityTest>().Any(q => q.MaterialId == id),
+            Product => _store.Set<Order>().Any(o => o.ProductId == id) || _store.Set<Arm>().Any(a => a.ProductId == id) || _store.Set<Quota>().Any(q => q.ProductId == id),
             Person => _store.Set<Shipment>().Any(s => s.DriverId == id),
             TransportUnit => _store.Set<Vehicle>().Any(v => v.TruckId == id || v.TrailerId == id || v.SemiTrailerId == id)
                              || _store.Set<Consist>().ToList().Any(c => c.LocomotiveId == id || c.Wagons.Any(w => w.UnitId == id)),
             Consist => _store.Set<Shipment>().Any(s => s.ConsistId == id),
-            Vehicle => _store.Set<Shipment>().Any(s => s.VehicleId == id),
-            Tank => _store.Set<Sublot>().Any(s => s.TankId == id) || _store.Set<Arm>().ToList().Any(a => a.Tanks.Any(t => t.TankId == id)),
+            Vehicle => _store.Set<Shipment>().Any(s => s.VehicleId == id) || _store.Set<Appointment>().Any(a => a.VehicleId == id),
+            Tank => _store.Set<QualityTest>().Any(q => q.TankId == id) || _store.Set<Sublot>().Any(s => s.TankId == id) || _store.Set<Arm>().ToList().Any(a => a.Tanks.Any(t => t.TankId == id)),
             Bay => _store.Set<Arm>().Any(a => a.BayId == id),
             _ => false
         };
@@ -175,6 +185,8 @@ public class OrderService
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit;
     public OrderService(ITmsStore store, Journal journal, Audit audit) { _store = store; _journal = journal; _audit = audit; }
 
+    /// <summary>Samo provera, bez upisa (pregled uvoza iz tabele).</summary>
+    public bool DryRun { get; set; }
     public Order Save(Order o)
     {
         var partner = _store.Find<Company>(o.PartnerId) ?? throw new TmsException(o.Type == OrderType.Sales ? "Polje 'Kupac' je obavezno." : "Polje 'Dobavljač' je obavezno.");
@@ -194,7 +206,10 @@ public class OrderService
             o.ProductId = null; o.Contract = false;
         }
         if (!o.Contract) Guard.Positive(o.Quantity, "Količina");
+        if (o.StockOwnerId is { } stockOwner) _store.Get<Company>(stockOwner);
+        if (o.UnitPrice < 0) throw new TmsException("Cena ne može biti negativna.");
         if (o.Contract && o.ValidTo is null) throw new TmsException("Ugovorna porudžbina mora imati period važenja.");
+        if (DryRun) return o.Id == 0 || _store.Get<Order>(o.Id).Status == OrderStatus.Created ? o : throw TmsException.Conflict("Porudžbina se može menjati samo u statusu Kreirana.");
         if (o.Id == 0)
         {
             o.Status = OrderStatus.Created; o.ProcessedQuantity = 0;

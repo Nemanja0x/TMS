@@ -1,8 +1,8 @@
 # Tank Management Service (TMS)
 
-Servis za upravljanje terminalom za naftne derivate: nalozi za utovar i istovar autocisterni, red čekanja po ostrvima, zalihe po rezervoarima i poravnanje. Pisan u C# (.NET 8, ASP.NET Core), sa web ekranima za operatera.
+Servis za upravljanje terminalom za naftne derivate: nalozi za utovar i istovar autocisterni, red čekanja po ostrvima, zalihe po rezervoarima i poravnanje. Pisan u C# (.NET 10, ASP.NET Core), sa web ekranima za operatera.
 
-Funkcionalnost prati dokument „TMS/TAS Funkcionalni opis" i konfiguraciju terminala Niš. Implementacija je sopstvena; interfejs, nazivi i tekstovi nisu preuzeti iz originalnog proizvoda.
+Proizvod nije vezan za jednog kupca: naziv terminala, vremenska zona, valuta, jezik dokumenata, kvaliteti, kvote i termini se podešavaju. Ekrani, kiosk, poruke i dokumenti postoje na engleskom (podrazumevano) i srpskom. Implementacija je sopstvena; interfejs, nazivi i tekstovi nisu preuzeti iz drugih proizvoda. Šta je urađeno i šta sledi piše u [docs/plan-proizvoda.md](docs/plan-proizvoda.md).
 
 ## Pokretanje
 
@@ -18,11 +18,11 @@ Bez dodatnih podešavanja servis radi sa skladištem u memoriji, što je dovoljn
 
 **Prva prijava:** pri prvom pokretanju pravi se korisnik `admin`. Lozinka se zadaje podešavanjem `Security:InitialAdminPassword` i mora da ispuni pravila za lozinke (videti „Korisnici, role i prava"); ako je prazno, servis je generiše i jednom ispiše u konzoli. Pri prvoj prijavi administrator mora da postavi svoju lozinku; do tada mu je sve ostalo zatvoreno.
 
-**Demo vozači i PIN-ovi** (samo u demo podacima; PIN se na ekranima više ne prikazuje): Marko Petrović 1234, Jovan Ilić 4321, Dragan Simić 1111 (istekao ADR).
+**Demo vozači i PIN-ovi** (samo u demo podacima; PIN se na ekranima više ne prikazuje): prvi 1234, drugi 4321, treći 1111 (istekao ADR).
 
 Testovi: `dotnet test`. Tokovi se izvršavaju nad skladištem u memoriji, a nad PostgreSQL-om samo ako je zadata promenljiva okruženja `TMS_TEST_POSTGRES` (npr. `Host=localhost;Username=postgres;Password=...`); bez nje se ti testovi preskaču. Svaki test nad bazom pravi i briše svoju bazu, pa nalog mora imati pravo `CREATEDB`.
 
-Pri prvom pokretanju učitavaju se konfiguracija terminala Niš i demo podaci (tri naloga za utovar, jedan prijem FAME). Vozač se u čekaonici prijavljuje na **kiosku** (`/kiosk/`, videti „Kiosk za vozače"); u simulaciji se kartica bira na njegovom ekranu. Strana **Tok vozila** zamenjuje čitače kartica na terenu, a ume i ono što radi kiosk, pa se ceo tok može proći bez opreme.
+Pri prvom pokretanju učitavaju se izmišljen terminal i demo podaci (četiri naloga za utovar, od kojih jedan prelazi kvotu kupca, i jedan prijem FAME). Podaci su na engleskom; `Seed:Language` = `sr` ih pravi na srpskom. Vozač se u čekaonici prijavljuje na **kiosku** (`/kiosk/`, videti „Kiosk za vozače"); u simulaciji se kartica bira na njegovom ekranu. Strana **Tok vozila** zamenjuje čitače kartica na terenu, a ume i ono što radi kiosk, pa se ceo tok može proći bez opreme.
 
 ## Režim simulacije i produkcioni režim
 
@@ -117,9 +117,10 @@ Ekrani za istoriju izmena i merenja rezervoara nisu napravljeni; podaci su dostu
 
 Ekrani za operatere i administratore su u `src/Tms.Web` (React). Tok rada je prenet sa ranijih ekrana u običnom JavaScript-u, koji su uklonjeni; izgled je nov. Kiosk za vozače je posebna aplikacija (videti „Kiosk za vozače").
 
-- Ekrani: Pregled pretakališta, Nalozi, Red čekanja, Monitor za vozače, Zalihe i poravnanje, Porudžbine, Master podaci, Dnevnik, Korisnici i role (samo uz pravo upravljanja korisnicima).
+- Ekrani: Pregled pretakališta, Nalozi, Red čekanja, Termini, Monitor za vozače, Zalihe i poravnanje, Kvalitet robe, Roba po vlasniku, Porudžbine, Zahtevi za utovar, Kvote i kredit, Obračun usluga (uz pravo naplate), Izveštaji, Master podaci, Dnevnik, Istorija izmena, Podešavanja terminala (uz pravo na matične podatke), Korisnici i role (samo uz pravo upravljanja korisnicima).
 - Probni alati postoje samo u simulaciji: **Simulator** dok je bar jedan priključak simuliran, **Tok vozila** dok su simulirani uređaji na terenu (`FieldDevices`). Sa pravim uređajima Tok vozila ne postoji, jer bi ručno slao njihove događaje pravom sistemu.
-- Meni je u gornjoj traci: dnevni rad je uvek vidljiv, a ostalo je u grupama **Roba** (Zalihe i poravnanje, Porudžbine) i **Sistem** (Master podaci, Simulator, Dnevnik, Korisnici i role). Lozinka i odjava su pod imenom korisnika.
+- Meni je u gornjoj traci: dnevni rad je uvek vidljiv, a ostalo je u grupama **Roba** (Zalihe i poravnanje, Roba po vlasniku, Kvalitet robe, Porudžbine, Zahtevi za utovar, Kvote i kredit, Obračun usluga, Izveštaji) i **Sistem** (Master podaci, Simulator, Dnevnik, Istorija izmena, Podešavanja terminala, Korisnici i role). Lozinka i odjava su pod imenom korisnika.
+- **Jezik** (engleski ili srpski) bira se pri prijavi i pod imenom korisnika; pamti se u pregledaču. U kodu je tekst na srpskom i on je ključ: `t('Nalog')`, a engleski je u `src/i18n`. Poruke servisa se prevode po zaglavlju `Accept-Language` (`src/Tms.Application/Localization`). Testovi padaju ako nekom tekstu nedostaje prevod.
 - **Dve teme**, svetla i tamna, biraju se prekidačem u gornjoj traci. Izbor se pamti u pregledaču (po računaru i pregledaču, ne po korisniku). Monitor za vozače je taman u obe teme.
 - Pregled pretakališta je tabla sa redom po mestu. Uz ruku se ispisuje samo ono što odstupa (isključena) ili se dešava (točenje, komora koja po planu sledi); uobičajeno stanje se ne ispisuje. Pored table su vozila koja čekaju poziv i vozila koja su pozvana ili na ostrvima.
 - Na ekranu Nalozi se izabrani nalog otvara pored liste, a ne preko nje; može se raširiti preko liste. Lista i otvoren nalog se osvežavaju sami.
@@ -197,16 +198,78 @@ Rad na kiosku (potreban Node.js 22): `npm run dev` u `src/Tms.Kiosk` (kiosk na h
 ## Šta nije urađeno
 
 - Produkcioni adapteri za SAP i štampu – videti tabelu portova. OPC UA adapteri su napisani, ali nisu provereni nad automatikom terminala: adrese signala i redosled razmene sa računarom protoka čekaju spisak adresa (videti `docs/opc-ua.md`, „Poznata ograničenja”).
-- Kiosk za vozače: širi obim (izbor jezika, bezbednosno obaveštenje, položaj u redu i poziv, listić, preuzimanje dokumenata), čitač kartica preko automatike. Razlozi odbijanja stižu od servisa kao tekst na srpskom; za više jezika treba da stižu kao oznake. Kiosk je proveren u pregledaču Chrome sa simuliranim čitačem i sa čitačem oponašanim brzim kucanjem; nije proveren na stvarnom uređaju sa ekranom na dodir i pravim čitačem.
-- Ekrani za istoriju izmena i za merenja rezervoara kroz vreme (podaci postoje i dostupni su preko API-ja).
-- Bezbednost: ograničenje broja pokušaja prijave po adresi (sada samo po korisničkom imenu); ekran za pregled prijava i odjava (podaci su dostupni preko API-ja).
+- Kiosk za vozače: širi obim (bezbednosno obaveštenje, položaj u redu i poziv, listić, preuzimanje dokumenata), čitač kartica preko automatike. Kiosk je proveren u pregledaču Chrome sa simuliranim čitačem i sa čitačem oponašanim brzim kucanjem; nije proveren na stvarnom uređaju sa ekranom na dodir i pravim čitačem.
+- Bezbednost: ograničenje broja pokušaja prijave po adresi (sada samo po korisničkom imenu).
 - Instalacija na Windows Serveru po `docs/postavljanje-windows.md` nije isprobana na stvarnoj mašini.
 - Web ekrani su provereni u pregledaču Chrome, na širini 1280 i 1600, u režimu simulacije; ne i u drugim pregledačima, na malim ekranima ni u režimu produkcije.
 - Železnica: prijem železničkih naloga iz ERP-a, slanje rasporeda vagona po mestima u sistem automatike, prijava operatera karticom na terminalu kod vage. ARC kod.
-- Dokumenti o kvalitetu vezani za rezervoar (Dodatak A 5.6), automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
-- Izveštaji izvan dokumenata koji prate nalog; visoka dostupnost.
-- Iz procedure Aditiviranje: uslužno aditiviranje aditivom kupca. (Pregled izmena receptura unazad postoji kao istorija izmena proizvoda, bez posebnog ekrana.)
+- Automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
+- Rezervni server nije isproban na dva prava servera. Migracije su isprobane nad praznom bazom PostgreSQL (GitHub), ne nad bazom sa podacima iz ranije verzije.
+- Pregled izmena receptura unazad postoji kao istorija izmena proizvoda, bez posebnog ekrana.
 - Skenirane „Procedure rada" su pročitane prepoznavanjem teksta i upoređene sa poglavljem 3.7; nalazi su u `docs/poredjenje-sa-procedurama.md`. Nije svaka strana pregledana ručno.
+
+## Više vlasnika, naplata usluga i portal
+
+- **Zajednički rezervoar** prima robu više vlasnika. Otprema skida robu onoga čija je porudžbina („Vlasnik robe“); bez dovoljno zalihe vlasnika nalog ne ulazi u red, osim uz izuzetak sa razlogom. Prenos vlasništva menja čija je roba, a ne gde je. Razlika merenja deli se na vlasnike srazmerno zalihi.
+- **Obračun usluga** se pravi po ugovoru, za ceo mesec: pretovar, prijem, skladištenje, aditiviranje, aditiv terminala, zadržavanje, prenos vlasništva, mesečna naknada i razlika do ugovorenog prometa. Izdat obračun se ne menja, samo poništava uz razlog. Excel sadrži prilog sa pojedinačnim zapisima. Ovo je osnova za fakturu, a ne poreska faktura.
+- **Portal** koristi isti program. Korisnik kome je upisana kompanija vidi samo portal i samo podatke te kompanije, bez obzira na ulogu: stanje i promet, porudžbine, utovare, dokumente, termine, vozila i vozače, kvote i obračune. Zahtev za utovar postaje porudžbina tek kada ga terminal prihvati.
+- **Aditiv kupca**: pri prijemu aditiva se upisuje vlasnik; aditiv kupca se troši samo za njegovu robu i ne naplaćuje mu se.
+
+## Dnevni bilans i merila
+
+- **Zaključivanje dana.** Pola sata posle ponoći (po satu terminala) servis za svaki rezervoar poredi izmereno sa prometom i čuva rezultat (`DailyBalance`). Posle zastoja nadoknađuje najviše 31 dan. Razlika preko dozvoljene ide u dnevnik i čeka da neko upiše uzrok; pregledan dan se više ne menja.
+- **Dozvoljena razlika** je stalan broj litara i procenat prometa. Važi najuže pravilo: za rezervoar, za robu, opšte. Bez pravila: 300 L i 0,2 %.
+- **Uzroci.** Razlika se deli na grešku merila, prijem, prepumpavanje, robu koja je prošla a nije proknjižena, očekivano isparenje i ostatak bez objašnjenja. Zbir uzroka je uvek jednak razlici.
+- **Obrazac kroz dane** traži se od sedmog dana: da li razlika raste sa prometom jednog merila, sa prijemom, sa temperaturom ili je svakog dana ista.
+- **Zapremina rezervoara.** Podrazumeva se da je merač već svodi na 15 °C. Ako je ne svodi, `Tms:TankVolumeObserved=true` uključuje približno svođenje, samo za bilans.
+- **Merila.** Baždarenje računa faktor iz probnih točenja i menja ga u servisu; u računar protoka ga upisuje ovlašćeno lice. Merilo može da zaustavi točenje kada mu rok prođe (`BlockWhenExpired`, podrazumevano isključeno).
+
+## Obaveštenja, štampa i uvoz
+
+- **Obaveštenja.** Ko šta dobija zadaje se na ekranu „Obaveštenja i štampa": događaj, način (webhook ili e-pošta), adresa i, po želji, kompanija čiji se podaci šalju. Poruka se upiše u istoj transakciji, a šalje se posle nje; neuspelo slanje se ponavlja.
+- **Webhook** ide samo na https adrese (`Webhook:AllowHttp` je za probu). Potpis je HMAC-SHA256 nad vremenom i telom poruke, u zaglavlju `X-Tms-Signature`; `X-Tms-Delivery` je isti pri ponavljanju.
+- **E-pošta**: `Email:Host`, `Port`, `StartTls`, `From`, `Username`, `Password`. Lozinka ide u promenljivu okruženja, ne u fajl.
+- **Štampa**: štampači se upisuju na istom ekranu (`ipp://`, `ipps://` ili `tcp://` za štampač koji sam čita PDF).
+- **Uvoz iz tabele** prvo pokaže šta je novo, šta se menja i gde su greške, pa upisuje sve ili ništa.
+- **Prijava karticom** se uključuje sa `Security:SignIn:CardEnabled`. PIN se traži dok se izričito ne isključi.
+
+U simulaciji se ništa ne šalje van servisa. Pravi štampač, server za poštu i čitač kartica nisu isprobani.
+
+## Železnica, pristan i cevovod
+
+- **Raspored vagona** (`/vagoni`): mesta po kolosecima iz `Tms:RailTrackPlaces`. Servis predlaže raspored redom kojim vagoni stoje u kompoziciji.
+- **Nalozi za vagone iz ERP-a**: `POST /api/erp/rail-orders`. Vagoni i lokomotiva moraju biti upisani u TMS-u; kompozicija i porudžbina se prave po potrebi.
+- **Pristan** (`/pristan`): brodovi, vezovi, kontrolne liste i pristajanja. Tekst kontrolne liste unosi terminal; uz program ne stiže nijedna gotova lista iz zaštićenog vodiča.
+- **Vreme stajanja** teče od vezivanja ili od isteka roka po obaveštenju o spremnosti, šta pre nastupi. Zastoj ulazi u vreme onoliko koliko piše u ugovoru. Posle isteka se, ako je tako ugovoreno, odbija samo zastoj broda.
+- **Cevovod** (`/cevovod`): serije redom kojim stižu. Mešavina se prima u rezervoar sa drugom robom i vodi se kao njegova roba.
+- **Dozvoljene razlike**: za brod `Tms:BulkDeviationPercent`, za cevovod na samom cevovodu.
+- **Pravo**: `bulk.operate`. Količina se knjiži na kraju pretovara; do tada se na bilansu vidi kao neproknjižena.
+
+## Propisi: dozvole, akciza i poreklo biogoriva
+
+- **Dozvole i obuke** (`/dozvole`): terminal upiše šta traži od vozača, vozila i prevoznika, za koju robu i da li je obavezno. Bez obavezne dozvole nalog ne ulazi u red; proverava se pri prijavi i pri dodavanju u red, ne i ponovo na rampi. Prevoznik svoje rokove vidi na portalu.
+- **Pregled cisterne** po kontrolnoj listi (namena „cisterna", ekran Pristan) traži se pre pretakanja ako je uključen u Podešavanjima terminala. Ručni unos merenja ga ne traži.
+- **Akciza** (`/akciza`): porudžbina „u odloženom plaćanju akcize" daje dokument čim se roba utovari ili primi. Oznaku daje nadležni organ; veza sa tim sistemom ide iza porta `IExciseGateway`, a produkcioni adapter nije napisan (501), pa se oznaka upisuje ručno.
+- **Paket zemlje** određuje oblik oznake, jedinicu prijave i rok za izveštaj o prijemu u radnim danima (bez praznika). Stope i poreske oznake nisu u programu. Pre upotrebe paket treba da potvrdi carinski savetnik.
+- **Poreklo biogoriva** (`/biogorivo`): udeo biogoriva se upisuje na materijalu. Potvrda kupcu ne može biti veća od isporučenog ni od primljenih potvrda istog vlasnika; troše se najstarije. Ušteda emisije se računa prema 94 g CO2eq/MJ.
+- **Pravo**: `compliance.manage`.
+
+## Rad bez prekida
+
+Ekran `/neprekidnost`, postavljanje u `docs/postavljanje-windows.md`, odeljak „Rezervni server".
+
+- **Rezervni server** (`Availability`): oba servera imaju istu bazu i različit `Name`. Radi onaj koji drži zakup (`LeaseSeconds`, podrazumevano 15 s); drugi na svaki zahtev odgovara sa 503 i oznakom `STANDBY`, a `/health` vraća 200 samo na serveru koji radi. Server koji ne uspe da produži zakup sam staje pre njegovog isteka, a baza odbija transakcije iz prethodne smene, pa dva servera ne mogu da knjiže u isto vreme.
+- **Rad po papiru**: spisak otvorenih naloga se štampa sa ekrana ili ga servis upisuje u `Availability:OutageFolder` na `OutageMinutes`. Naknadni unos knjiži utovar u vreme sa listića i zatvara komore sa unetom količinom. Ne proverava da li se smelo točiti, jer je roba otišla; nalazi ostaju uz unos. Važi za utovar kamiona.
+- **Centar** (`Center`): isti program postavljen kao centar prima promet i stanje terminala. Terminal se javlja ključem sa pravom `center.node`, čiji je naziv oznaka terminala; taj ključ ne vidi ništa drugo. Nalog se šalje sa `POST /api/center/orders/{terminal}`, u obliku naloga iz ERP-a.
+- **Sastavni delovi**: `scripts/New-Sbom.ps1` pravi spisak paketa sa licencama; objava ga stavlja u paket i prekida se ako naiđe na GPL. Bezbednost je opisana u `docs/bezbednost.md`.
+
+## Kvalitet, kvote, termini i izveštaji
+
+- **Kvalitet robe.** Rezervoaru se može uključiti „Utovar tek kada je kvalitet robe odobren". Tada se iz njega ne toči dok uzorak nije odobren, ni posle prijema nove robe, ni posle isteka roka. Odbijena roba zaustavlja utovar i kada rezervoar odobrenje ne traži. Odobrenje van granica traži pravo premošćenja i razlog. Granice unosi korisnik; program ih ne propisuje.
+- **Fajlovi** (PDF, PNG, JPEG do 10 MB) stoje uz rezervoar, robu ili ispitivanje. Oni sa oznakom „ide uz otpremu" dodaju se dokumentima svakog naloga koji je točen iz tog rezervoara.
+- **Kvote i kredit** se proveravaju pre ulaska u red i računaju utovareno i rezervisano. Prekoračenje dozvoljava samo korisnik sa pravom `credit.manage`, uz razlog, i samo za iznos koji je tada video. Na kiosku vozač dobija opštu poruku, bez podataka o kupcu. Dugovanje šalje ERP (`POST /api/erp/credit`) ili se unosi ručno. Cena se unosi na porudžbini; bez nje provera kredita samo upozorava.
+- **Termini** nastaju po rasporedu, po satu terminala. Može se tražiti da vozilo ima termin (Podešavanja terminala).
+- **Izveštaji**: 21 izveštaja, na ekranu i u Excelu.
 
 ## Skladište podataka
 
@@ -220,7 +283,7 @@ ConnectionStrings__Tms=Host=localhost;Database=tms;Username=tms;Password=...
 (ili ista podešavanja u `appsettings.Production.json`). Servis pri pokretanju čeka bazu koja se još nije javila (najviše `Persistence:StartupWaitSeconds` sekundi, podrazumevano 120), pa sme da krene pre PostgreSQL-a; HTTP otvara tek kada je baza pripremljena. Tabele se prave pri pokretanju, primenom migracija; to se isključuje sa `Persistence:AutoMigrate=false`, a migracije se tada primenjuju ručno:
 
 ```
-dotnet tool install --global dotnet-ef --version 8.0.11
+dotnet tool install --global dotnet-ef --version 10.0.16
 dotnet ef database update --project src/Tms.Infrastructure --startup-project src/Tms.Api
 ```
 
@@ -237,6 +300,6 @@ Poznata ograničenja:
 - Poruka u ERP može stići više puta (nikada nijednom); primalac mora da odbaci duplikat po oznaci poruke.
 - Odobrenje se šalje računaru protoka pre potvrde transakcije. Ako potvrda ne uspe, na uređaju ostaje odobrenje bez zapisa u bazi. Merni listić za takvo točenje se ne knjiži, samo se upisuje u dnevnik („merni listić bez otvorenog odobrenja"), a količinu operater unosi ručnom transakcijom. Obrnut slučaj (servis ugašen tokom točenja) se pri pokretanju prepoznaje i odobrenje se zatvara.
 - Odgovor klijentu se piše pre potvrde transakcije, pa se greška pri samoj potvrdi vidi u dnevniku servisa, ne u odgovoru.
-- Operacije se i dalje izvršavaju jedna po jedna, pa sme da radi samo jedan primerak servisa nad istom bazom. Verzija zapisa sprečava da drugi proces neprimetno prepiše red, ali ne čini rad sa dva primerka podržanim.
+- Operacije se i dalje izvršavaju jedna po jedna, pa u svakom trenutku sme da radi samo jedan primerak servisa nad istom bazom; drugi sme da postoji samo kao rezervni (`Availability:Standby`). Verzija zapisa sprečava da drugi proces neprimetno prepiše red, ali ne čini rad sa dva primerka podržanim.
 
 **Memorija** (za isprobavanje i testove). Izmene važe odmah i ne vraćaju se unazad ako operacija pukne na pola. Snimak u fajl se uključuje podešavanjem `Persistence:SnapshotFile`.

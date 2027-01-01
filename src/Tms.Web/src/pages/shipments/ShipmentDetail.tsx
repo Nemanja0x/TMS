@@ -3,10 +3,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Loader, Modal, NativeSelect, Tabs } from '@mantine/core'
 import { Navigate, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { api } from '../../api/client'
-import type { ErpPosting, LogEntry, RailSummary, Segment, ShipmentDetail, ShipmentStatus, TankMeasurement, Transaction } from '../../api/types'
+import type { ErpPosting, LogEntry, PrinterDevice, RailSummary, Segment, ShipmentDetail, ShipmentStatus, TankMeasurement, Transaction } from '../../api/types'
+import { useAuth } from '../../auth/context'
 import { ActionButton } from '../../components/ActionButton'
 import { DataTable } from '../../components/DataTable'
+import { ReadinessPanel } from '../../components/ReadinessPanel'
 import { Pill, StatusPill } from '../../components/Pill'
+import { t } from '../../i18n'
 import { dt, fmt, statusLabel } from '../../lib/format'
 import { byId, goodsName, nm, useLookups } from '../../lib/lookups'
 import { ask } from '../../lib/prompts'
@@ -14,6 +17,7 @@ import { useRun } from '../../lib/useRun'
 import { useRunWithOverride } from '../../lib/useRunWithOverride'
 import { DeviationText } from './DeviationText'
 import { LIVE } from '../../lib/live'
+import { LiftingPanel } from './LiftingPanel'
 import { RailPanel } from './RailPanel'
 import { SHIPMENT_TABS } from './tabs'
 
@@ -67,23 +71,23 @@ function ShipmentDetailPanel({ id, onClose }: { id: number; onClose: () => void 
     if (type && type !== listed) setParams({ vrsta: type }, { replace: true })
   }, [type, listed, setParams])
   return (
-    <section className="card detail" aria-label={s ? `Nalog ${s.number}` : 'Nalog'}>
+    <section className="card detail" aria-label={s ? t('Nalog {number}', { number: s.number }) : t('Nalog')}>
       <div className="detail-head">
-        <h2>{s ? s.number : 'Nalog'}</h2>
+        <h2>{s ? s.number : t('Nalog')}</h2>
         {s && <StatusPill status={s.status} />}
         {s && <span className="muted">{SHIPMENT_TABS.find(([key]) => key === s.type)?.[1]}</span>}
         <div className="detail-tools">
           {/* Široke tabele (vagoni, segmenti) ne staju pored liste na manjem ekranu; nalog se tada raširi preko nje. */}
-          <button type="button" className="icon-btn expand-btn" aria-pressed={wide} aria-label="Raširi nalog preko liste" title={wide ? 'Prikaži listu' : 'Raširi nalog preko liste'} onClick={() => setWide(!wide)}>
+          <button type="button" className="icon-btn expand-btn" aria-pressed={wide} aria-label={t('Raširi nalog preko liste')} title={wide ? t('Prikaži listu') : t('Raširi nalog preko liste')} onClick={() => setWide(!wide)}>
             <ExpandIcon />
           </button>
-          <button type="button" className="icon-btn" aria-label="Zatvori nalog" title="Zatvori nalog" onClick={onClose}>
+          <button type="button" className="icon-btn" aria-label={t('Zatvori nalog')} title={t('Zatvori nalog')} onClick={onClose}>
             <CloseIcon />
           </button>
         </div>
       </div>
       {/* Posle prvog čitanja uvek se crta poslednje stanje; neuspelo osvežavanje ne prazni nalog. */}
-      {detail.data ? <ShipmentDetailBody d={detail.data} onClose={onClose} /> : detail.isPending ? <Loader size="sm" /> : <>Greška pri učitavanju: {detail.error.message}</>}
+      {detail.data ? <ShipmentDetailBody d={detail.data} onClose={onClose} /> : detail.isPending ? <Loader size="sm" /> : <>{t('Greška pri učitavanju: {error}', { error: detail.error.message })}</>}
     </section>
   )
 }
@@ -94,14 +98,14 @@ export function ShipmentDetailModal({ id, onClose }: { id: number; onClose: () =
   const detail = useShipmentDetail(id)
   const title = detail.data ? (
     <>
-      Nalog {detail.data.shipment.number} <StatusPill status={detail.data.shipment.status} />
+      {t('Nalog {number}', { number: detail.data.shipment.number })} <StatusPill status={detail.data.shipment.status} />
     </>
   ) : (
-    'Nalog'
+    t('Nalog')
   )
   return (
     <Modal opened onClose={onClose} size={1280} title={title} yOffset={40}>
-      {detail.data ? <ShipmentDetailBody d={detail.data} onClose={onClose} /> : detail.isPending ? <Loader size="sm" /> : <>Greška pri učitavanju: {detail.error.message}</>}
+      {detail.data ? <ShipmentDetailBody d={detail.data} onClose={onClose} /> : detail.isPending ? <Loader size="sm" /> : <>{t('Greška pri učitavanju: {error}', { error: detail.error.message })}</>}
     </Modal>
   )
 }
@@ -123,6 +127,8 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
   const run = useRun()
   const queryClient = useQueryClient()
   const runWithOverride = useRunWithOverride()
+  const { can } = useAuth()
+  const printers = useQuery({ queryKey: ['printers'], queryFn: () => api<PrinterDevice[]>('GET', '/printers'), enabled: d.documents.length > 0 })
   const s = d.shipment
   const id = s.id
   const isRail = s.type === 'RailLoading' || s.type === 'RailReceipt'
@@ -135,29 +141,29 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
 
   const post = (path: string, body?: unknown) => () => api('POST', path, body)
   const open = s.status === 'Created' || s.status === 'PartiallyLoaded'
-  const manual = (MANUAL[s.status] ?? []).filter((t) => s.type === 'TruckLoading' || (t !== 'Processed' && s.status !== 'Processed'))
+  const manual = (MANUAL[s.status] ?? []).filter((next) => s.type === 'TruckLoading' || (next !== 'Processed' && s.status !== 'Processed'))
   const unloadArms = L.arms.filter((a) => byId(L.bays, a.bayId)?.kind === 'TruckUnloading')
 
   const enterDetails = async () => {
-    const number = await ask(s.type === 'Return' ? 'Interni broj povraćaja:' : 'Interni broj prijema:', s.internalNumber || '')
+    const number = await ask(s.type === 'Return' ? t('Interni broj povraćaja:') : t('Interni broj prijema:'), s.internalNumber || '')
     if (number === null) return
-    const leader = (await ask('VSPO (vođa smene):', s.shiftLeader || '')) ?? ''
+    const leader = (await ask(t('VSPO (vođa smene):'), s.shiftLeader || '')) ?? ''
     await run(post(`/receipts/${id}/details`, { internalNumber: number, shiftLeader: leader, grossKg: s.grossWeighedKg, tareKg: s.tareWeighedKg }))
   }
   // Istovar može biti blokiran (npr. rezervoar nije spreman); operater sa pravom premošćenja unosi razlog i nastavlja.
   const startUnloading = (segment: Segment, armId: number) =>
-    runWithOverride((overrideReason) => api('POST', `/receipts/${id}/start`, { segmentNumber: segment.number, armId, tankId: segment.tankId, overrideReason }), 'Istovar pokrenut.', 'Blokada premošćena; istovar pokrenut.')
+    runWithOverride((overrideReason) => api('POST', `/receipts/${id}/start`, { segmentNumber: segment.number, armId, tankId: segment.tankId, overrideReason }), t('Istovar pokrenut.'), t('Blokada premošćena; istovar pokrenut.'))
   const enterWeights = async () => {
-    const gross = await ask('BRUTO kg:', s.grossWeighedKg ?? '')
+    const gross = await ask(t('BRUTO kg:'), s.grossWeighedKg ?? '')
     if (gross === null) return
-    const tare = await ask('TARA kg:', s.tareWeighedKg ?? '')
+    const tare = await ask(t('TARA kg:'), s.tareWeighedKg ?? '')
     if (tare === null) return
     await run(post(`/receipts/${id}/details`, { grossKg: gross === '' ? null : Number(gross), tareKg: tare === '' ? null : Number(tare) }))
   }
   const postByClaim = async () => {
-    const volume = await ask('Zapremina L15 za knjiženje:')
+    const volume = await ask(t('Zapremina L15 za knjiženje:'))
     if (!volume) return
-    const mass = await ask('Masa kg za knjiženje:')
+    const mass = await ask(t('Masa kg za knjiženje:'))
     if (!mass) return
     await run(post(`/receipts/${id}/post`, { mode: 'Claim', volumeL15: Number(volume), massKg: Number(mass) }))
   }
@@ -166,16 +172,16 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
   if (isLoad && !isRail && open && !d.queue)
     actions.push(
       <ActionButton key="enqueue" primary onClick={() => run(post(`/shipments/${id}/enqueue`, { priority: false }))}>
-        Dodaj u red
+        {t('Dodaj u red')}
       </ActionButton>,
       <ActionButton key="enqueue-priority" onClick={() => run(post(`/shipments/${id}/enqueue`, { priority: true }))}>
-        Dodaj prioritetno
+        {t('Dodaj prioritetno')}
       </ActionButton>,
     )
   if (!isLoad && !isRail && open) {
     actions.push(
       <ActionButton key="details" onClick={enterDetails}>
-        Unesi interni broj i VSPO
+        {t('Unesi interni broj i VSPO')}
       </ActionButton>,
     )
     for (const segment of s.segments.filter((x) => x.status !== 'Done')) {
@@ -183,8 +189,8 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
       const chosen = armChoice[segment.number] ?? String(options[0]?.id ?? '')
       actions.push(
         <span key={`unload-${segment.number}`} className="row">
-          <NativeSelect aria-label={`Ruka za istovar, segment ${segment.number}`} value={chosen} onChange={(e) => setArmChoice({ ...armChoice, [segment.number]: e.currentTarget.value })} data={options.map((a) => ({ value: String(a.id), label: a.name }))} />
-          <ActionButton primary onClick={() => startUnloading(segment, Number(chosen))}>{`Pokreni istovar (segment ${segment.number})`}</ActionButton>
+          <NativeSelect aria-label={t('Ruka za istovar, segment {segment}', { segment: segment.number })} value={chosen} onChange={(e) => setArmChoice({ ...armChoice, [segment.number]: e.currentTarget.value })} data={options.map((a) => ({ value: String(a.id), label: a.name }))} />
+          <ActionButton primary onClick={() => startUnloading(segment, Number(chosen))}>{t('Pokreni istovar (segment {segment})', { segment: segment.number })}</ActionButton>
         </span>,
       )
     }
@@ -192,37 +198,37 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
   if (!isLoad && !isRail && (s.status === 'Loaded' || s.status === 'PartiallyLoaded'))
     actions.push(
       <ActionButton key="final" onClick={() => run(post(`/receipts/${id}/final-measurement`))}>
-        Preuzmi završne mere rezervoara
+        {t('Preuzmi završne mere rezervoara')}
       </ActionButton>,
     )
   if (s.type === 'TruckReceipt' && s.status === 'Loaded')
     actions.push(
       <ActionButton key="weights" onClick={enterWeights}>
-        Unesi vagu (bruto/tara)
+        {t('Unesi vagu (bruto/tara)')}
       </ActionButton>,
       <ActionButton key="post" primary onClick={() => run(post(`/receipts/${id}/post`, { mode: 'Declared' }))}>
-        Knjiži po deklarisanoj količini
+        {t('Knjiži po deklarisanoj količini')}
       </ActionButton>,
       <ActionButton key="post-no-erp" onClick={() => run(post(`/receipts/${id}/post`, { mode: 'Declared', skipErp: true }))}>
-        Knjiži bez slanja u ERP
+        {t('Knjiži bez slanja u ERP')}
       </ActionButton>,
       <ActionButton key="post-claim" onClick={postByClaim}>
-        Knjiži po reklamaciji
+        {t('Knjiži po reklamaciji')}
       </ActionButton>,
     )
   if (s.type === 'Return' && s.status === 'Loaded') {
     actions.push(
       <ActionButton key="settle-reverse" primary onClick={() => run(post(`/returns/${id}/settle`, { reverseStock: true, requeueOriginal: false }))}>
-        Zaključi: storno razduženja
+        {t('Zaključi: storno razduženja')}
       </ActionButton>,
       <ActionButton key="settle-keep" onClick={() => run(post(`/returns/${id}/settle`, { reverseStock: false, requeueOriginal: false }))}>
-        Zaključi: bez promene stanja
+        {t('Zaključi: bez promene stanja')}
       </ActionButton>,
     )
     if (s.originalShipmentId)
       actions.push(
         <ActionButton key="settle-requeue" onClick={() => run(post(`/returns/${id}/settle`, { reverseStock: true, requeueOriginal: true }))}>
-          Storno + ponovni utovar po prioritetu
+          {t('Storno + ponovni utovar po prioritetu')}
         </ActionButton>,
       )
   }
@@ -231,44 +237,46 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
     s.posting === 'NotPosted'
       ? s.type === 'Return' && s.status === 'Processed'
         ? s.stockReversed
-          ? 'storno razduženja'
-          : 'bez promene stanja'
+          ? t('storno razduženja')
+          : t('bez promene stanja')
         : '–'
-      : `${s.posting === 'Claim' ? 'reklamacija' : 'deklarisano'} · ${fmt(s.bookedVolumeL15)} L15 · ${fmt(s.bookedMassKg)} kg`
+      : `${s.posting === 'Claim' ? t('reklamacija') : t('deklarisano')} · ${fmt(s.bookedVolumeL15)} L15 · ${fmt(s.bookedMassKg)} kg`
   const facts: [label: string, value: ReactNode][] = [
-    ['Vozilo / vozač', `${d.registration} · ${d.driver}`],
-    ['Prevoznik', d.carrier],
-    ['ERP broj', s.externalId || '–'],
+    [t('Vozilo / vozač'), `${d.registration} · ${d.driver}`],
+    [t('Prevoznik'), d.carrier],
+    [t('ERP broj'), s.externalId || '–'],
   ]
   if (d.queue)
     facts.push([
-      'Red čekanja',
+      t('Red čekanja'),
       <>
-        red. br. {d.queue.queueNumber} · <StatusPill status={d.queue.status} />
-        {d.queue.bayId ? ` · ostrvo ${nm(L.bays, d.queue.bayId)}` : ''}
+        {t('red. br. {number}', { number: d.queue.queueNumber })} · <StatusPill status={d.queue.status} />
+        {d.queue.bayId ? ` · ${t('ostrvo {bay}', { bay: nm(L.bays, d.queue.bayId) })}` : ''}
       </>,
     ])
   if (!isLoad) {
-    facts.push(['Interni broj', s.internalNumber || '–'], ['Početne mere', measurement(s.startMeasurement)], ['Završne mere', measurement(s.endMeasurement)], ['Kontrolna količina', d.controlQuantityL === null ? '–' : fmt(d.controlQuantityL) + ' L'])
+    facts.push([t('Interni broj'), s.internalNumber || '–'], [t('Početne mere'), measurement(s.startMeasurement)], [t('Završne mere'), measurement(s.endMeasurement)], [t('Kontrolna količina'), d.controlQuantityL === null ? '–' : fmt(d.controlQuantityL) + ' L'])
     if (d.comparison)
       facts.push([
-        'Merilo / deklarisano',
+        t('Merilo / deklarisano'),
         <>
           <DeviationText d={d.comparison.meter} />
-          {` · dozvoljeno ${fmt(d.comparison.allowedL15, 1)} L15 (${d.comparison.allowedPercent} %)`}
+          {` · ${t('dozvoljeno {quantity} L15 ({percent} %)', { quantity: fmt(d.comparison.allowedL15, 1), percent: d.comparison.allowedPercent })}`}
         </>,
       ])
-    facts.push(['Knjiženje', posting])
+    facts.push([t('Knjiženje'), posting])
   }
-  if (s.note) facts.push(['Napomena', s.note])
+  if (s.note) facts.push([t('Napomena'), s.note])
 
   const segments = [...s.segments].sort((a, b) => a.compartmentNo - b.compartmentNo || a.number - b.number)
-  const sublots = (t: Transaction) => t.draws.map((x) => `#${x.sublotId}: ${fmt(x.quantity, 1)}`).join('; ') + (t.unassigned.length ? ' · NEDODELJENO' : '') || (t.createdSublotId ? `novi #${t.createdSublotId}` : '–')
-  const remarks = (t: Transaction) => [t.manual ? 'ručni unos' : null, t.measurementValid ? null : 'merenje nevalidno', t.completedNormally ? null : 'prekinuto', t.reversed ? 'PONIŠTENA' : null].filter(Boolean).join(', ') || '–'
+  const sublots = (tx: Transaction) => tx.draws.map((x) => `#${x.sublotId}: ${fmt(x.quantity, 1)}`).join('; ') + (tx.unassigned.length ? ` · ${t('NEDODELJENO')}` : '') || (tx.createdSublotId ? t('novi #{id}', { id: tx.createdSublotId }) : '–')
+  const remarks = (tx: Transaction) => [tx.manual ? t('ručni unos') : null, tx.measurementValid ? null : t('merenje nevalidno'), tx.completedNormally ? null : t('prekinuto'), tx.reversed ? t('PONIŠTENA') : null].filter(Boolean).join(', ') || '–'
 
   return (
     <div>
       {s.errorText && <Pill tone="bad">{s.errorText}</Pill>}
+      {isLoad && open && !d.queue && <LiftingPanel id={id} />}
+      {!isRail && !settled && <ReadinessPanel id={id} open={!settled} />}
       <dl className="facts">
         {facts.map(([label, value]) => (
           <div key={label}>
@@ -279,7 +287,7 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
       </dl>
       <div className="row detail-actions">
         {actions}
-        {manual.length > 0 && <span className="muted">Ručno u status:</span>}
+        {manual.length > 0 && <span className="muted">{t('Ručno u status:')}</span>}
         {manual.map((status) => (
           <ActionButton key={status} small onClick={() => run(post(`/shipments/${id}/status`, { status }))}>
             {statusLabel(status)}
@@ -299,18 +307,18 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
               })
             }
           >
-            Obriši
+            {t('Obriši')}
           </ActionButton>
         )}
       </div>
-      {isRail && (rail.isPending ? <Loader size="sm" /> : rail.isError ? <div className="empty">Greška pri učitavanju: {rail.error.message}</div> : <RailPanel shipment={s} rail={rail.data} />)}
+      {isRail && (rail.isPending ? <Loader size="sm" /> : rail.isError ? <div className="empty">{t('Greška pri učitavanju: {error}', { error: rail.error.message })}</div> : <RailPanel shipment={s} rail={rail.data} />)}
       <Tabs defaultValue="segments" className="detail-tabs">
         <Tabs.List>
-          <Tabs.Tab value="segments">Segmenti</Tabs.Tab>
-          <Tabs.Tab value="transactions">Transakcije ({d.transactions.length})</Tabs.Tab>
-          <Tabs.Tab value="documents">Dokumenti ({d.documents.length})</Tabs.Tab>
-          {d.erp.length > 0 && <Tabs.Tab value="erp">ERP poruke ({d.erp.length})</Tabs.Tab>}
-          <Tabs.Tab value="log">Dnevnik naloga</Tabs.Tab>
+          <Tabs.Tab value="segments">{t('Segmenti')}</Tabs.Tab>
+          <Tabs.Tab value="transactions">{t('Transakcije ({count})', { count: d.transactions.length })}</Tabs.Tab>
+          <Tabs.Tab value="documents">{t('Dokumenti ({count})', { count: d.documents.length })}</Tabs.Tab>
+          {d.erp.length > 0 && <Tabs.Tab value="erp">{t('ERP poruke ({count})', { count: d.erp.length })}</Tabs.Tab>}
+          <Tabs.Tab value="log">{t('Dnevnik naloga')}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="segments" className="detail-panel">
       <DataTable<Segment>
@@ -318,42 +326,42 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
         rowKey={(x) => x.number}
         rowClass={(x) => (x.isControl ? 'control' : undefined)}
         columns={[
-          { title: 'Br.', render: (x) => x.number + (x.isControl ? ' (kontrolni)' : '') },
-          { title: 'Komora', render: (x) => x.compartmentNo },
-          { title: 'Roba', render: (x) => goodsName(L, x) },
-          { title: isLoad ? 'Kupac' : 'Dobavljač', render: (x) => (x.isControl ? '–' : nm(L.companies, x.partnerId) + (x.exactQuantity ? ' · VIP' : '')) },
-          { title: 'Naručeno L15', num: true, render: (x) => fmt(x.orderedQuantity) },
-          { title: 'Realizovano L15', num: true, render: (x) => fmt(x.loadedQuantity) },
-          { title: 'Masa kg', num: true, render: (x) => fmt(x.loadedMassKg) },
-          { title: 'Ruka / mesto', render: (x) => (x.armId ? nm(L.arms, x.armId) : '–') },
-          { title: 'Rezervoar', render: (x) => (x.tankId ? nm(L.tanks, x.tankId) : '–') },
-          { title: 'Status', render: (x) => <StatusPill status={x.status} /> },
+          { title: t('Br.'), render: (x) => (x.isControl ? t('{number} (kontrolni)', { number: x.number }) : x.number) },
+          { title: t('Komora'), render: (x) => x.compartmentNo },
+          { title: t('Roba'), render: (x) => goodsName(L, x) },
+          { title: isLoad ? t('Kupac') : t('Dobavljač'), render: (x) => (x.isControl ? '–' : nm(L.companies, x.partnerId) + (x.exactQuantity ? ' · VIP' : '')) },
+          { title: t('Naručeno L15'), num: true, render: (x) => fmt(x.orderedQuantity) },
+          { title: t('Realizovano L15'), num: true, render: (x) => fmt(x.loadedQuantity) },
+          { title: t('Masa kg'), num: true, render: (x) => fmt(x.loadedMassKg) },
+          { title: t('Ruka / mesto'), render: (x) => (x.armId ? nm(L.arms, x.armId) : '–') },
+          { title: t('Rezervoar'), render: (x) => (x.tankId ? nm(L.tanks, x.tankId) : '–') },
+          { title: t('Status'), render: (x) => <StatusPill status={x.status} /> },
         ]}
       />
         </Tabs.Panel>
         <Tabs.Panel value="transactions" className="detail-panel">
       <DataTable<Transaction>
         rows={d.transactions}
-        rowKey={(t) => t.id}
-        rowClass={(t) => (t.reversed ? 'dim' : undefined)}
+        rowKey={(tx) => tx.id}
+        rowClass={(tx) => (tx.reversed ? 'dim' : undefined)}
         columns={[
-          { title: 'Referenca', render: (t) => t.reference },
-          { title: 'Seg.', render: (t) => t.segmentNumber },
-          { title: 'L15', num: true, render: (t) => fmt(t.netVolumeL15) },
-          { title: 'L', num: true, render: (t) => fmt(t.grossVolumeL) },
-          { title: 'kg', num: true, render: (t) => fmt(t.massKg) },
-          { title: '°C', num: true, render: (t) => fmt(t.temperatureC, 1) },
-          { title: 'Kraj', render: (t) => dt(t.endedUtc) },
-          { title: 'Sublot', render: sublots },
-          { title: 'Napomena', render: remarks },
+          { title: t('Referenca'), render: (tx) => tx.reference },
+          { title: t('Seg.'), render: (tx) => tx.segmentNumber },
+          { title: 'L15', num: true, render: (tx) => fmt(tx.netVolumeL15) },
+          { title: 'L', num: true, render: (tx) => fmt(tx.grossVolumeL) },
+          { title: 'kg', num: true, render: (tx) => fmt(tx.massKg) },
+          { title: '°C', num: true, render: (tx) => fmt(tx.temperatureC, 1) },
+          { title: t('Kraj'), render: (tx) => dt(tx.endedUtc) },
+          { title: t('Sublot'), render: sublots },
+          { title: t('Napomena'), render: remarks },
           {
             title: '',
-            render: (t) =>
-              t.reversed || s.status === 'Processed' ? (
+            render: (tx) =>
+              tx.reversed || s.status === 'Processed' ? (
                 ''
               ) : (
-                <ActionButton small danger onClick={() => run(() => api('DELETE', '/transactions/' + t.id))}>
-                  Poništi
+                <ActionButton small danger onClick={() => run(() => api('DELETE', '/transactions/' + tx.id))}>
+                  {t('Poništi')}
                 </ActionButton>
               ),
           },
@@ -364,13 +372,19 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
       {d.documents.length > 0 ? (
         <div className="row">
           {d.documents.map((x) => (
-            <Button key={x.id} component="a" href={`/api/documents/${x.id}/html`} target="_blank" rel="noopener">
-              {x.title + (x.printed ? ' ✓' : '')}
-            </Button>
+            <div key={x.id} className="row">
+              <Button component="a" href={`/api/documents/${x.id}/html`} target="_blank" rel="noopener">
+                {x.title + (x.printed ? ' ✓' : '')}
+              </Button>
+              {!x.attachmentId && <a href={`/api/documents/${x.id}/pdf`} target="_blank" rel="noopener" aria-label={t('{title} u PDF-u', { title: x.title })}>PDF</a>}
+              {!x.attachmentId && (can('loading.operate') || can('receipts.operate')) && printers.data?.filter((p) => p.active).map((p) => (
+                <ActionButton key={p.id} small onClick={() => run(() => api('POST', `/documents/${x.id}/print`, { printerId: p.id }), t('Poslato na štampu.'))}>{t('Štampaj: {printer}', { printer: p.name })}</ActionButton>
+              ))}
+            </div>
           ))}
         </div>
       ) : (
-        <div className="empty">Nema dokumenata.</div>
+        <div className="empty">{t('Nema dokumenata.')}</div>
       )}
         </Tabs.Panel>
         {d.erp.length > 0 && (
@@ -379,15 +393,15 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
             rows={d.erp}
             rowKey={(p) => p.id}
             columns={[
-              { title: 'Vrsta', render: (p) => p.kind },
-              { title: 'Status', render: (p) => <StatusPill status={p.status} /> },
-              { title: 'Greška', render: (p) => p.error || '–' },
+              { title: t('Vrsta'), render: (p) => p.kind },
+              { title: t('Status'), render: (p) => <StatusPill status={p.status} /> },
+              { title: t('Greška'), render: (p) => p.error || '–' },
               {
                 title: '',
                 render: (p) =>
                   p.status === 'Failed' ? (
                     <ActionButton small onClick={() => run(post(`/erp/postings/${p.id}/retry`))}>
-                      Pošalji ponovo
+                      {t('Pošalji ponovo')}
                     </ActionButton>
                   ) : (
                     ''
@@ -402,9 +416,9 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
         rows={d.log}
         rowKey={(l) => l.id}
         columns={[
-          { title: 'Vreme', render: (l) => dt(l.atUtc) },
-          { title: 'Događaj', render: (l) => l.message },
-          { title: 'Operater', render: (l) => l.operator || '–' },
+          { title: t('Vreme'), render: (l) => dt(l.atUtc) },
+          { title: t('Događaj'), render: (l) => l.message },
+          { title: t('Operater'), render: (l) => l.operator || '–' },
         ]}
       />
         </Tabs.Panel>

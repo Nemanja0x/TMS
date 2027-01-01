@@ -8,8 +8,9 @@ public class ShipmentService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir;
     private readonly OrderService _orders; private readonly StockService _stock; private readonly ErpOutbox _erp; private readonly Audit _audit;
-    public ShipmentService(ITmsStore store, Journal journal, Directory dir, OrderService orders, StockService stock, ErpOutbox erp, Audit audit)
-    { _store = store; _journal = journal; _dir = dir; _orders = orders; _stock = stock; _erp = erp; _audit = audit; }
+    private readonly OutboundService _outbound;
+    public ShipmentService(ITmsStore store, Journal journal, Directory dir, OrderService orders, StockService stock, ErpOutbox erp, Audit audit, OutboundService outbound)
+    { _outbound = outbound; _store = store; _journal = journal; _dir = dir; _orders = orders; _stock = stock; _erp = erp; _audit = audit; }
 
     public int TransactionCount(int shipmentId) => _store.Set<Transaction>().Count(t => t.ShipmentId == shipmentId && !t.Reversed);
     public bool InOpenQueue(int shipmentId) => _store.Set<QueueEntry>().Any(e => e.ShipmentId == shipmentId && e.Status != QueueStatus.Completed && e.Status != QueueStatus.Removed && e.Status != QueueStatus.TimedOut);
@@ -159,6 +160,8 @@ public class ShipmentService
             if (s.Type != ShipmentType.TruckLoading && _store.Find<Tank>(seg.TankId) is { } tank && seg.MaterialId is not null && tank.MaterialId != seg.MaterialId)
                 errors.Add($"{label}: rezervoar {tank.Name} sadrži drugu robu ({_dir.Name<Material>(tank.MaterialId)}).");
         }
+        foreach (var seg in s.Segments.Where(_ => s.Type is ShipmentType.TruckReceipt or ShipmentType.RailReceipt))
+            if (_store.Find<Order>(seg.OrderId)?.StockOwnerId is { } owner && _store.Find<Tank>(seg.TankId) is { } target && _stock.Refuses(target, owner) is { } refusal) errors.Add($"Segment {seg.Number}: {refusal}");
         if (s.Type == ShipmentType.Return && s.Segments.Count != 1) errors.Add("Nalog za povraćaj ima tačno jedan segment.");
 
         // Količina po porudžbini: zbir na otvorenim nalozima ne sme preći naručeno (osim kod ugovornih porudžbina).
@@ -226,6 +229,7 @@ public class ShipmentService
             // Utrošak osnovnog derivata i aditiva po materijalu (procedura Aditiviranje, korak 04).
             consumption = txs.SelectMany(t => t.Draws).GroupBy(d => d.MaterialId).Select(g => new { material = _store.Find<Material>(g.Key)?.Code, quantityL = g.Sum(d => d.Quantity) })
         }, ct);
+        _outbound.Shipment(NotificationKind.ShipmentCompleted, s);
     }
 
     /// <summary>Upisuje izmerenu količinu u segment; kod kontrolnog segmenta raspoređuje je na originalne naloge.</summary>

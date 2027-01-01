@@ -46,6 +46,7 @@ export function openScreen(routes: ReactNode, { path, lookups = {}, simulation =
     state: { status: 'ready', me },
     system: { name: 'TMS', version: 'test', ports: { FieldDevices: fieldDevices }, simulation },
     login: async () => {},
+    loginCard: async () => {},
     logout: async () => {},
     reload: async () => {},
     can: (permission) => permissions.includes(permission),

@@ -18,7 +18,7 @@ describe('api', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/shipments')
     expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin', body: '{"type":"TruckLoading"}' })
-    expect(init?.headers).toMatchObject({ 'X-Tms-Client': 'web', 'Content-Type': 'application/json' })
+    expect(init?.headers).toMatchObject({ 'X-Tms-Client': 'web', 'Accept-Language': 'sr', 'Content-Type': 'application/json' })
   })
   it('zahtev bez tela ne šalje telo', async () => {
     const fetchMock = respond(200, [])

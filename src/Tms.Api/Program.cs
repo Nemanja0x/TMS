@@ -3,10 +3,12 @@ using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.StaticFiles;
 using Tms.Api;
 using Tms.Application;
+using Tms.Application.Localization;
 using Tms.Domain;
 using Tms.Infrastructure;
 using Tms.Infrastructure.Production;
@@ -43,7 +45,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddTmsApplication();
 builder.Services.AddTmsInfrastructure(builder.Configuration);
 // Priprema skladišta (migracije baze, početni podaci, prvi administrator) radi pri pokretanju, pre otvaranja HTTP-a; videti StartupInitializer.
-builder.Services.AddHostedService<StartupInitializer>();
+builder.Services.AddSingleton<IActivation, StartupInitializer>();
+// Ključ kojim se potpisuje kolačić prijave: na zajedničkom folderu prijave važe i posle prelaska na rezervni server.
+if (builder.Configuration["Security:KeysFolder"] is { Length: > 0 } keys) builder.Services.AddDataProtection().SetApplicationName("TMS").PersistKeysToFileSystem(new DirectoryInfo(keys));
 
 var app = builder.Build();
 var modes = app.Services.GetRequiredService<IntegrationModes>();
@@ -85,6 +89,7 @@ app.UseAuthentication();
 app.Use(async (ctx, next) =>
 {
     if (!ctx.Request.Path.StartsWithSegments("/api")) { await next(); return; }
+    if (!ctx.RequestServices.GetRequiredService<NodeState>().Serving) { var refused = NodeState.Refused(); await Fail(ctx, refused.StatusCode, refused.Message, refused.Details); return; }
     var gate = ctx.RequestServices.GetRequiredService<IOperationGate>();
     using var _ = await gate.EnterAsync(ctx.RequestAborted);
     var store = ctx.RequestServices.GetRequiredService<ITmsStore>();
@@ -98,8 +103,9 @@ app.Use(async (ctx, next) =>
     var viaCookie = false; var viaKey = false;
     if (ctx.User.Identity?.IsAuthenticated == true && int.TryParse(ctx.User.FindFirst("uid")?.Value, out var uid) && store.Find<User>(uid) is { Active: true } user)
     {
-        op.Name = user.FullName; op.UserId = user.Id; viaCookie = true;
-        foreach (var p in store.Find<Role>(user.RoleId)?.Permissions ?? new()) op.Permissions.Add(p);
+        op.Name = user.FullName; op.UserId = user.Id; op.CompanyId = user.CompanyId; viaCookie = true;
+        // Spoljnom korisniku uloga ne daje nijedno pravo: otvoren mu je samo portal.
+        if (user.CompanyId is null) foreach (var p in store.Find<Role>(user.RoleId)?.Permissions ?? new()) op.Permissions.Add(p);
         // Dok ne promeni lozinku koju mu je postavio neko drugi ili koja je istekla, korisniku su otvorene samo rute za to.
         if (endpoint?.Metadata.GetMetadata<AnonymousAccess>() is null && endpoint?.Metadata.GetMetadata<AllowedBeforePasswordChange>() is null
             && ctx.RequestServices.GetRequiredService<UserService>().MustChange(user))
@@ -113,8 +119,22 @@ app.Use(async (ctx, next) =>
         op.Name = key.Name; viaKey = true;
         foreach (var p in key.Permissions) op.Permissions.Add(p);
     }
+    else if (ctx.Request.Headers.ContainsKey("X-Api-Key"))
+    {
+        // Pogrešan ključ se broji kao neuspela prijava sa te adrese, da se ključevi ne mogu pogađati bez kraja.
+        var throttle = ctx.RequestServices.GetRequiredService<SignInThrottle>();
+        try { throttle.Check(op.ClientAddress); } catch (TmsException ex) { await Fail(ctx, ex.StatusCode, ex.Message, Array.Empty<string>()); return; }
+        throttle.Failed(op.ClientAddress);
+    }
 
     if (endpoint?.Metadata.GetMetadata<AnonymousAccess>() is null && op.Name is null) { await Fail(ctx, 401, "Potrebna je prijava.", Array.Empty<string>()); return; }
+    // Korisnik kupca ili prevoznika sme samo na portal, a na portal ne sme niko drugi; nova ruta mu je zatvorena dok se izričito ne otvori.
+    var portal = endpoint?.Metadata.GetMetadata<PortalAccess>() is not null;
+    if (op.CompanyId is not null ? !portal && endpoint?.Metadata.GetMetadata<AnonymousAccess>() is null && endpoint?.Metadata.GetMetadata<AllowedBeforePasswordChange>() is null : portal)
+    {
+        await Fail(ctx, 403, op.CompanyId is null ? "Portal je samo za korisnike kupaca i prevoznika." : "Ova adresa nije deo portala.", Array.Empty<string>());
+        return;
+    }
     // Zahtevi koji menjaju podatke uz kolačić moraju nositi zaglavlje koje strana sa drugog sajta ne može da postavi.
     if (viaCookie && !HttpMethods.IsGet(ctx.Request.Method) && !ctx.Request.Headers.ContainsKey("X-Tms-Client")) { await Fail(ctx, 400, "Nedostaje zaglavlje X-Tms-Client.", Array.Empty<string>()); return; }
     // Ključ sa samo uskim pravima (kiosk) ne vidi ni rute otvorene svakom prijavljenom: sme samo ono što njegovo pravo izričito otvara.
@@ -133,7 +153,7 @@ app.Use(async (ctx, next) =>
     // Otvaranje i potvrda transakcije ne zavise od toga da li je klijent još na vezi: operacija koja je završena se potvrđuje
     // i kada je klijent u međuvremenu otišao (zatvoren pregledač, osvežena strana), a ona koja nije ni počela se preskače.
     if (ctx.RequestAborted.IsCancellationRequested) return;
-    await store.BeginAsync(CancellationToken.None);
+    try { await store.BeginAsync(CancellationToken.None); } catch (TmsException ex) { await Fail(ctx, ex.StatusCode, ex.Message, ex.Details); return; }
     try
     {
         await next();
@@ -163,6 +183,8 @@ app.Use(async (ctx, next) =>
     }
 });
 
+// Za razdelnik opterećenja i nadzor: 200 samo na serveru koji radi. Ne dira bazu i ne traži prijavu.
+app.MapGet("/health", (NodeState node) => Results.Json(new { role = node.Role.ToString(), node = node.Name }, statusCode: node.Serving ? 200 : 503)).ExcludeFromDescription();
 app.MapTmsEndpoints(modes);
 // Web ekrani (React, src/Tms.Web) su jedna strana koja putanje rešava sama (/nalozi/12, /zalihe...), pa svaka adresa
 // koja nije fajl, API ni Swagger vodi na njen index.html. Nepoznata API adresa ostaje greška, da je klijent ne zameni za odgovor.
@@ -212,7 +234,9 @@ static Task Fail(HttpContext ctx, int status, string error, IReadOnlyList<string
 {
     if (ctx.Response.HasStarted) return Task.CompletedTask;
     ctx.Response.StatusCode = status;
-    return ctx.Response.WriteAsJsonAsync(new { error, details });
+    // Poruke su u kodu na srpskom; prevode se tek ovde, na jezik klijenta. Oznake za program (npr. PIN_INVALID) prolaze nepromenjene.
+    var language = ctx.Request.Headers.AcceptLanguage.ToString();
+    return ctx.Response.WriteAsJsonAsync(new { error = MessageCatalog.Translate(error, language), details = details.Select(d => MessageCatalog.Translate(d, language)).ToList() });
 }
 
 public partial class Program { }
