@@ -58,7 +58,7 @@ public class ApiKeyEntry { public string Name { get; set; } = ""; public string 
 /// <summary>U opisu API-ja (Swagger) ne prikazuje tajna polja, koja API ni ne vraća ni ne prima.</summary>
 public class HideSecretsSchemaFilter : Swashbuckle.AspNetCore.SwaggerGen.ISchemaFilter
 {
-    public void Apply(Microsoft.OpenApi.Models.OpenApiSchema schema, Swashbuckle.AspNetCore.SwaggerGen.SchemaFilterContext context)
+    public void Apply(Microsoft.OpenApi.IOpenApiSchema schema, Swashbuckle.AspNetCore.SwaggerGen.SchemaFilterContext context)
     {
         if (schema.Properties is null) return;
         foreach (var property in context.Type.GetProperties().Where(p => p.IsDefined(typeof(SecretAttribute), true)))
@@ -72,19 +72,20 @@ public class HideSecretsSchemaFilter : Swashbuckle.AspNetCore.SwaggerGen.ISchema
 /// </summary>
 public class ApiContractSchemaFilter : Swashbuckle.AspNetCore.SwaggerGen.ISchemaFilter
 {
-    public void Apply(Microsoft.OpenApi.Models.OpenApiSchema schema, Swashbuckle.AspNetCore.SwaggerGen.SchemaFilterContext context)
+    public void Apply(Microsoft.OpenApi.IOpenApiSchema schema, Swashbuckle.AspNetCore.SwaggerGen.SchemaFilterContext context)
     {
         var type = Nullable.GetUnderlyingType(context.Type) ?? context.Type;
         if (type.IsEnum)
         {
-            if (schema.AllOf.Count > 0) return;      // svojstvo koje samo upućuje na opis nabrajanja
-            schema.Type = "string"; schema.Format = null; schema.Enum.Clear();
+            if (schema is not Microsoft.OpenApi.OpenApiSchema values || values.AllOf is { Count: > 0 }) return;      // svojstvo koje samo upućuje na opis nabrajanja
+            values.Type = Microsoft.OpenApi.JsonSchemaType.String; values.Format = null; values.Enum = new List<System.Text.Json.Nodes.JsonNode>();
             // Nabrajanje sa više vrednosti odjednom (tipovi kompanije) stiže kao tekst "A, B", pa nema zatvoren spisak.
             if (!type.IsDefined(typeof(FlagsAttribute), false))
-                foreach (var name in Enum.GetNames(type)) schema.Enum.Add(new Microsoft.OpenApi.Any.OpenApiString(name));
+                foreach (var name in Enum.GetNames(type)) values.Enum.Add(System.Text.Json.Nodes.JsonValue.Create(name));
             return;
         }
-        if (schema.Properties is null || schema.Properties.Count == 0) return;
+        if (schema is not Microsoft.OpenApi.OpenApiSchema target || target.Properties is null || target.Properties.Count == 0 || schema.Properties is null) return;
+        target.Required ??= new HashSet<string>();
         var nullability = new System.Reflection.NullabilityInfoContext();
         foreach (var property in type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
         {
@@ -93,7 +94,7 @@ public class ApiContractSchemaFilter : Swashbuckle.AspNetCore.SwaggerGen.ISchema
             var canBeNull = property.PropertyType.IsValueType
                 ? Nullable.GetUnderlyingType(property.PropertyType) is not null
                 : nullability.Create(property).ReadState != System.Reflection.NullabilityState.NotNull;
-            if (!canBeNull) schema.Required.Add(key);
+            if (!canBeNull) target.Required.Add(key);
         }
     }
 }
