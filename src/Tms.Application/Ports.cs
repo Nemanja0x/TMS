@@ -108,8 +108,19 @@ public interface IRailScale { Task<decimal> ReadAsync(TransportUnit wagon, Cance
 /// Kuka samo za simulaciju: javlja simuliranom postrojenju da je stigao pun vagon.
 /// U produkciji je implementacija prazna, jer stvarni vagon ne treba nikome javljati.
 /// </summary>
-public interface ISimulationHooks { void LoadedWagonArrived(int wagonId, decimal contentKg); }
-public class NoSimulationHooks : ISimulationHooks { public void LoadedWagonArrived(int wagonId, decimal contentKg) { } }
+public interface ISimulationHooks
+{
+    void LoadedWagonArrived(int wagonId, decimal contentKg);
+    /// <summary>Brod ili cevovod: u stvarnosti pumpe vodi automatika, ovde ih pomera takt simulacije.</summary>
+    void PumpStarted(int? sourceTankId, int? destinationTankId, decimal quantity, string label);
+    void PumpStopped(string label);
+}
+public class NoSimulationHooks : ISimulationHooks
+{
+    public void LoadedWagonArrived(int wagonId, decimal contentKg) { }
+    public void PumpStarted(int? sourceTankId, int? destinationTankId, decimal quantity, string label) { }
+    public void PumpStopped(string label) { }
+}
 
 /// <summary>Štampa dokumenata (otpremnica, izveštaji) na štampač sa zadatom adresom. Neuspeh je izuzetak, pa se štampa ponavlja.</summary>
 public interface IDocumentPrinter { Task PrintAsync(string address, string title, int copies, byte[] pdf, CancellationToken ct = default); }
@@ -155,6 +166,8 @@ public class TmsOptions
     public int[] RailTrackPlaces { get; set; } = { 5, 7 };
     /// <summary>Dozvoljeno odstupanje izmerene od deklarisane količine pri prijemu, u % (primer izveštaja u proceduri istovara VC: 0,15 %).</summary>
     public decimal AllowedDeviationPercent { get; set; } = 0.15m;
+    /// <summary>Dozvoljena razlika pri pretovaru broda, u %: obala prema tovarnom listu i brod prema obali.</summary>
+    public decimal BulkDeviationPercent { get; set; } = 0.3m;
     /// <summary>Koliko sme da nedostaje do zadate količine da bi se stavka smatrala završenom, u litrima.</summary>
     public decimal CompletionToleranceL { get; set; } = 5m;
     /// <summary>Na koliko minuta se snimaju merenja svih rezervoara; 0 = bez periodičnog snimanja.</summary>

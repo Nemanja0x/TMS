@@ -25,9 +25,17 @@ const MAIN: NavItem[] = [
   { label: t('Red čekanja'), to: '/red' },
   { label: t('Termini'), to: '/termini' },
   { label: t('Tok vozila'), to: '/vozac', only: 'devices' },
-  { label: t('Monitor za vozače'), to: '/monitor' },
 ]
 const GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: t('Prevoz'),
+    items: [
+      { label: t('Raspored vagona'), to: '/vagoni' },
+      { label: t('Pristan'), to: '/pristan' },
+      { label: t('Cevovod'), to: '/cevovod' },
+      { label: t('Monitor za vozače'), to: '/monitor' },
+    ],
+  },
   {
     label: t('Roba'),
     items: [

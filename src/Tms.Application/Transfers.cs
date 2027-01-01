@@ -71,7 +71,8 @@ public class TransferService
         var busy = _store.Set<MeterAuthorization>().Where(a => a.Open).ToList().Where(a => (a.TankId == t.SourceTankId || a.TankId == t.DestinationTankId || a.TankIds.Contains(t.SourceTankId) || a.TankIds.Contains(t.DestinationTankId))).ToList();
         var other = _store.Set<TankTransfer>().ToList().Any(x => x.Id != t.Id && x.Status == TransferStatus.InProgress &&
             (x.SourceTankId == t.SourceTankId || x.SourceTankId == t.DestinationTankId || x.DestinationTankId == t.SourceTankId || x.DestinationTankId == t.DestinationTankId));
-        if (busy.Count == 0 && !other) return;
+        var bulk = _store.Set<BulkMovement>().Any(m => m.Status == BulkStatus.InProgress && (m.TankId == t.SourceTankId || m.TankId == t.DestinationTankId));
+        if (busy.Count == 0 && !other && !bulk) return;
         if (string.IsNullOrWhiteSpace(overrideReason))
             throw new TmsException("Na jednom od rezervoara je u toku prijem, otprema ili drugi transfer. Operater može premostiti blokadu uz navođenje razloga.", 409, new[] { "OVERRIDE_REQUIRED" });
         _journal.Write(LogCategory.Override, $"Premošćena blokada za transfer {t.Number}. Razlog: {overrideReason}");

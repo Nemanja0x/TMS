@@ -45,3 +45,11 @@ describe('readValues', () => {
     expect(() => readValues(fields, {}, { ...initialDraft(fields, {}), compartments: '[{' })).toThrow()
   })
 })
+
+describe('izbor više stavki kao niz', () => {
+  const list: Field[] = [{ k: 'kinds', label: 'Događaji', type: 'multi', list: true, options: [['A', 'a'], ['B', 'b']] }, { k: 'ids', label: 'Roba', type: 'multi', numbers: true, options: [['7', 'Dizel']] }]
+  it('servis dobija niz oznaka, odnosno niz šifara; bez izbora prazan niz', () => {
+    expect(readValues(list, {}, initialDraft(list, { kinds: ['A', 'B'], ids: [7] }))).toEqual({ kinds: ['A', 'B'], ids: [7] })
+    expect(readValues(list, {}, initialDraft(list, { kinds: [], ids: [] }))).toEqual({ kinds: [], ids: [] })
+  })
+})

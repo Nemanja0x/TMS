@@ -231,3 +231,12 @@ table.data tr.total td{font-weight:700;border-top:2px solid var(--line)}
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+.findings{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px}
+.spread{justify-content:space-between}
+.pad{margin-bottom:12px}
+.cargo-row{align-items:flex-end;margin-bottom:10px}
+.rail-places{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.rail-place{display:grid;gap:4px;justify-items:start;align-content:start;padding:10px 12px;border:1px dashed var(--line);border-radius:var(--radius)}
+.rail-place.taken{border-style:solid}
+.rail-wait{display:grid;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.row.spread+.facts{margin-top:14px}

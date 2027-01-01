@@ -11,5 +11,6 @@ export const SERVICE: Record<ServiceKind, [name: string, unit: string]> = {
   Waiting: [t('Zadržavanje vozila'), t('h')],
   OwnershipTransfer: [t('Prenos vlasništva'), t('prenos')],
   MonthlyFee: [t('Mesečna naknada'), t('mesec')],
+  BerthTime: [t('Zauzeće veza'), t('h')],
   MinimumThroughput: [t('Razlika do ugovorenog prometa'), t('m3')],
 }

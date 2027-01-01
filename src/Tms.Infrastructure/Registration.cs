@@ -30,6 +30,8 @@ public static class InfrastructureRegistration
     public static IServiceCollection AddTmsInfrastructure(this IServiceCollection services, IConfiguration config)
     {
         services.Configure<TmsOptions>(config.GetSection("Tms"));
+        // Niz iz podešavanja se inače dodaje na podrazumevani, pa bi dva koloseka postala četiri.
+        services.PostConfigure<TmsOptions>(o => { if (config.GetSection("Tms:RailTrackPlaces").Get<int[]>() is { Length: > 0 } places) o.RailTrackPlaces = places; });
         services.Configure<SecurityOptions>(config.GetSection("Security"));
         services.Configure<KioskOptions>(config.GetSection("Kiosk"));
         services.AddScoped<KioskService>();

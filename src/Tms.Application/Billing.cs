@@ -20,7 +20,7 @@ public class BillingService
     public static readonly IReadOnlyDictionary<ServiceKind, (string Name, string Unit)> Services = new Dictionary<ServiceKind, (string, string)>
     {
         [ServiceKind.Throughput] = ("Otprema robe", "m3"), [ServiceKind.Receipt] = ("Prijem robe u rezervoar", "m3"), [ServiceKind.Storage] = ("Skladištenje", "m3 × dan"), [ServiceKind.AdditiveDosing] = ("Aditiviranje", "m3"),
-        [ServiceKind.AdditiveSupply] = ("Aditiv terminala", "L"), [ServiceKind.Waiting] = ("Zadržavanje vozila", "h"), [ServiceKind.OwnershipTransfer] = ("Prenos vlasništva", "prenos"), [ServiceKind.MonthlyFee] = ("Mesečna naknada", "mesec"),
+        [ServiceKind.AdditiveSupply] = ("Aditiv terminala", "L"), [ServiceKind.Waiting] = ("Zadržavanje vozila", "h"), [ServiceKind.BerthTime] = ("Zauzeće veza", "h"), [ServiceKind.OwnershipTransfer] = ("Prenos vlasništva", "prenos"), [ServiceKind.MonthlyFee] = ("Mesečna naknada", "mesec"),
         [ServiceKind.MinimumThroughput] = ("Razlika do ugovorenog prometa", "m3")
     };
 
@@ -119,6 +119,12 @@ public class BillingService
                 if (_store.Set<QueueEntry>().Where(e => e.ShipmentId == truck.Key && e.CalledUtc != null && e.CalledUtc <= ended).OrderBy(e => e.Id).FirstOrDefault()?.CalledUtc is not { } called) continue;
                 Add(ServiceKind.Waiting, ended, null, all[0].Reference, Math.Max(0, Math.Round((decimal)(ended - called).TotalHours, 2) - waiting.Allowance));
             }
+
+        // Vez: od vezivanja do isplovljenja, po satu preko slobodnog vremena. Plaća ga onaj čijeg je tereta na brodu najviše.
+        if (contract.Prices.FirstOrDefault(p => p.Service == ServiceKind.BerthTime) is { } berth)
+            foreach (var call in _store.Set<VesselCall>().Where(c => c.DepartedUtc >= fromUtc && c.DepartedUtc < toUtc && c.BerthedUtc != null).OrderBy(c => c.Id).ToList())
+                if (call.Cargo.GroupBy(x => x.OwnerId).OrderByDescending(g => g.Sum(x => x.NominatedL15)).ThenBy(g => g.Key).First().Key == customer)
+                    Add(ServiceKind.BerthTime, call.DepartedUtc!.Value, null, call.Number, Math.Max(0, Math.Round((decimal)(call.DepartedUtc.Value - call.BerthedUtc!.Value).TotalHours, 2) - berth.Allowance));
 
         var s = new ServiceStatement { ContractId = contract.Id, ContractNumber = contract.Number, CustomerId = customer, PeriodFrom = from, PeriodTo = to, Currency = _terminal.Current().Currency, TaxPercent = contract.TaxPercent };
         void Line(ServicePrice p, int? material, decimal quantity, decimal price, decimal? tier) => s.Lines.Add(new StatementLine { Service = p.Service, MaterialId = material, Quantity = quantity, Price = price, TierFrom = tier, Amount = Math.Round(quantity * price, 2, MidpointRounding.AwayFromZero) });

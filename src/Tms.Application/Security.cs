@@ -12,7 +12,7 @@ public static class Permissions
     public const string MasterEdit = "master.edit", OrdersEdit = "orders.edit", ShipmentsEdit = "shipments.edit", ShipmentsStatus = "shipments.status",
         ManualTransaction = "transactions.manual", QueueManage = "queue.manage", LoadingOperate = "loading.operate", ReceiptsOperate = "receipts.operate",
         Override = "override", StockManage = "stock.manage", Devices = "devices", Kiosk = "kiosk", Erp = "erp", UsersManage = "users.manage", Simulator = "simulator",
-        QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage", BillingManage = "billing.manage", NotificationsManage = "notifications.manage";
+        QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage", BillingManage = "billing.manage", NotificationsManage = "notifications.manage", BulkOperate = "bulk.operate";
 
     public static readonly IReadOnlyList<(string Key, string Description)> All = new[]
     {
@@ -25,7 +25,8 @@ public static class Permissions
         (Erp, "Prijem naloga iz ERP-a i ponovno slanje poruka"), (UsersManage, "Korisnici i role"), (Simulator, "Upravljanje simulatorom"),
         (QualityManage, "Kvalitet: rezultati ispitivanja i puštanje robe"), (CreditManage, "Kvote i kredit kupaca, odobravanje izuzetaka"), (AppointmentsManage, "Zakazivanje termina"),
         (BillingManage, "Ugovori, cene usluga i obračuni"),
-        (NotificationsManage, "Obaveštenja, štampači i neuspela slanja")
+        (NotificationsManage, "Obaveštenja, štampači i neuspela slanja"),
+        (BulkOperate, "Pristan i cevovod: najave, pretovar, kontrolna lista i vreme stajanja")
     };
     public static bool Exists(string key) => All.Any(p => p.Key == key);
     /// <summary>

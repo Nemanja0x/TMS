@@ -182,11 +182,11 @@ public class OwnershipService
         {
             sublots[s.Id] = s;
             list.Add(new StockMovement(s.CreatedUtc, s.OwnerId, s.MaterialId, s.TankId, s.Kind switch { SublotKind.Receipt => StockMovementKind.Receipt, SublotKind.Return => StockMovementKind.Return, SublotKind.Transfer => StockMovementKind.TransferIn,
-                SublotKind.Ownership => StockMovementKind.OwnershipIn, SublotKind.Gain => StockMovementKind.Gain, _ => StockMovementKind.Opening }, s.ReceivedQuantity, _store.Find<Shipment>(s.ShipmentId)?.Number ?? s.Number, s.ShipmentId));
+                SublotKind.Ownership => StockMovementKind.OwnershipIn, SublotKind.Gain => StockMovementKind.Gain, _ => StockMovementKind.Opening }, s.ReceivedQuantity, _store.Find<Shipment>(s.ShipmentId)?.Number ?? s.Reference ?? s.Number, s.ShipmentId));
         }
         // I transakcija poništena povraćajem ostaje u prometu: njena roba se vratila kao nov sublot, a ne u stari. Obično poništavanje prazni spisak skinutih količina.
         foreach (var t in _store.Set<Transaction>().Where(t => t.Direction == TransactionDirection.Dispatch && t.EndedUtc >= fromUtc).ToList())
-            foreach (var d in t.Draws) Out(t.EndedUtc, d.SublotId, d.TankId, StockMovementKind.Dispatch, d.Quantity, _store.Find<Shipment>(t.ShipmentId)?.Number ?? t.Reference, t.ShipmentId, d.ForOwnerId, t.Id);
+            foreach (var d in t.Draws) Out(t.EndedUtc, d.SublotId, d.TankId, StockMovementKind.Dispatch, d.Quantity, _store.Find<Shipment>(t.ShipmentId)?.Number ?? t.Reference, t.ShipmentId == 0 ? null : t.ShipmentId, d.ForOwnerId, t.Id);
         foreach (var a in _store.Set<StockAdjustment>().Where(a => a.AtUtc >= fromUtc && a.Kind != AdjustmentKind.ReconciliationGain).ToList())
             Out(a.AtUtc, a.SublotId, a.TankId, a.Kind == AdjustmentKind.SublotClosing ? StockMovementKind.Closing : StockMovementKind.Loss, a.Quantity, Lot(a.SublotId)?.Number ?? "-");
         foreach (var t in _store.Set<TankTransfer>().Where(t => t.Status == TransferStatus.Completed && t.EndedUtc >= fromUtc).ToList())

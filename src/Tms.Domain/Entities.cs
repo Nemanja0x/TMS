@@ -363,6 +363,8 @@ public class Sublot : Entity
     public string? Origin { get; set; }
     public SublotKind Kind { get; set; }
     public int? ShipmentId { get; set; }
+    /// <summary>Pretovar po kome je roba stigla, kada nije stigla po nalogu (brod, cevovod).</summary>
+    public string? Reference { get; set; }
 }
 public enum AdjustmentKind { ReconciliationLoss, ReconciliationGain, SublotClosing }
 public class StockAdjustment : Entity
@@ -421,7 +423,7 @@ public class LogEntry : Entity
     public string? Operator { get; set; }
     public int? ShipmentId { get; set; }
 }
-public enum DocumentType { LoadingPlan, DeliveryNote, AdditiveStatement, MarkingReport, ReceiptReport, ReturnReport, RailReport, AdditiveReceiptReport, QualityCertificate }
+public enum DocumentType { LoadingPlan, DeliveryNote, AdditiveStatement, MarkingReport, ReceiptReport, ReturnReport, RailReport, AdditiveReceiptReport, QualityCertificate, VesselReport, BatchReport }
 public class Document : Entity
 {
     public DocumentType Type { get; set; }

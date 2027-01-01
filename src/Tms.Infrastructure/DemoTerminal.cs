@@ -82,5 +82,26 @@ public static class DemoTerminal
         outbound.Save(new NotificationRule { Name = X("Upozorenja za dispečera", "Alerts for the dispatcher"), Channel = OutboundChannel.Email, Target = "dispatch@terminal.example", Language = X("sr", "en"), Kinds = new() { NotificationKind.BalanceExceeded, NotificationKind.MeterDue, NotificationKind.ErpFailed } }, null);
         outbound.Save(new NotificationRule { Name = X("Otpremnice za kupca", "Delivery notes for the customer"), Channel = OutboundChannel.Email, Target = "orders@customer.example", CompanyId = C("2002").Id, AttachDocuments = true, Language = X("sr", "en"), Kinds = new() { NotificationKind.ShipmentCompleted, NotificationKind.StatementIssued } }, null);
         store.Add(new LoadRequest { Number = "ZU-000001", CompanyId = C("2002").Id, ProductId = product["ED"].Id, Quantity = 24_000, WantedDay = DateOnly.FromDateTime(terminal.ToLocal(now)).AddDays(2), FromOwnStock = true, Reference = "PO-4471", DeliveryAddress = X("Industrijska zona bb", "7 Industrial Estate"), CreatedUtc = now, CreatedBy = X("Portal", "Portal") });
+
+        // Pristan i cevovod: jedan brod vezan i spreman za istovar, drugi najavljen za vez na koji ne staje, i tri serije dizela i benzina.
+        var marine = sp.GetRequiredService<MarineService>(); var diesel = T("T1").MaterialId; var petrol = T("T6").MaterialId;
+        var north = marine.Save(new Berth { Name = X("Vez 1", "Berth 1"), MaxLengthM = 185, MaxDraftM = 10.5m, MaxDeadweightT = 40_000 });
+        var quay = marine.Save(new Berth { Name = X("Vez 2 (barže)", "Berth 2 (barges)"), MaxLengthM = 110, MaxDraftM = 4.2m, MaxDeadweightT = 3_500, MaterialIds = new() { diesel, petrol } });
+        marine.Save(new ChecklistTemplate { Name = X("Pretovar broda - primer", "Ship transfer - example"), Purpose = ChecklistPurpose.Vessel, Questions = new()
+        {
+            new() { Text = X("Brod je dobro vezan i može da isplovi sopstvenim pogonom.", "The ship is securely moored and can leave under its own power.") }, new() { Text = X("Radio-veza između broda i obale je proverena.", "Radio contact between ship and shore has been tested."), RepeatHours = 4 },
+            new() { Text = X("Dogovoren je znak za hitno zaustavljanje.", "The emergency stop signal has been agreed.") }, new() { Text = X("Creva i spojevi su pregledani i ne cure.", "Hoses and couplings have been inspected and are not leaking."), RepeatHours = 4 }
+        } });
+        Vessel V(string name, string number, VesselKind kind, decimal length, decimal draft, decimal dwt) => marine.Save(new Vessel { Name = name, RegistrationNumber = number, Kind = kind, LengthM = length, DraftM = draft, DeadweightT = dwt, InspectionValidUntil = today.AddMonths(5) });
+        var tanker = V("MT Aurora", "9074729", VesselKind.Seagoing, 144, 8.6m, 16_000); var barge = V(X("Barža Tisa", "Barge Thames"), "04810001", VesselKind.Barge, 85, 2.9m, 2_400);
+        var arrived = marine.Save(new VesselCall { VesselId = tanker.Id, BerthId = north.Id, Voyage = "26-114", Agent = X("Brodski agent (primer)", "Ship agent (example)"), EtaUtc = now.AddHours(-9), PlannedHours = 30, AllowedHours = 24, DemurragePerDay = 18_000, DespatchPerDay = 9_000,
+            Cargo = new() { new() { Direction = TransactionDirection.Receipt, MaterialId = T("T2").MaterialId, OwnerId = T("T2").OwnerId, NominatedL15 = 400_000, BillOfLading = "BL-2201", BillL15 = 400_600, BillKg = 334_500 } } });
+        marine.Step(arrived.Id, new(VesselStep.Accept, now.AddDays(-1), null, null)); marine.Step(arrived.Id, new(VesselStep.Ready, now.AddHours(-9), null, null)); marine.Step(arrived.Id, new(VesselStep.Berth, now.AddHours(-5), null, null));
+        marine.AddStoppage(arrived.Id, new Stoppage { FromUtc = now.AddHours(-4), ToUtc = now.AddHours(-2.5), Party = StoppageParty.Weather, Reason = X("Jak vetar", "Strong wind"), CountsPercent = 50 });
+        marine.Save(new VesselCall { VesselId = tanker.Id, BerthId = quay.Id, EtaUtc = now.AddDays(9), AllowedHours = 24, DemurragePerDay = 18_000, Cargo = new() { new() { Direction = TransactionDirection.Receipt, MaterialId = petrol, OwnerId = T("T6").OwnerId, NominatedL15 = 300_000 } } });
+        marine.Save(new VesselCall { VesselId = barge.Id, BerthId = quay.Id, EtaUtc = now.AddDays(2), PlannedHours = 10, AllowedHours = 12, DemurragePerDay = 2_500, Cargo = new() { new() { Direction = TransactionDirection.Dispatch, MaterialId = diesel, OwnerId = C("2002").Id, NominatedL15 = 120_000 } } });
+        var lines = sp.GetRequiredService<PipelineService>(); var line = lines.Save(new Pipeline { Name = X("Cevovod Sever", "North pipeline"), RateM3h = 250 });
+        foreach (var (tank, quantity, hours) in new[] { ("T2", 350_000m, 3), ("T6", 200_000m, 4), ("T2", 500_000m, 30) })
+            lines.Save(new PipelineBatch { PipelineId = line.Id, CarrierNumber = $"N-{hours:00}", Direction = TransactionDirection.Receipt, MaterialId = T(tank).MaterialId, OwnerId = T(tank).OwnerId, NominatedL15 = quantity, TankId = T(tank).Id, PlannedUtc = now.AddHours(hours) });
     }
 }

@@ -27,7 +27,7 @@ public static class Names
     public static string Of<T>() => Of(typeof(T).Name);
     public static string Of(string type) => type switch
     {
-        nameof(Company) => "Kompanija", nameof(NotificationRule) => "Obaveštenje", nameof(PrinterDevice) => "Štampač", nameof(OutboundMessage) => "Poruka", nameof(Material) => "Materijal", nameof(Product) => "Proizvod", nameof(Person) => "Osoba",
+        nameof(Company) => "Kompanija", nameof(Berth) => "Vez", nameof(Vessel) => "Brod", nameof(VesselCall) => "Pristajanje", nameof(BulkMovement) => "Pretovar", nameof(ChecklistTemplate) => "Kontrolna lista", nameof(Pipeline) => "Cevovod", nameof(PipelineBatch) => "Serija", nameof(NotificationRule) => "Obaveštenje", nameof(PrinterDevice) => "Štampač", nameof(OutboundMessage) => "Poruka", nameof(Material) => "Materijal", nameof(Product) => "Proizvod", nameof(Person) => "Osoba",
         nameof(TransportUnit) => "Transportna jedinica", nameof(Vehicle) => "Vozilo", nameof(Tank) => "Rezervoar", nameof(Bay) => "Ostrvo",
         nameof(Arm) => "Utakačka ruka", nameof(Order) => "Porudžbina", nameof(Shipment) => "Nalog", nameof(Sublot) => "Sublot",
         nameof(QueueEntry) => "Stavka reda čekanja", nameof(User) => "Korisnik", nameof(Consist) => "Kompozicija", nameof(AdditiveReceipt) => "Prijem aditiva", nameof(TankTransfer) => "Transfer", nameof(Role) => "Rola", nameof(Transaction) => "Transakcija", nameof(Document) => "Dokument",
@@ -82,7 +82,7 @@ public class Directory
     }
     private static string Normalize(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
     public string Name<T>(int? id) where T : Entity => _store.Find<T>(id) switch
-    { Meter m => m.Name,
+    { Meter m => m.Name, Vessel v => v.Name, Berth b => b.Name, Pipeline p => p.Name,
         Company c => c.Name, Material m => m.Name, Product p => p.Name, Tank t => t.Name, Arm a => a.Name, Bay b => b.Name,
         Person p => p.FullName, null => "-", var e => $"#{e.Id}"
     };

@@ -235,6 +235,16 @@ Rad na kiosku (potreban Node.js 22): `npm run dev` u `src/Tms.Kiosk` (kiosk na h
 
 U simulaciji se ništa ne šalje van servisa. Pravi štampač, server za poštu i čitač kartica nisu isprobani.
 
+## Železnica, pristan i cevovod
+
+- **Raspored vagona** (`/vagoni`): mesta po kolosecima iz `Tms:RailTrackPlaces`. Servis predlaže raspored redom kojim vagoni stoje u kompoziciji.
+- **Nalozi za vagone iz ERP-a**: `POST /api/erp/rail-orders`. Vagoni i lokomotiva moraju biti upisani u TMS-u; kompozicija i porudžbina se prave po potrebi.
+- **Pristan** (`/pristan`): brodovi, vezovi, kontrolne liste i pristajanja. Tekst kontrolne liste unosi terminal; uz program ne stiže nijedna gotova lista iz zaštićenog vodiča.
+- **Vreme stajanja** teče od vezivanja ili od isteka roka po obaveštenju o spremnosti, šta pre nastupi. Zastoj ulazi u vreme onoliko koliko piše u ugovoru. Posle isteka se, ako je tako ugovoreno, odbija samo zastoj broda.
+- **Cevovod** (`/cevovod`): serije redom kojim stižu. Mešavina se prima u rezervoar sa drugom robom i vodi se kao njegova roba.
+- **Dozvoljene razlike**: za brod `Tms:BulkDeviationPercent`, za cevovod na samom cevovodu.
+- **Pravo**: `bulk.operate`. Količina se knjiži na kraju pretovara; do tada se na bilansu vidi kao neproknjižena.
+
 ## Kvalitet, kvote, termini i izveštaji
 
 - **Kvalitet robe.** Rezervoaru se može uključiti „Utovar tek kada je kvalitet robe odobren". Tada se iz njega ne toči dok uzorak nije odobren, ni posle prijema nove robe, ni posle isteka roka. Odbijena roba zaustavlja utovar i kada rezervoar odobrenje ne traži. Odobrenje van granica traži pravo premošćenja i razlog. Granice unosi korisnik; program ih ne propisuje.

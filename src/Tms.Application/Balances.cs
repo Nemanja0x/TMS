@@ -71,7 +71,7 @@ public class BalanceService
         public required DateOnly Day; public required DateTime From; public required DateTime To;
         public required List<Flow> Flows; public required List<StockMovement> Booked;
         public required List<(int TankId, StockMovementKind Kind, DateTime At, decimal Quantity)> Pending;
-        public required List<Shipment> Receipts; public required List<TankTransfer> Transfers;
+        public required List<BulkMovement> Bulk; public required List<Shipment> Receipts; public required List<TankTransfer> Transfers;
     }
 
     private Window Read(DateOnly day)
@@ -102,14 +102,15 @@ public class BalanceService
         }
         var receiptIds = tx.Where(t => t.Direction == TransactionDirection.Receipt && !t.Reversed).Select(t => t.ShipmentId).ToHashSet();
         var lots = _store.Set<Sublot>().Where(s => s.CreatedUtc >= early && s.CreatedUtc < late && (s.Kind == SublotKind.Receipt || s.Kind == SublotKind.Return) || s.ShipmentId != null && receiptIds.Contains(s.ShipmentId.Value)).ToList();
-        foreach (var g in tx.Where(t => t.Direction == TransactionDirection.Receipt && !t.Reversed && t.TankId is not null).GroupBy(t => (t.ShipmentId, t.TankId)))
+        foreach (var g in tx.Where(t => t.Direction == TransactionDirection.Receipt && !t.Reversed && t.TankId is not null).GroupBy(t => (t.ShipmentId, t.TankId, Own: t.ShipmentId == 0 ? t.Id : 0)))
         {
             // Kod vagona je merodavna vaga: čim je prijem proknjižen, merilo služi samo da se zna kada je roba ušla.
-            decimal metered = g.Sum(t => t.NetVolumeL15), posted = lots.Where(l => l.ShipmentId == g.Key.ShipmentId && l.TankId == g.Key.TankId).Sum(l => l.ReceivedQuantity);
+            decimal metered = g.Sum(t => t.NetVolumeL15), posted = g.Key.Own != 0 ? 0 : lots.Where(l => l.ShipmentId == g.Key.ShipmentId && l.TankId == g.Key.TankId).Sum(l => l.ReceivedQuantity);
             foreach (var t in g) Add(t, g.Key.TankId!.Value, posted > 0 && metered > 0 ? Math.Round(t.NetVolumeL15 * posted / metered, 1) : t.NetVolumeL15);
         }
         // Prijem bez mernog listića (aditivi): roba je ušla kada je i proknjižena.
-        foreach (var l in lots.Where(l => l.ShipmentId is null || !receiptIds.Contains(l.ShipmentId.Value))) flows.Add(new Flow(l.TankId, l.CreatedUtc, l.CreatedUtc, l.ReceivedQuantity, l.Number, null, null, 1m));
+        var bulkIds = tx.Where(t => t.ShipmentId == 0).Select(t => t.Id).ToHashSet();
+        foreach (var l in lots.Where(l => (l.ShipmentId is null || !receiptIds.Contains(l.ShipmentId.Value)) && !(l.SourceTransactionId is { } source && bulkIds.Contains(source)))) flows.Add(new Flow(l.TankId, l.CreatedUtc, l.CreatedUtc, l.ReceivedQuantity, l.Number, null, null, 1m));
         var transfers = _store.Set<TankTransfer>().Where(t => t.Status == TransferStatus.Completed && t.EndedUtc >= early && t.StartedUtc < late).ToList();
         foreach (var t in transfers)
         {
@@ -121,14 +122,13 @@ public class BalanceService
         var booked = _ownership.Movements(early, late).Where(m => Physical(m.Kind)).Select(m => m.Kind == StockMovementKind.TransferIn && created.TryGetValue(m.Reference, out var number) ? m with { Reference = number } : m).ToList();
         return new Window
         {
-            Day = day, From = from, To = to, Flows = flows, Booked = booked, Transfers = transfers,
+            Day = day, From = from, To = to, Flows = flows, Booked = booked, Transfers = transfers, Bulk = _store.Set<BulkMovement>().Where(m => m.StartedUtc < late && (m.EndedUtc == null || m.EndedUtc >= early)).ToList(),
             Pending = tx.Where(t => t.Direction == TransactionDirection.Dispatch).SelectMany(t => t.Unassigned.Where(u => u.TankId != 0).Select(u => (u.TankId, StockMovementKind.Dispatch, t.EndedUtc, -u.Quantity))).ToList(),
             Receipts = shipments.Values.Where(s => s.Type is ShipmentType.TruckReceipt or ShipmentType.RailReceipt or ShipmentType.Return && s.StartMeasurement is not null && s.EndMeasurement is not null).ToList()
         };
     }
 
-    private decimal Normal(Tank tank, decimal volume, decimal temperature) => !_options.TankVolumeObserved ? volume
-        : _store.Find<Material>(tank.MaterialId) is { } m ? Math.Round(volume * Expansion.Factor(Expansion.Alpha(m.Group, m.Density15), temperature), 1) : volume;
+    private decimal Normal(Tank tank, decimal volume, decimal temperature) => TankVolume.At15(_options, _store.Find<Material>(tank.MaterialId), volume, temperature);
 
     private DailyBalance Compute(Tank tank, Window w)
     {
@@ -165,6 +165,7 @@ public class BalanceService
         var operations = w.Receipts.Where(s => (s.MeasuredTankId ?? s.Segments.FirstOrDefault()?.TankId) == tank.Id).Select(s => (Cause: LossCause.Receipt, s.Number, Start: s.StartMeasurement!, End: s.EndMeasurement!))
             .Concat(w.Transfers.Where(t => t.SourceTankId == tank.Id && t.SourceStart is not null && t.SourceEnd is not null).Select(t => (Cause: LossCause.Transfer, t.Number, Start: t.SourceStart!, End: t.SourceEnd!)))
             .Concat(w.Transfers.Where(t => t.DestinationTankId == tank.Id && t.DestinationStart is not null && t.DestinationEnd is not null).Select(t => (Cause: LossCause.Transfer, t.Number, Start: t.DestinationStart!, End: t.DestinationEnd!)))
+            .Concat(w.Bulk.Where(m => m.TankId == tank.Id && m.Status == BulkStatus.Completed && m.Direction == TransactionDirection.Receipt && m.Start is not null && m.End is not null).Select(m => (Cause: LossCause.Receipt, m.Number, Start: m.Start!, End: m.End!)))
             .Where(o => o.Start.AtUtc >= from && o.End.AtUtc <= to && o.End.AtUtc > o.Start.AtUtc).OrderBy(o => o.Start.AtUtc);
         var until = DateTime.MinValue;
         foreach (var o in operations)
@@ -175,6 +176,8 @@ public class BalanceService
             Part(o.Cause, gap - MeterError(o.Start.AtUtc, until), o.Number);
         }
         Part(LossCause.Evaporation, -((v0 + v1) / 2 * rule.StandingLossPermille / 1000m / 30m * (decimal)(to - from).TotalDays + b.Receipts * rule.FillingLossPermille / 1000m), null);
+        // Brod ili cevovod još traje: količina se knjiži tek na kraju, pa je ostatak za sada roba u dolasku ili odlasku, a ne gubitak.
+        if (w.Bulk.FirstOrDefault(m => m.TankId == tank.Id && m.Status == BulkStatus.InProgress && m.StartedUtc < to) is { } running) Part(LossCause.Unposted, b.Difference.Value - b.Parts.Sum(p => p.Quantity), running.Number);
         Part(LossCause.Unexplained, b.Difference.Value - b.Parts.Sum(p => p.Quantity), null);
         // Knjiženje u drugom trenutku nije gubitak, pa ne sme ni da prekorači granicu.
         b.Status = Math.Abs(b.Difference.Value - b.Parts.Where(p => p.Cause == LossCause.Unposted).Sum(p => p.Quantity)) > b.Allowed ? BalanceStatus.Exceeded : BalanceStatus.Ok;

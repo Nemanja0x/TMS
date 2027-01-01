@@ -95,6 +95,11 @@ public class TmsDbContext : DbContext
         Map<MeterCalibration>("meter_calibrations", e => { e.OwnsMany(x => x.Runs, o => o.ToJson()); e.HasIndex(x => new { x.MeterId, x.AtUtc }); });
         Map<BalanceRule>("balance_rules");
         Map<DailyBalance>("daily_balances", e => { e.OwnsMany(x => x.Parts, o => o.ToJson()); e.HasIndex(x => new { x.TankId, x.Day }).IsUnique(); e.HasIndex(x => x.Status); });
+        Map<Berth>("berths"); Map<Vessel>("vessels", e => e.HasIndex(x => x.RegistrationNumber));
+        Map<VesselCall>("vessel_calls", e => { e.OwnsMany(x => x.Cargo, o => o.ToJson()); e.OwnsMany(x => x.Checklist, o => o.ToJson()); e.OwnsMany(x => x.Stoppages, o => o.ToJson()); e.HasIndex(x => x.Status); e.HasIndex(x => x.VesselId); });
+        Map<ChecklistTemplate>("checklist_templates", e => e.OwnsMany(x => x.Questions, o => o.ToJson()));
+        Map<BulkMovement>("bulk_movements", e => { e.OwnsOne(x => x.Start, o => o.ToJson()); e.OwnsOne(x => x.End, o => o.ToJson()); e.HasIndex(x => new { x.Source, x.SourceId }); e.HasIndex(x => new { x.TankId, x.Status }); });
+        Map<Pipeline>("pipelines"); Map<PipelineBatch>("pipeline_batches", e => e.HasIndex(x => new { x.PipelineId, x.Status }));
         Map<Appointment>("appointments", e => { e.HasIndex(x => x.StartUtc); e.HasIndex(x => x.ShipmentId); });
     }
 

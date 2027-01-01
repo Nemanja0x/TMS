@@ -7,6 +7,8 @@ import { Shell } from './layout/Shell'
 import { DriverFlowPage } from './pages/driver/DriverFlowPage'
 import { LogPage } from './pages/log/LogPage'
 import { MasterDataPage, OrdersPage } from './pages/master/EntityView'
+import { PipelinePage } from './pages/pipeline/PipelinePage'
+import { RailBoardPage } from './pages/rail/RailBoardPage'
 import { MonitorPage } from './pages/monitor/MonitorPage'
 import { OverviewPage } from './pages/overview/OverviewPage'
 import { QueuePage } from './pages/queue/QueuePage'
@@ -25,6 +27,7 @@ import { BillingPage } from './pages/billing/BillingPage'
 import { OwnersPage } from './pages/owners/OwnersPage'
 import { RequestsPage } from './pages/requests/RequestsPage'
 import { BalancePage } from './pages/balance/BalancePage'
+import { MarinePage } from './pages/marine/MarinePage'
 import { MetersPage } from './pages/meters/MetersPage'
 import { NotificationsPage } from './pages/notifications/NotificationsPage'
 import { ImportPage } from './pages/import/ImportPage'
@@ -71,6 +74,9 @@ export function App() {
             {can('billing.manage') && <Route path="obracun" element={<BillingPage />} />}
             <Route path="bilans" element={<BalancePage />} />
             <Route path="merila" element={<MetersPage />} />
+            <Route path="pristan" element={<MarinePage />} />
+            <Route path="cevovod" element={<PipelinePage />} />
+            <Route path="vagoni" element={<RailBoardPage />} />
             <Route path="obavestenja" element={<NotificationsPage />} />
             <Route path="uvoz" element={<ImportPage />} />
             <Route path="kvalitet" element={<QualityPage />} />

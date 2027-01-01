@@ -1,7 +1,7 @@
 namespace Tms.Domain;
 
 /// <summary>Događaji o kojima servis može da obavesti nekoga van sebe.</summary>
-public enum NotificationKind { ShipmentCompleted, ShipmentCancelled, VehicleCalled, StatementIssued, StatementCancelled, BalanceExceeded, MeterDue, ErpFailed }
+public enum NotificationKind { ShipmentCompleted, ShipmentCancelled, VehicleCalled, StatementIssued, StatementCancelled, BalanceExceeded, MeterDue, ErpFailed, BulkCompleted }
 
 public enum OutboundChannel { Webhook, Email, Print }
 public enum OutboundStatus { Pending, Sent, Failed, GivenUp }

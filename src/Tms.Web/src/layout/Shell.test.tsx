@@ -18,7 +18,7 @@ async function menu(mode: Partial<Mode>) {
   // Dnevni rad je u traci, ostalo u grupama koje se otvaraju; spisak ide redom kojim ga korisnik vidi.
   const user = userEvent.setup()
   const items = screen.getAllByRole('link').map((a) => a.textContent)
-  for (const group of ['Roba', 'Sistem']) {
+  for (const group of ['Prevoz', 'Roba', 'Sistem']) {
     const button = screen.getByRole('button', { name: group })
     await user.click(button)
     // Otvorena grupa u testu nema raspored na ekranu, pa se ne računa kao vidljiva; stavke se zato čitaju i kao skrivene.
@@ -29,11 +29,11 @@ async function menu(mode: Partial<Mode>) {
   }
   return items
 }
-const ALWAYS = ['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Monitor za vozače', 'Zalihe i poravnanje', 'Dnevni bilans', 'Merila', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Master podaci', 'Dnevnik', 'Istorija izmena']
+const ALWAYS = ['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Raspored vagona', 'Pristan', 'Cevovod', 'Monitor za vozače', 'Zalihe i poravnanje', 'Dnevni bilans', 'Merila', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Master podaci', 'Dnevnik', 'Istorija izmena']
 
 describe('meni', () => {
   it('u simulaciji ima i probne alate', async () => {
-    expect(await menu({ simulation: true })).toEqual(['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Tok vozila', 'Monitor za vozače', 'Zalihe i poravnanje', 'Dnevni bilans', 'Merila', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Master podaci', 'Simulator', 'Dnevnik', 'Istorija izmena'])
+    expect(await menu({ simulation: true })).toEqual(['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Tok vozila', 'Raspored vagona', 'Pristan', 'Cevovod', 'Monitor za vozače', 'Zalihe i poravnanje', 'Dnevni bilans', 'Merila', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Master podaci', 'Simulator', 'Dnevnik', 'Istorija izmena'])
     expect(screen.getByText('Režim: simulacija')).toBeInTheDocument()
   })
 

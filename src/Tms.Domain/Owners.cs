@@ -44,7 +44,9 @@ public enum ServiceKind
     /// <summary>Stalna mesečna naknada.</summary>
     MonthlyFee,
     /// <summary>Ugovoreni najmanji mesečni promet: razlika do njega, po m3.</summary>
-    MinimumThroughput
+    MinimumThroughput,
+    /// <summary>Zauzeće veza od vezivanja do isplovljenja, po satu preko slobodnog vremena.</summary>
+    BerthTime
 }
 /// <summary>Od koje količine u periodu važi druga cena. Cena važi samo za količinu iznad praga.</summary>
 public class PriceTier { public decimal From { get; set; } public decimal Price { get; set; } }

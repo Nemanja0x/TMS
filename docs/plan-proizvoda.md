@@ -48,11 +48,15 @@ Dnevni bilans je proveren samo nad izmišljenim podacima. Koeficijent širenja s
 
 Provereno nad probnim prijemnicima na istom računaru. Nije provereno: pravi štampač, pravi server za poštu i pravi čitač kartica.
 
-## Krug 5: železnica, brodovi i cevovod
+## Krug 5: železnica, brodovi i cevovod (urađeno)
 
-- dopune železnice: prijem naloga iz ERP-a, raspored vagona
-- pristan: najava broda, kontrolna lista, vreme stajanja i prekostojnica
-- cevovod: serije i predaja robe
+- železnica: nalog za vagone iz ERP-a (`POST /api/erp/rail-orders`) i raspored vagona po kolosecima i mestima; vagoni za koje nema mesta čekaju sledeću postavu
+- pristan: najava broda sa proverom veza (dužina, gaz, nosivost, roba, preklapanje), koraci od najave do isplovljenja, kontrolna lista koju unosi terminal, zastoji, vreme stajanja, prekostojnica i zapisnik
+- cevovod: redosled serija sa predviđenim vremenom i mestom u rezervoaru, mešavina na granici serija, promena rezervoara, listić prevoznika i razlika
+- pretovar se meri po rezervoaru (uz odbitak kamiona i vagona kroz isti rezervoar), po merilu ili ručno, a knjiženje se može poništiti
+- količine ulaze u promet vlasnika, dnevni bilans, obračun (i zauzeće veza), izveštaj „Brod i cevovod" i obaveštenja
+
+Provereno samo u simulaciji. Nije provereno: pravo merenje na brodu i cevovodu, poruke pravog ERP-a. Pumpama i ventilima upravlja automatika; servis samo beleži.
 
 ## Krug 6: propisi po zemljama
 

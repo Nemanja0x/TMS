@@ -149,7 +149,7 @@ export function NotificationsPage() {
               { k: 'name', label: t('Naziv *') },
               { k: 'channel', label: t('Kako'), type: 'select', raw: true, required: true, options: () => (['Email', 'Webhook'] as const).map((c) => [c, CHANNEL[c]]) },
               { k: 'target', label: t('Adresa *'), hint: t('E-pošta: jedna ili više adresa odvojenih zarezom. Webhook: puna https adresa.'), wide: true },
-              { k: 'kinds', label: t('Događaji *'), type: 'multi', options: (Object.keys(NOTICE) as NotificationKind[]).map((k): [string, string] => [k, NOTICE[k]]) },
+              { k: 'kinds', label: t('Događaji *'), type: 'multi', list: true, options: (Object.keys(NOTICE) as NotificationKind[]).map((k): [string, string] => [k, NOTICE[k]]) },
               { k: 'companyId', label: t('Samo podaci kompanije'), hint: t('Kupac dobija samo svoje stavke i dokumenta. Prazno: sve, za zaposlene na terminalu.'), type: 'select', options: () => (L.companies as Company[]).map((c) => [c.id, c.name ?? '']) },
               { k: 'language', label: t('Jezik poruke'), type: 'select', raw: true, required: true, options: () => languages.map((l) => [l.value, l.label]) },
               { k: 'secret', label: t('Ključ za potpis (webhook)'), hint: rule.hasSecret ? t('Ključ postoji i ne može se pročitati. Upišite nov samo ako ga menjate.') : t('Bar 16 znakova; primalac njime proverava da je poruka stigla odavde.'), type: 'password' },
@@ -167,7 +167,7 @@ export function NotificationsPage() {
             fields={[
               { k: 'name', label: t('Naziv *') },
               { k: 'address', label: t('Adresa *'), hint: t('ipp://štampač/ipp/print, ili tcp://štampač:9100 ako štampač sam čita PDF.') },
-              { k: 'types', label: t('Dokumenta koja dobija sam'), hint: t('Ništa izabrano: sva.'), type: 'multi', options: (Object.keys(DOCUMENT) as DocumentType[]).map((d): [string, string] => [d, DOCUMENT[d] ?? d]) },
+              { k: 'types', label: t('Dokumenta koja dobija sam'), hint: t('Ništa izabrano: sva.'), type: 'multi', list: true, options: (Object.keys(DOCUMENT) as DocumentType[]).map((d): [string, string] => [d, DOCUMENT[d] ?? d]) },
               { k: 'copies', label: t('Primeraka'), type: 'number' },
               { k: 'active', label: t('Uključen'), type: 'check' },
             ]}

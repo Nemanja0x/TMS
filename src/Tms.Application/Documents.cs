@@ -139,6 +139,40 @@ public class DocumentService
     private string Dev(Tms.Domain.Rules.Deviation d) => d.DiffL15 is null ? "" : $"{N(d.DiffL15)} L15 / {N(d.DiffKg)} kg / {N(d.Percent, "0.00")} %{(d.ExceedsAllowed == true ? " - " + L("PREKO DOZVOLJENOG") : "")}";
 
     /// <summary>Izveštaj o prijemu aditiva iz IBC kontejnera (procedura Aditiviranje, korak 02.4).</summary>
+    private Document Loose(DocumentType type, string title, IEnumerable<(string Label, string? Value)> rows, string html)
+    {
+        var d = Create(type, new Shipment(), null, title, rows, html); return d;
+    }
+    private string Percent(decimal? v) => v is null ? "" : N(v, "0.00") + " %";
+
+    /// <summary>Zapisnik o pristajanju: tok događaja, zastoji, količine po stavkama i vreme stajanja.</summary>
+    public Document VesselReport(VesselCall c, Domain.Rules.LaytimeResult? time, IReadOnlyList<CargoSummary> cargo)
+    {
+        var vessel = _store.Get<Vessel>(c.VesselId); var currency = _terminal.Current().Currency;
+        var html = new StringBuilder($"<h2>{EL("Teret")}</h2>").Append(Table(new[] { "Roba", "Vlasnik", "Smer", "Najavljeno L15", "Obala L15", "Obala kg", "Brod L15", "Tovarni list", "Tovarni list L15", "Razlika" }, c.Cargo.Select(x =>
+        {
+            var s = cargo.First(y => y.Line == x.Line);
+            return new[] { _dir.Name<Material>(x.MaterialId), _dir.Name<Company>(x.OwnerId), L(x.Direction == TransactionDirection.Receipt ? "Istovar" : "Utovar"), N(x.NominatedL15), N(s.ShoreL15), N(s.ShoreKg), N(s.ShipL15), x.BillOfLading ?? "", N(s.BillL15), Percent(s.ShoreToBill.Percent) };
+        })));
+        if (c.Stoppages.Count > 0) html.Append($"<h2>{EL("Zastoji")}</h2>").Append(Table(new[] { "Od", "Do", "Zbog koga", "Razlog", "Ulazi u vreme" }, c.Stoppages.OrderBy(s => s.FromUtc).Select(s => new[] { D(s.FromUtc), D(s.ToUtc), L(Party(s.Party)), s.Reason, N(s.CountsPercent) + " %" })));
+        if (c.Checklist.Count > 0) html.Append($"<h2>{EL("Kontrolna lista")}</h2>").Append(Table(new[] { "Br.", "Pitanje", "Odgovor", "Ko", "Kada", "Napomena" }, c.Checklist.Select(i => new[] { i.No.ToString(), i.Text, L(i.Answer switch { CheckAnswer.Yes => "da", CheckAnswer.No => "ne", CheckAnswer.NotApplicable => "ne odnosi se", _ => "bez odgovora" }), i.By ?? "", D(i.AtUtc), i.Note ?? "" })));
+        return Loose(DocumentType.VesselReport, $"Zapisnik o pristajanju {c.Number}", new (string, string?)[]
+        {
+            ("Brod", vessel.Name), ("IMO ili registarski broj", vessel.RegistrationNumber), ("Putovanje", c.Voyage), ("Agent", c.Agent), ("Vez", _dir.Name<Berth>(c.BerthId)), ("Brod je spreman", D(c.ReadyUtc)), ("Vezan", D(c.BerthedUtc)),
+            ("Creva priključena", D(c.HosesOnUtc)), ("Creva skinuta", D(c.HosesOffUtc)), ("Isplovio", D(c.DepartedUtc)), ("Vreme stajanja teče od", D(time?.StartUtc)), ("Dozvoljeno h", N(time?.AllowedHours, "0.00")), ("Iskorišćeno h", N(time?.UsedHours, "0.00")),
+            ("Prekostojnica", time is null ? null : $"{N(time.DemurrageHours, "0.00")} h, {N(time.Demurrage, "#,0.00")} {currency}"), ("Nagrada za ušteđeno vreme", time is null ? null : $"{N(time.SavedHours, "0.00")} h, {N(time.Despatch, "#,0.00")} {currency}")
+        }, html.ToString());
+    }
+    private static string Party(StoppageParty p) => p switch { StoppageParty.Terminal => "terminal", StoppageParty.Vessel => "brod", StoppageParty.Weather => "vreme", _ => "drugo" };
+
+    /// <summary>Listić o predaji robe cevovodom.</summary>
+    public Document BatchReport(PipelineBatch b, IReadOnlyList<BulkMovement> movements, Domain.Rules.Deviation difference) =>
+        Loose(DocumentType.BatchReport, $"Predaja robe cevovodom {b.Number}", new (string, string?)[]
+        {
+            ("Cevovod", _dir.Name<Pipeline>(b.PipelineId)), ("Oznaka kod prevoznika", b.CarrierNumber), ("Smer", L(b.Direction == TransactionDirection.Receipt ? "Prijem" : "Otprema")), ("Roba", _dir.Name<Material>(b.MaterialId)), ("Vlasnik", _dir.Name<Company>(b.OwnerId)),
+            ("Najavljeno L15", N(b.NominatedL15)), ("Naše merenje L15", N(movements.Sum(m => m.BookedL15))), ("Listić prevoznika", b.CarrierTicket), ("Listić prevoznika L15", N(b.CarrierL15)), ("Razlika", Percent(difference.Percent)), ("Napomena", b.Note)
+        }, Table(new[] { "Broj", "Rezervoar", "Od", "Do", "Po rezervoaru L15", "Po merilu L15", "Proknjiženo L15", "Masa kg", "Gustina kg/m3", "Listić" }, movements.Select(m => new[] { m.Number, _dir.Name<Tank>(m.TankId), D(m.StartedUtc), D(m.EndedUtc), N(m.TankL15), N(m.MeterL15), N(m.BookedL15), N(m.BookedKg), N(m.Density15), m.TicketNumber ?? "" })));
+
     public Document AdditiveReceiptReport(AdditiveReceipt r)
     {
         var material = _store.Find<Material>(r.MaterialId);

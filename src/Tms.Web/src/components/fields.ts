@@ -13,7 +13,8 @@ export type Field =
   /** Dan bez vremena (yyyy-mm-dd). */
   | (Base & { type: 'day' })
   | (Base & { type: 'json' })
-  | (Base & { type: 'multi'; options: Option[] })
+  /** Izbor više stavki. Vrednost je tekst sa zarezima, ili niz ako je `list` (`numbers`: niz šifara). */
+  | (Base & { type: 'multi'; options: Option[]; list?: boolean; numbers?: boolean })
 
 export type Values = Record<string, unknown>
 export type Draft = Record<string, string | boolean | string[]>
@@ -73,7 +74,7 @@ export function readValues(fields: Field[], initial: Values, draft: Draft): Valu
         out[field.k] = JSON.parse((value as string) || '[]')
         break
       case 'multi':
-        out[field.k] = (value as string[]).join(', ') || 'None'
+        out[field.k] = field.numbers ? (value as string[]).map(Number) : field.list ? value : (value as string[]).join(', ') || 'None'
         break
       case 'date':
         out[field.k] = value ? new Date(value as string).toISOString() : null

@@ -34,6 +34,7 @@ public class ReportService
         new("owners", "Promet po vlasniku", "Početno stanje, prijem, otprema, prenosi, poravnanja i završno stanje svakog vlasnika po materijalu.", true),
         new("balance", "Dnevni bilans", "Zaključeni dani po rezervoaru: početno stanje, promet, završno stanje, razlika i dozvoljena razlika.", true),
         new("calibrations", "Baždarenja merila", "Baždarenja u periodu: zatečena greška, faktori, količina od prethodnog baždarenja i uticaj greške na nju.", true),
+        new("bulk", "Brod i cevovod", "Svaki pretovar broda i serija cevovoda: količina po rezervoaru, po merilu i proknjižena.", true),
         new("quotas", "Iskorišćenost kvota", "Utovareno, rezervisano i preostalo po kvoti u tekućem periodu.", false),
     };
 
@@ -48,7 +49,7 @@ public class ReportService
         {
             "loads" => Loads(from, to, f), "by-product" => ByProduct(from, to, f), "by-customer" => ByCustomer(from, to, f), "by-arm" => ByArm(from, to, f), "by-tank" => ByTank(from, to, f, false), "additives" => ByTank(from, to, f, true),
             "receipts" => Receipts(from, to), "planned" => Planned(f), "cancelled" => Cancelled(from, to), "turnaround" => Turnaround(from, to), "overrides" => Overrides(from, to), "adjustments" => Adjustments(from, to),
-            "stock" => Stock(), "owners" => Owners(from, to), "balance" => Balance(f), "calibrations" => Calibrations(from, to), _ => Quotas()
+            "stock" => Stock(), "owners" => Owners(from, to), "balance" => Balance(f), "calibrations" => Calibrations(from, to), "bulk" => Bulk(from, to), _ => Quotas()
         };
         List<object?>? totals = null;
         if (rows.Count > 0 && columns.Any(c => c.Total))
@@ -87,6 +88,15 @@ public class ReportService
         new() { D("Završeno"), T("Nalog"), T("Stavka"), T("Kupac"), T("Proizvod"), T("Vozilo"), T("Vozač"), T("Prevoznik"), T("Komora"), N("Naručeno L15"), N("Utovareno L15"), N("Zapremina L"), N("Masa kg"), N("Temperatura °C", false), T("Porudžbina") },
         LoadedItems(from, to, f).Select(i => new List<object?> { Local(i.EndedUtc), i.S.Number, i.X.Number.ToString(), _dir.Name<Company>(i.X.PartnerId), _dir.Name<Product>(i.X.ProductId), _dir.Registration(i.S), _dir.Name<Person>(i.S.DriverId), _dir.Name<Company>(i.S.CarrierId),
             i.X.CompartmentNo.ToString(), i.X.OrderedQuantity, R(Net(i.X)), R(i.X.LoadedGrossL), R(Mass(i.X)), R(i.Tx[^1].TemperatureC), _store.Find<Order>(i.X.OrderId)?.ExternalId }).ToList());
+
+    private (List<ReportColumn>, List<List<object?>>) Bulk(DateTime from, DateTime to) => (
+        new() { D("Završeno"), T("Broj"), T("Način otpreme"), T("Smer"), T("Brod ili cevovod"), T("Roba"), T("Vlasnik"), T("Rezervoar"), N("Po rezervoaru L15"), N("Po merilu L15"), N("Proknjiženo L15"), N("Masa kg") },
+        _store.Set<BulkMovement>().Where(m => m.Status == BulkStatus.Completed && m.EndedUtc >= from && m.EndedUtc < to).OrderBy(m => m.EndedUtc).ToList().Select(m => new List<object?>
+        {
+            Local(m.EndedUtc), m.Number, m.Source == BulkSource.Vessel ? "Brod" : "Cevovod", m.Direction == TransactionDirection.Receipt ? "Prijem" : "Otprema",
+            m.Source == BulkSource.Vessel ? _dir.Name<Vessel>(_store.Find<VesselCall>(m.SourceId)?.VesselId) : _dir.Name<Pipeline>(_store.Find<PipelineBatch>(m.SourceId)?.PipelineId),
+            _dir.Name<Material>(m.MaterialId), _dir.Name<Company>(m.OwnerId), _dir.Name<Tank>(m.TankId), R(m.TankL15), R(m.MeterL15), R(m.BookedL15), R(m.BookedKg)
+        }).ToList());
 
     private (List<ReportColumn>, List<List<object?>>) ByProduct(DateTime from, DateTime to, ReportFilter f) => (
         new() { T("Proizvod"), T("Način otpreme"), N("Stavki"), N("Utovareno L15"), N("Zapremina L"), N("Masa kg") },

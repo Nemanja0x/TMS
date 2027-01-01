@@ -28,7 +28,7 @@ public class ArmRun
         : Math.Min(Authorization.PresetQuantityL15, Math.Round(Authorization.NominalQuantityL15 * (1 + s.ReceiptDeviationPercent / 100m), 0));
 }
 
-public class PumpRun { public int? SourceTankId { get; init; } public int DestinationTankId { get; init; } public decimal Remaining { get; set; } public string Label { get; init; } = ""; }
+public class PumpRun { public int? SourceTankId { get; init; } public int? DestinationTankId { get; init; } public decimal? LitersPerSecond { get; init; } public decimal Remaining { get; set; } public string Label { get; init; } = ""; }
 public record DeviceEvent(DateTime AtUtc, string Device, string Text);
 public record ErpMessage(DateTime AtUtc, string Kind, string Payload, string MessageId);
 
@@ -62,9 +62,9 @@ public class SimulatedPlant
         var tickets = new List<MeterTicket>();
         foreach (var pump in Pumps.ToList())
         {
-            var step = Math.Min(pump.Remaining, Settings.FlowLitersPerSecond * seconds);
+            var step = Math.Min(pump.Remaining, (pump.LitersPerSecond ?? Settings.FlowLitersPerSecond) * seconds);
             if (pump.SourceTankId is { } source) TankVolumes[source] = TankVolumes.GetValueOrDefault(source) - step;
-            TankVolumes[pump.DestinationTankId] = TankVolumes.GetValueOrDefault(pump.DestinationTankId) + step * (1 + Settings.TankDeviationPercent / 100m);
+            if (pump.DestinationTankId is { } target) TankVolumes[target] = TankVolumes.GetValueOrDefault(target) + step * (1 + Settings.TankDeviationPercent / 100m);
             pump.Remaining -= step;
             if (pump.Remaining <= 0) { Pumps.Remove(pump); Log("Prepumpavanje", $"Završeno prepumpavanje {pump.Label}"); }
         }
@@ -184,4 +184,8 @@ public class SimulatedArrivals : ISimulationHooks
 {
     private readonly SimulatedPlant _plant; public SimulatedArrivals(SimulatedPlant plant) => _plant = plant;
     public void LoadedWagonArrived(int wagonId, decimal contentKg) => _plant.WagonContentKg[wagonId] = Math.Round(contentKg * (1 + _plant.Settings.ReceiptDeviationPercent / 100m), 0);
+    // Brod i cevovod se u simulaciji završe za oko dva minuta, ma kolika bila količina.
+    public void PumpStarted(int? sourceTankId, int? destinationTankId, decimal quantity, string label) =>
+        _plant.Pumps.Add(new PumpRun { SourceTankId = sourceTankId, DestinationTankId = destinationTankId, Remaining = quantity, LitersPerSecond = Math.Max(_plant.Settings.FlowLitersPerSecond, quantity / 120m), Label = label });
+    public void PumpStopped(string label) => _plant.Pumps.RemoveAll(p => p.Label == label);
 }
