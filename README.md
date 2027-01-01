@@ -43,6 +43,8 @@ Svaka tačka na kojoj servis dodiruje spoljni svet je interfejs (port) u `src/Tm
 | `IDocumentPrinter` | štampa | `SimulatedDocumentPrinter` | `NetworkDocumentPrinter` – **nije napisan** |
 | `IRailScale` | železnička vaga | `SimulatedRailScale` | `OpcUaRailScale` – isto kao ostali OPC UA adapteri (masa se može uneti i ručno) |
 
+Model za pomoćnika (`IAssistantModel`) se bira isto tako (`Integration:Assistant`): `SimulatedAssistantModel` ne zove nikoga, a `AnthropicAssistantModel` je proveren **samo nad lažnim servisom**.
+
 Skladište (`ITmsStore`) se bira nezavisno od režima integracije, podešavanjem `Persistence:Provider`: `Memory` (`InMemoryStore`) ili `Postgres` (`EfStore`).
 
 Adapteri koji nisu napisani su mesta za priključenje: poziv vraća jasnu grešku (HTTP 501), a ne lažni uspeh. Događaji sa opreme (kartice, LPR, merni listići) ulaze kroz `FieldEventService` / `IFieldEvents`, isto u oba režima.
@@ -198,6 +200,7 @@ Rad na kiosku (potreban Node.js 22): `npm run dev` u `src/Tms.Kiosk` (kiosk na h
 ## Šta nije urađeno
 
 - Produkcioni adapteri za SAP i štampu – videti tabelu portova. OPC UA adapteri su napisani, ali nisu provereni nad automatikom terminala: adrese signala i redosled razmene sa računarom protoka čekaju spisak adresa (videti `docs/opc-ua.md`, „Poznata ograničenja”).
+- Pomoćnik nije isproban sa pravim AI modelom; tačnost čitanja stvarnih papira nije merena.
 - Kiosk za vozače: širi obim (bezbednosno obaveštenje, položaj u redu i poziv, listić, preuzimanje dokumenata), čitač kartica preko automatike. Kiosk je proveren u pregledaču Chrome sa simuliranim čitačem i sa čitačem oponašanim brzim kucanjem; nije proveren na stvarnom uređaju sa ekranom na dodir i pravim čitačem.
 - Bezbednost: ograničenje broja pokušaja prijave po adresi (sada samo po korisničkom imenu).
 - Instalacija na Windows Serveru po `docs/postavljanje-windows.md` nije isprobana na stvarnoj mašini.
@@ -262,6 +265,16 @@ Ekran `/neprekidnost`, postavljanje u `docs/postavljanje-windows.md`, odeljak �
 - **Rad po papiru**: spisak otvorenih naloga se štampa sa ekrana ili ga servis upisuje u `Availability:OutageFolder` na `OutageMinutes`. Naknadni unos knjiži utovar u vreme sa listića i zatvara komore sa unetom količinom. Ne proverava da li se smelo točiti, jer je roba otišla; nalazi ostaju uz unos. Važi za utovar kamiona.
 - **Centar** (`Center`): isti program postavljen kao centar prima promet i stanje terminala. Terminal se javlja ključem sa pravom `center.node`, čiji je naziv oznaka terminala; taj ključ ne vidi ništa drugo. Nalog se šalje sa `POST /api/center/orders/{terminal}`, u obliku naloga iz ERP-a.
 - **Sastavni delovi**: `scripts/New-Sbom.ps1` pravi spisak paketa sa licencama; objava ga stavlja u paket i prekida se ako naiđe na GPL. Bezbednost je opisana u `docs/bezbednost.md`.
+
+## Pomoćnik
+
+Ekran `/pomocnik` (pravo `assistant.use`), spisak „Traži pažnju" na Pregledu, predlog redosleda na Redu čekanja i dugme „Objasni razliku" u bilansu.
+
+- **Uključivanje**: `Integration:Assistant` na `Production` i ključ u `Assistant:ApiKey`. Dok toga nema, pomoćnik radi po pravilima i ništa ne izlazi iz mreže.
+- **Podešavanja** (`Assistant`): `Model`, `Url` (drugi servis istog oblika, prazno = Anthropic), `DailyTokenLimit` (dnevna granica, 0 = bez granice), `MaxRounds`, `TimeoutSeconds`, `DailyAt` (vreme dnevnog pregleda po satu terminala), `KeepDays` (koliko se čuvaju zadaci i papiri, 0 = trajno) i `SendNames`.
+- **Model**: podrazumevani `claude-opus-5-6` traži da Anthropic čuva podatke 30 dana; firma koja ima ugovor bez čuvanja podataka upisuje `claude-opus-5-5`. Kada model odbije zahtev, servis Anthropic ga sam prosleđuje drugom svom modelu.
+- **Predlog nije upis**: prihvatanje traži isto pravo i prolazi iste provere kao ručni unos. Predlog koji je zastareo ne može da se prihvati.
+- Kako AI vidi podatke i šta izlazi iz mreže piše u `docs/bezbednost.md`.
 
 ## Kvalitet, kvote, termini i izveštaji
 

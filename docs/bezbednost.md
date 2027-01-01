@@ -13,8 +13,20 @@
 - **Veze napolje.** Webhook i veza sa centrom traže HTTPS, osim ako se HTTP izričito dozvoli. OPC UA veza može da bude potpisana i šifrovana (`docs/opc-ua.md`).
 - **Greška umesto lažnog uspeha.** Adapter koji nije napisan vraća 501.
 
+## Pomoćnik i AI model
+
+Dok u `Assistant:ApiKey` nema ključa, ili je `Integration:Assistant` u simulaciji, ništa ne izlazi iz mreže. Kada je uključen:
+
+- **Šta izlazi**: pitanje ili papir koji je korisnik dao i tabele potrebne za odgovor (stanje rezervoara, nalozi, promet, razlike), zajedno sa nazivima firmi i registracijama.
+- **Imena ljudi** iz evidencije se u tekstu zamenjuju oznakom (`Osoba-12`) i vraćaju tek u odgovoru, osim ako se uključi `SendNames`. Papir i slika idu kakvi jesu, sa svime što na njima piše.
+- **Lozinke, PIN-ovi i ključevi** se modelu ne šalju; alati za njih ne postoje.
+- **Alati modela samo čitaju.** Predlog se upisuje tek kada ga čovek prihvati, uz njegovo pravo na tu radnju. Uputstvo sakriveno u papiru zato može da pokvari predlog, ali ne i da nešto upiše; zbog toga predlog treba pročitati pre prihvatanja.
+- **Odgovor firmi** se sastavlja samo iz podataka te firme i ne šalje se sam.
+- **Čuvanje**: zadaci i papiri `KeepDays` dana u bazi terminala. Koliko ih čuva pružalac modela zavisi od ugovora; podrazumevani model traži 30 dana.
+
 ## Šta ostaje na onome ko postavlja
 
+- Odluka da li podaci terminala smeju da idu pružaocu AI modela, i zaštita ključa za model.
 - HTTPS ispred servisa (`docs/postavljanje-windows.md`, odeljak 6).
 - Nalog servisa i nalog baze sa najmanjim potrebnim pravima; zaštita fajla `appsettings.Production.json`, u kom su lozinka baze i ključevi uređaja.
 - Šifrovanje diska i rezervnih kopija. Program podatke u bazi ne šifruje.

@@ -12,6 +12,7 @@ export const NOTICE: Record<NotificationKind, string> = {
   MeterDue: t('Merilu ističe baždarenje'),
   ErpFailed: t('ERP ne prima poruke'),
   DeadlineDue: t('Ističe dozvola ili rok za izveštaj'),
+  DailyReport: t('Dnevni pregled terminala'),
   BulkCompleted: t('Završen je brod ili serija u cevovodu'),
 }
 export const CHANNEL: Record<OutboundChannel, string> = { Webhook: t('Webhook'), Email: t('E-pošta'), Print: t('Štampa') }

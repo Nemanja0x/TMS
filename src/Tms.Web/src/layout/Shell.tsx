@@ -24,6 +24,7 @@ const MAIN: NavItem[] = [
   { label: t('Nalozi'), to: '/nalozi' },
   { label: t('Red čekanja'), to: '/red' },
   { label: t('Termini'), to: '/termini' },
+  { label: t('Pomoćnik'), to: '/pomocnik', permission: 'assistant.use' },
 ]
 const GROUPS: { label: string; items: NavItem[] }[] = [
   {

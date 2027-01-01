@@ -173,6 +173,16 @@ public class QueueService
         await DispatchAsync(ct);
     }
 
+    /// <summary>Ceo red odjednom, po prihvaćenom predlogu. Predlog važi samo dok čekaju ista vozila za koja je pravljen.</summary>
+    public async Task ReorderAsync(IReadOnlyList<int> entryIds, CancellationToken ct = default)
+    {
+        var waiting = Open().Where(x => x.Status == QueueStatus.Waiting).ToList();
+        if (entryIds is null || waiting.Count == 0 || entryIds.Distinct().Count() != entryIds.Count || !waiting.Select(w => w.Id).ToHashSet().SetEquals(entryIds)) throw TmsException.Conflict("Red se u međuvremenu promenio; zatražite nov predlog.");
+        for (var i = 0; i < entryIds.Count; i++) waiting.First(w => w.Id == entryIds[i]).Rank = 1000 * (i + 1);
+        _journal.Write(LogCategory.Queue, $"Promenjen redosled poziva za vozila koja čekaju: {waiting.Count}.");
+        await DispatchAsync(ct);
+    }
+
     /// <summary>Dispečer premošćuje signal: ostrvo se odmah smatra slobodnim.</summary>
     public async Task ReleaseSlotAsync(int entryId, CancellationToken ct = default)
     {
@@ -199,7 +209,7 @@ public class QueueService
     }
 
     // ---------- Automatska dodela ----------
-    private (bool Top, bool Bottom) FillOptions(Shipment s)
+    public (bool Top, bool Bottom) FillOptions(Shipment s)
     {
         var units = _dir.UnitsOf(s.VehicleId).Where(u => u.Compartments.Count > 0).ToList();
         return (units.Count > 0 && units.All(u => u.TopLoading), units.Count > 0 && units.All(u => u.BottomLoading));

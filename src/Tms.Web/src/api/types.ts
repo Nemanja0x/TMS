@@ -241,3 +241,14 @@ export type CenterStatus = S['Tms.Application.CenterStatus']
 export type NodeStatus = S['Tms.Application.NodeStatus']
 export type NodePeer = S['Tms.Application.NodePeer']
 export type NodeSwitch = S['Tms.Application.NodeSwitch']
+
+export type AiKind = S['Tms.Domain.AiKind']
+export type AiTask = S['Tms.Api.AiTaskView']
+export type AiTable = S['Tms.Api.AiTable']
+export type AiProposal = Omit<S['Tms.Api.AiProposalView'], 'payload'> & { payload: Record<string, unknown> }
+export type AiState = S['Tms.Application.AiState']
+export type AiAccuracy = S['Tms.Application.AiAccuracy']
+export type AttentionItem = S['Tms.Application.AttentionItem']
+export type QueueProposal = Omit<S['Tms.Api.QueueProposal'], 'proposal'> & { proposal?: AiProposal | null }
+export type QueueStep = S['Tms.Application.QueueStep']
+export type ShiftHandover = S['Tms.Domain.ShiftHandover']
