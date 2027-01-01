@@ -35,7 +35,7 @@ describe('prijava vozila na kiosku', () => {
     open(api, printer)
 
     expect(await screen.findByRole('heading', { name: 'Prislonite karticu vozila na čitač' })).toBeInTheDocument()
-    expect(screen.getByText('Terminal Niš')).toBeInTheDocument()
+    expect(screen.getByText('Terminal Proba')).toBeInTheDocument()
     await pressCard(user)
     expect(api.checkIn).toHaveBeenCalledWith('TAG-1001')
 
@@ -48,7 +48,7 @@ describe('prijava vozila na kiosku', () => {
     expect(chambers.map((c) => c.textContent)).toEqual(['Komora 1Evro dizel (ED)8.000 L', 'Komora 2Evro dizel (ED)8.000 L', 'Komora 3Evro premijum BMB-956.000 L'])
     expect(screen.getByText('Jug Petrol d.o.o.')).toBeInTheDocument()
     expect(screen.getByText('5.000 L')).toBeInTheDocument()
-    expect(screen.getByText('Vizantijski bulevar 40, Niš')).toBeInTheDocument()
+    expect(screen.getByText('Obilaznica 40')).toBeInTheDocument()
     await user.click(button('Podaci su tačni'))
 
     // PIN se unosi na ekranu i ne prikazuje se; potvrda je moguća tek sa četiri cifre.
@@ -302,6 +302,16 @@ describe('podešavanje kioska', () => {
     expect(await screen.findByRole('heading', { name: 'Prislonite karticu vozila na čitač' })).toBeInTheDocument()
     expect(readDeviceKey()).toBe('pravi-kljuc')
     expect(document.body.innerHTML).not.toContain('pravi-kljuc')
+  })
+
+  it('na početnom ekranu vozač bira jezik; u toku prijave izbora nema', async () => {
+    const user = userEvent.setup()
+    open(service())
+    expect(await screen.findByRole('button', { name: 'Srpski' })).toHaveAttribute('aria-pressed', 'true')
+    expect(button('English')).toHaveAttribute('aria-pressed', 'false')
+    await pressCard(user)
+    await screen.findByRole('heading', { name: 'Proverite podatke naloga' })
+    expect(screen.queryByRole('button', { name: 'English' })).toBeNull()
   })
 
   it('adresa za podešavanje otvara ga i na povezanom kiosku; tu se bira tema i uklanja ključ', async () => {

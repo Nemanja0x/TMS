@@ -1,6 +1,7 @@
 // Šifarnici (kompanije, roba, vozila, rezervoari, ostrva, ruke) i kratke funkcije za nazive.
 import { createContext, useContext } from 'react'
 import type { Company, Lookups, Vehicle } from '../api/types'
+import { t } from '../i18n'
 
 type Named = { id: number; name?: string | null; fullName?: string | null; registrationNumber?: string | null }
 
@@ -32,6 +33,6 @@ export const LookupsContext = createContext<Lookups | null>(null)
 /** Šifarnici su učitani pre nego što se prikaže ijedan ekran, pa ih ekrani čitaju bez provere. */
 export function useLookups(): Lookups {
   const L = useContext(LookupsContext)
-  if (!L) throw new Error('Šifarnici nisu učitani.')
+  if (!L) throw new Error(t('Šifarnici nisu učitani.'))
   return L
 }

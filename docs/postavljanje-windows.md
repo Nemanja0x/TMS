@@ -1,6 +1,6 @@
 # Postavljanje na Windows Server
 
-Servis je .NET 8 aplikacija koja radi kao Windows servis, a podatke čuva u PostgreSQL-u instaliranom na istoj ili drugoj mašini. Docker nije potreban.
+Servis je .NET 10 aplikacija koja radi kao Windows servis, a podatke čuva u PostgreSQL-u instaliranom na istoj ili drugoj mašini. Docker nije potreban.
 
 **Šta je provereno, a šta nije.** Pri svakoj izmeni se na GitHub-u automatski (posao „Windows" u `.github/workflows/ci.yml`) prolaze koraci 2 do 5 ovog uputstva, na mašini sa Windows Serverom 2025, u Windows PowerShell-u 5.1 i nad PostgreSQL-om 17: izgradnja, testovi, pravljenje paketa, baza, podešavanja, registracija servisa, odgovor ekrana i API-ja, i pokretanje servisa dok baza još nije dostupna. Jednom je (decembar 2026) na istoj mašini provereno i sledeće: ponovno pokretanje servisa čuva podatke, posle nasilnog prekida procesa Windows sam vraća servis, a ekrani rade u Edge-u i Firefox-u nad tako instaliranim servisom.
 
@@ -25,7 +25,7 @@ Tabele pravi sam servis pri prvom pokretanju (migracije). Ako baza ne sme da se 
 
 ## 3. Objava
 
-Na mašini za izgradnju su potrebni .NET 8 SDK i Node.js 22 (sa npm). Node.js služi samo za izgradnju web ekrana; na serveru nije potreban.
+Na mašini za izgradnju su potrebni .NET 10 SDK i Node.js 22 (sa npm). Node.js služi samo za izgradnju web ekrana; na serveru nije potreban.
 
 ```
 .\scripts\Publish-Tms.ps1 -Output C:\TMS
@@ -67,7 +67,7 @@ U `C:\TMS` napraviti `appsettings.Production.json`:
 
 - `Integration:Mode` ostaje `Simulation` dok se ne napišu produkcioni adapteri; portovi se u produkciju prebacuju jedan po jedan.
 - Periodično snimanje merenja rezervoara je uključeno na 15 minuta (`Tms:TankSnapshotIntervalMinutes`), a merenja se čuvaju trajno (`Tms:TankSnapshotRetentionDays` = 0). Dok port `TankGauging` nema produkcioni adapter, a nije u simulaciji, merenja se ne snimaju i to se jednom upisuje u dnevnik.
-- `Seed:Demo` na `false` znači praznu bazu, bez demo podataka. Tada se ne učitava ni konfiguracija terminala Niš (rezervoari, ostrva, ruke); unosi se kroz ekrane ili API. Ako je potrebna gotova konfiguracija bez demo naloga, to treba posebno napraviti.
+- `Seed:Demo` na `false` znači praznu bazu, bez demo podataka. Tada se ne učitava ni konfiguracija izmišljenog terminala (rezervoari, ostrva, ruke); unosi se kroz ekrane ili API. Ako je potrebna gotova konfiguracija bez demo naloga, to treba posebno napraviti.
 - Početna lozinka administratora mora da ispuni pravila za lozinke: najmanje 10 znakova, veliko i malo slovo i cifra, bez reči „admin" i bez čestih lozinki. Ako ih ne ispunjava, servis se ne pokreće i u dnevniku piše zašto. Pravila se menjaju u `Security:Password` (videti README).
 - Lozinke ne treba držati u fajlu duže nego što mora: posle prve prijave promeniti lozinku korisnika `admin` i obrisati `InitialAdminPassword`.
 - Pri prvoj prijavi administrator mora da postavi svoju lozinku; početna iz podešavanja posle toga više ne važi, pa je treba obrisati iz fajla.
@@ -120,7 +120,7 @@ Kiosk je ekran na dodir u čekaonici, sa čitačem kartica. Na njemu radi samo p
   "Security": {
     "ApiKeys": [ { "Name": "kiosk-cekaonica", "Key": "<dug nasumičan ključ>", "Permissions": [ "kiosk" ] } ]
   },
-  "Kiosk": { "TerminalName": "Terminal Niš", "CardReader": "Keyboard", "IdleSeconds": 60, "ResultSeconds": 20 }
+  "Kiosk": { "TerminalName": "Terminal Proba", "CardReader": "Keyboard", "IdleSeconds": 60, "ResultSeconds": 20 }
 }
 ```
 

@@ -2,7 +2,7 @@
 .SYNOPSIS
   Pravi paket Tank Management Service-a za Windows: gradi web ekrane i kiosk za vozače, pa objavljuje servis zajedno s njima.
 .DESCRIPTION
-  Potrebni su .NET 8 SDK i Node.js 22 (sa npm). Pokreće se iz bilo kog foldera:
+  Potrebni su .NET 10 SDK i Node.js 22 (sa npm). Pokreće se iz bilo kog foldera:
     .\scripts\Publish-Tms.ps1 -Output C:\TMS
   Koraci: npm ci i npm run build u src/Tms.Web (rezultat ide u src/Tms.Api/wwwroot) i u src/Tms.Kiosk
   (rezultat ide u src/Tms.Api/wwwroot/kiosk), zatim dotnet publish.

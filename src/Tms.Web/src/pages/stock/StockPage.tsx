@@ -8,6 +8,7 @@ import { ActionButton } from '../../components/ActionButton'
 import { DataTable } from '../../components/DataTable'
 import { PageState } from '../../components/PageState'
 import { Pill, StatusPill } from '../../components/Pill'
+import { t } from '../../i18n'
 import { PageHeader } from '../../layout/PageHeader'
 import { dt, fmt } from '../../lib/format'
 import { nm, ofType, useLookups } from '../../lib/lookups'
@@ -17,7 +18,7 @@ import { useRun } from '../../lib/useRun'
 import { useRunWithOverride } from '../../lib/useRunWithOverride'
 import { AdditiveForm, TransferForm } from './StockForms'
 
-const ADJUSTMENT: Record<StockAdjustment['kind'], string> = { ReconciliationLoss: 'Gubitak', ReconciliationGain: 'Dobitak', SublotClosing: 'Zatvaranje sublot-a' }
+const ADJUSTMENT: Record<StockAdjustment['kind'], string> = { ReconciliationLoss: t('Gubitak'), ReconciliationGain: t('Dobitak'), SublotClosing: t('Zatvaranje sublot-a') }
 
 /** Zalihe po rezervoarima i sublot-ovima, poravnanje knjiženog sa izmerenim, transferi i prijem aditiva. */
 export function StockPage() {
@@ -33,7 +34,7 @@ export function StockPage() {
   const transfers = useQuery({ queryKey: ['transfers'], queryFn: () => api<TankTransfer[]>('GET', '/transfers') })
   const additives = useQuery({ queryKey: ['additive-receipts'], queryFn: () => api<AdditiveReceipt[]>('GET', '/additive-receipts') })
 
-  const header = <PageHeader title="Zalihe i poravnanje" />
+  const header = <PageHeader title={t('Zalihe i poravnanje')} />
   if (!tanks.data || !sublots.data || !unassigned.data || !adjustments.data || !transfers.data || !additives.data)
     return (
       <>
@@ -56,32 +57,32 @@ export function StockPage() {
     return value
   }
 
-  const loss = (t: TankOverview) => {
-    const sublot = sublots.data.filter((s) => s.tankId === t.tankId && s.active && !s.closed).sort((a, b) => b.remainingQuantity - a.remainingQuantity)[0]
-    if (!sublot) return notifyError(new Error('Nema aktivnog sublot-a.'))
-    if (!internal) return notifyError(new Error('Nema interne kompanije na čiji teret se gubitak knjiži.'))
-    return run(async () => api('POST', '/stock/reconcile/loss', { sublotId: sublot.id, quantity: await quantity(`Gubitak u ${t.name} sa sublot-a ${sublot.number} (L15):`, Math.abs(t.differenceL ?? 0)), partnerId: internal.id, note: 'poravnanje' }), 'Gubitak proknjižen.')
+  const loss = (tank: TankOverview) => {
+    const sublot = sublots.data.filter((s) => s.tankId === tank.tankId && s.active && !s.closed).sort((a, b) => b.remainingQuantity - a.remainingQuantity)[0]
+    if (!sublot) return notifyError(new Error(t('Nema aktivnog sublot-a.')))
+    if (!internal) return notifyError(new Error(t('Nema interne kompanije na čiji teret se gubitak knjiži.')))
+    return run(async () => api('POST', '/stock/reconcile/loss', { sublotId: sublot.id, quantity: await quantity(t('Gubitak u {tank} sa sublot-a {batch} (L15):', { tank: tank.name, batch: sublot.number }), Math.abs(tank.differenceL ?? 0)), partnerId: internal.id, note: t('poravnanje') }), t('Gubitak proknjižen.'))
   }
-  const gain = (t: TankOverview) => run(async () => api('POST', '/stock/reconcile/gain', { tankId: t.tankId, quantity: await quantity(`Dobitak u ${t.name} (L15):`, t.differenceL ?? 0), note: 'poravnanje' }), 'Dobitak proknjižen.')
+  const gain = (tank: TankOverview) => run(async () => api('POST', '/stock/reconcile/gain', { tankId: tank.tankId, quantity: await quantity(t('Dobitak u {tank} (L15):', { tank: tank.name }), tank.differenceL ?? 0), note: t('poravnanje') }), t('Dobitak proknjižen.'))
   const closeSublot = (s: Sublot) => {
-    if (!internal) return notifyError(new Error('Nema interne kompanije na koju se ostatak knjiži.'))
+    if (!internal) return notifyError(new Error(t('Nema interne kompanije na koju se ostatak knjiži.')))
     return run(async () => {
-      if (!(await confirmAction(`Zatvoriti sublot ${s.number}? Ostatak ${fmt(s.remainingQuantity, 1)} L15 se knjiži na internu kompaniju.`))) throw new Cancelled()
-      return api('POST', `/stock/sublots/${s.id}/close`, { partnerId: internal.id, note: 'zatvaranje' })
-    }, 'Sublot zatvoren.')
+      if (!(await confirmAction(t('Zatvoriti sublot {batch}? Ostatak {quantity} L15 se knjiži na internu kompaniju.', { batch: s.number, quantity: fmt(s.remainingQuantity, 1) })))) throw new Cancelled()
+      return api('POST', `/stock/sublots/${s.id}/close`, { partnerId: internal.id, note: t('zatvaranje') })
+    }, t('Sublot zatvoren.'))
   }
-  const manualTransfer = (t: TankTransfer) => run(async () => api('POST', `/transfers/${t.id}/manual`, { quantity: await quantity(`Preneta količina za ${t.number} (L15):`, t.orderedQuantity) }), 'Transfer zaključen.')
-  const startTransfer = (t: TankTransfer) =>
-    runWithOverride((overrideReason) => api('POST', `/transfers/${t.id}/start`, overrideReason ? { overrideReason } : {}), 'Transfer pokrenut; preuzeta početna merenja.', 'Blokada premošćena.')
+  const manualTransfer = (transfer: TankTransfer) => run(async () => api('POST', `/transfers/${transfer.id}/manual`, { quantity: await quantity(t('Preneta količina za {number} (L15):', { number: transfer.number }), transfer.orderedQuantity) }), t('Transfer zaključen.'))
+  const startTransfer = (transfer: TankTransfer) =>
+    runWithOverride((overrideReason) => api('POST', `/transfers/${transfer.id}/start`, overrideReason ? { overrideReason } : {}), t('Transfer pokrenut; preuzeta početna merenja.'), t('Blokada premošćena.'))
 
   // Rezervoar bez merenja (neispravan merač, prekid veze sa automatikom) nema razliku: knjiženo stanje ostaje, poravnanje se ne nudi.
-  const diff = (t: TankOverview) => t.differenceL ?? null
-  const difference = (t: TankOverview) => {
-    const d = diff(t)
-    if (d === null) return <span className="muted" title={t.measurementError ?? undefined}>–</span>
+  const diff = (tank: TankOverview) => tank.differenceL ?? null
+  const difference = (tank: TankOverview) => {
+    const d = diff(tank)
+    if (d === null) return <span className="muted" title={tank.measurementError ?? undefined}>–</span>
     return Math.abs(d) >= 1 ? <Pill tone={d < 0 ? 'bad' : 'warn'}>{fmt(d, 1)}</Pill> : <span className="muted">{fmt(d, 1)}</span>
   }
-  const unmeasured = tanks.data.filter((t) => t.measurementError)
+  const unmeasured = tanks.data.filter((tank) => tank.measurementError)
   const sublotNumber = (id: number) => sublots.data.find((x) => x.id === id)?.number || '#' + id
   const assignOptions = (materialId: number, needed: number) => sublots.data.filter((s) => s.materialId === materialId && s.active && !s.closed && s.remainingQuantity >= needed)
 
@@ -89,54 +90,54 @@ export function StockPage() {
     <>
       {header}
       <div className="card">
-        <h2>Rezervoari: knjiženo i izmereno</h2>
+        <h2>{t('Rezervoari: knjiženo i izmereno')}</h2>
         {unmeasured.length > 0 && (
           <p className="notice-line" role="alert" title={unmeasured[0].measurementError ?? undefined}>
             {/* Kada nema nijednog merenja, uzrok je veza sa automatikom i piše u gornjoj traci; kada nema nekih, uzrok se ispisuje ovde. */}
             {unmeasured.length === tanks.data.length
-              ? 'Merenja rezervoara trenutno nisu dostupna.'
-              : `Merenje nije dostupno za: ${unmeasured.map((t) => t.name).join(', ')}. ${[...new Set(unmeasured.map((t) => t.measurementError))].join(' ')}`}{' '}
-            Knjiženo stanje je prikazano; poravnanje se nudi tek kada merenje postoji.
+              ? t('Merenja rezervoara trenutno nisu dostupna.')
+              : t('Merenje nije dostupno za: {tanks}. {reasons}', { tanks: unmeasured.map((tank) => tank.name).join(', '), reasons: [...new Set(unmeasured.map((tank) => tank.measurementError))].join(' ') })}{' '}
+            {t('Knjiženo stanje je prikazano; poravnanje se nudi tek kada merenje postoji.')}
           </p>
         )}
         <DataTable<TankOverview>
           rows={tanks.data}
-          rowKey={(t) => t.tankId}
+          rowKey={(tank) => tank.tankId}
           columns={[
             {
-              title: 'Rezervoar',
-              render: (t) => (
+              title: t('Rezervoar'),
+              render: (tank) => (
                 <a
                   href="#"
-                  aria-current={tankId === t.tankId ? 'true' : undefined}
+                  aria-current={tankId === tank.tankId ? 'true' : undefined}
                   onClick={(event) => {
                     event.preventDefault()
-                    showTank(tankId === t.tankId ? null : t.tankId)
+                    showTank(tankId === tank.tankId ? null : tank.tankId)
                   }}
                 >
-                  {t.name}
+                  {tank.name}
                 </a>
               ),
             },
-            { title: 'Materijal', render: (t) => t.material },
-            { title: 'Knjiženo L15', num: true, render: (t) => fmt(t.bookedL, 1) },
-            { title: 'Bez sublot-a', num: true, render: (t) => (t.unassignedL ? fmt(t.unassignedL, 1) : '–') },
-            { title: 'Izmereno L', num: true, render: (t) => fmt(t.measuredL) },
-            { title: 'Razlika L', num: true, render: difference },
-            { title: 'Nivo mm', num: true, render: (t) => fmt(t.levelMm) },
-            { title: 'Sublot-ova', num: true, render: (t) => t.openSublots },
+            { title: t('Materijal'), render: (tank) => tank.material },
+            { title: t('Knjiženo L15'), num: true, render: (tank) => fmt(tank.bookedL, 1) },
+            { title: t('Bez sublot-a'), num: true, render: (tank) => (tank.unassignedL ? fmt(tank.unassignedL, 1) : '–') },
+            { title: t('Izmereno L'), num: true, render: (tank) => fmt(tank.measuredL) },
+            { title: t('Razlika L'), num: true, render: difference },
+            { title: t('Nivo mm'), num: true, render: (tank) => fmt(tank.levelMm) },
+            { title: t('Sublot-ova'), num: true, render: (tank) => tank.openSublots },
             {
-              title: 'Poravnanje',
-              render: (t) => (
+              title: t('Poravnanje'),
+              render: (tank) => (
                 <div className="row">
-                  {(diff(t) ?? 0) <= -1 && (
-                    <ActionButton small onClick={() => loss(t)}>
-                      Gubitak
+                  {(diff(tank) ?? 0) <= -1 && (
+                    <ActionButton small onClick={() => loss(tank)}>
+                      {t('Gubitak')}
                     </ActionButton>
                   )}
-                  {(diff(t) ?? 0) >= 1 && (
-                    <ActionButton small onClick={() => gain(t)}>
-                      Dobitak
+                  {(diff(tank) ?? 0) >= 1 && (
+                    <ActionButton small onClick={() => gain(tank)}>
+                      {t('Dobitak')}
                     </ActionButton>
                   )}
                 </div>
@@ -147,12 +148,12 @@ export function StockPage() {
       </div>
       <div className="card">
         <h2>
-          Sublot-ovi{tankId ? ` – ${nm(L.tanks, tankId)}` : ''}
+          {tankId ? t('Sublot-ovi – {tank}', { tank: nm(L.tanks, tankId) }) : t('Sublot-ovi')}
           {tankId && (
             <span>
               {' '}
               <ActionButton small onClick={() => showTank(null)}>
-                svi rezervoari
+                {t('svi rezervoari')}
               </ActionButton>
             </span>
           )}
@@ -162,14 +163,14 @@ export function StockPage() {
           rowKey={(s) => s.id}
           rowClass={(s) => (s.closed ? 'dim' : undefined)}
           columns={[
-            { title: 'Broj', render: (s) => s.number },
-            { title: 'Rezervoar', render: (s) => nm(L.tanks, s.tankId) },
-            { title: 'Materijal', render: (s) => nm(L.materials, s.materialId) },
-            { title: 'Nastao', render: (s) => dt(s.createdUtc) },
-            { title: 'Poreklo', render: (s) => s.origin || '–' },
-            { title: 'Primljeno', num: true, render: (s) => fmt(s.receivedQuantity, 1) },
-            { title: 'Preostalo', num: true, render: (s) => fmt(s.remainingQuantity, 1) },
-            { title: 'Stanje', render: (s) => (s.closed ? <Pill>zatvoren</Pill> : s.active ? <Pill tone="ok">aktivan</Pill> : <Pill tone="warn">neaktivan</Pill>) },
+            { title: t('Broj'), render: (s) => s.number },
+            { title: t('Rezervoar'), render: (s) => nm(L.tanks, s.tankId) },
+            { title: t('Materijal'), render: (s) => nm(L.materials, s.materialId) },
+            { title: t('Nastao'), render: (s) => dt(s.createdUtc) },
+            { title: t('Poreklo'), render: (s) => s.origin || '–' },
+            { title: t('Primljeno'), num: true, render: (s) => fmt(s.receivedQuantity, 1) },
+            { title: t('Preostalo'), num: true, render: (s) => fmt(s.remainingQuantity, 1) },
+            { title: t('Stanje'), render: (s) => (s.closed ? <Pill>{t('zatvoren')}</Pill> : s.active ? <Pill tone="ok">{t('aktivan')}</Pill> : <Pill tone="warn">{t('neaktivan')}</Pill>) },
             {
               title: '',
               render: (s) =>
@@ -178,10 +179,10 @@ export function StockPage() {
                 ) : (
                   <div className="row">
                     <ActionButton small onClick={() => run(post(`/stock/sublots/${s.id}/active`, { active: !s.active }))}>
-                      {s.active ? 'Deaktiviraj' : 'Aktiviraj'}
+                      {s.active ? t('Deaktiviraj') : t('Aktiviraj')}
                     </ActionButton>
-                    <ActionButton small danger label={`Zatvori sublot ${s.number}`} onClick={() => closeSublot(s)}>
-                      Zatvori
+                    <ActionButton small danger label={t('Zatvori sublot {batch}', { batch: s.number })} onClick={() => closeSublot(s)}>
+                      {t('Zatvori')}
                     </ActionButton>
                   </div>
                 ),
@@ -191,30 +192,30 @@ export function StockPage() {
       </div>
       {unassigned.data.length > 0 && (
         <div className="card">
-          <h2>Transakcije bez sublot-a</h2>
+          <h2>{t('Transakcije bez sublot-a')}</h2>
           <DataTable<Transaction>
             rows={unassigned.data}
-            rowKey={(t) => t.id}
+            rowKey={(tx) => tx.id}
             columns={[
-              { title: 'Transakcija', render: (t) => t.reference },
-              { title: 'Nedodeljeno', render: (t) => t.unassigned.map((u) => `${nm(L.materials, u.materialId)} ${fmt(u.quantity, 1)} L (${nm(L.tanks, u.tankId)})`).join('; ') },
+              { title: t('Transakcija'), render: (tx) => tx.reference },
+              { title: t('Nedodeljeno'), render: (tx) => tx.unassigned.map((u) => `${nm(L.materials, u.materialId)} ${fmt(u.quantity, 1)} L (${nm(L.tanks, u.tankId)})`).join('; ') },
               {
                 title: '',
-                render: (t) =>
-                  t.unassigned.map((u) => {
+                render: (tx) =>
+                  tx.unassigned.map((u) => {
                     const options = assignOptions(u.materialId, u.quantity)
                     return (
                       <NativeSelect
                         key={u.materialId}
-                        aria-label={`Sublot za ${nm(L.materials, u.materialId)}, transakcija ${t.reference}`}
+                        aria-label={t('Sublot za {material}, transakcija {transaction}', { material: nm(L.materials, u.materialId), transaction: tx.reference })}
                         w="auto"
                         display="inline-block"
                         value=""
                         onChange={(event) => {
                           const sublotId = Number(event.currentTarget.value)
-                          if (sublotId) void run(post(`/stock/transactions/${t.id}/assign`, { materialId: u.materialId, sublotId }), 'Sublot dodeljen.')
+                          if (sublotId) void run(post(`/stock/transactions/${tx.id}/assign`, { materialId: u.materialId, sublotId }), t('Sublot dodeljen.'))
                         }}
-                        data={[{ value: '', label: options.length ? 'Dodeli sublot…' : 'nema sublot-a sa dovoljno količine' }, ...options.map((s) => ({ value: String(s.id), label: `${s.number} (${fmt(s.remainingQuantity)})` }))]}
+                        data={[{ value: '', label: options.length ? t('Dodeli sublot…') : t('nema sublot-a sa dovoljno količine') }, ...options.map((s) => ({ value: String(s.id), label: `${s.number} (${fmt(s.remainingQuantity)})` }))]}
                       />
                     )
                   }),
@@ -225,50 +226,50 @@ export function StockPage() {
       )}
       <div className="card">
         <h2>
-          Transferi iz rezervoara u rezervoar{' '}
+          {t('Transferi iz rezervoara u rezervoar')}{' '}
           <ActionButton small onClick={() => setForm('transfer')}>
-            + Novi transfer
+            {t('+ Novi transfer')}
           </ActionButton>
         </h2>
         <DataTable<TankTransfer>
           rows={transfers.data}
-          rowKey={(t) => t.id}
+          rowKey={(transfer) => transfer.id}
           columns={[
-            { title: 'Broj', render: (t) => t.number },
-            { title: 'Status', render: (t) => <StatusPill status={t.status} /> },
-            { title: 'Materijal', render: (t) => nm(L.materials, t.materialId) },
-            { title: 'Izvor', render: (t) => `${nm(L.tanks, t.sourceTankId)} · ${sublotNumber(t.sourceSublotId)}` },
-            { title: 'Odredište', render: (t) => nm(L.tanks, t.destinationTankId) },
-            { title: 'Naručeno L15', num: true, render: (t) => fmt(t.orderedQuantity) },
-            { title: 'Preneto L15', num: true, render: (t) => fmt(t.transferredQuantity, 1) },
-            { title: 'Knjiženo po', render: (t) => (t.status !== 'Completed' ? '–' : t.manual ? 'ručnom unosu' : t.reference === 'Source' ? 'izvornom rezervoaru' : 'odredišnom rezervoaru') },
+            { title: t('Broj'), render: (transfer) => transfer.number },
+            { title: t('Status'), render: (transfer) => <StatusPill status={transfer.status} /> },
+            { title: t('Materijal'), render: (transfer) => nm(L.materials, transfer.materialId) },
+            { title: t('Izvor'), render: (transfer) => `${nm(L.tanks, transfer.sourceTankId)} · ${sublotNumber(transfer.sourceSublotId)}` },
+            { title: t('Odredište'), render: (transfer) => nm(L.tanks, transfer.destinationTankId) },
+            { title: t('Naručeno L15'), num: true, render: (transfer) => fmt(transfer.orderedQuantity) },
+            { title: t('Preneto L15'), num: true, render: (transfer) => fmt(transfer.transferredQuantity, 1) },
+            { title: t('Knjiženo po'), render: (transfer) => (transfer.status !== 'Completed' ? '–' : transfer.manual ? t('ručnom unosu') : transfer.reference === 'Source' ? t('izvornom rezervoaru') : t('odredišnom rezervoaru')) },
             {
               title: '',
-              render: (t) => (
+              render: (transfer) => (
                 <div className="row">
-                  {t.status === 'Created' && (
+                  {transfer.status === 'Created' && (
                     <>
-                      <ActionButton small primary onClick={() => startTransfer(t)}>
-                        Start
+                      <ActionButton small primary onClick={() => startTransfer(transfer)}>
+                        {t('Start')}
                       </ActionButton>
-                      <ActionButton small onClick={() => manualTransfer(t)}>
-                        Ručni unos
+                      <ActionButton small onClick={() => manualTransfer(transfer)}>
+                        {t('Ručni unos')}
                       </ActionButton>
-                      <ActionButton small danger onClick={() => run(() => api('DELETE', '/transfers/' + t.id), 'Obrisano.')}>
-                        Obriši
+                      <ActionButton small danger onClick={() => run(() => api('DELETE', '/transfers/' + transfer.id), t('Obrisano.'))}>
+                        {t('Obriši')}
                       </ActionButton>
                     </>
                   )}
-                  {t.status === 'InProgress' && (
+                  {transfer.status === 'InProgress' && (
                     <>
-                      <ActionButton small primary onClick={() => run(() => api<TankTransfer>('POST', `/transfers/${t.id}/stop`), (r) => `Preneto ${fmt(r.transferredQuantity, 1)} L15.`)}>
-                        Stop
+                      <ActionButton small primary onClick={() => run(() => api<TankTransfer>('POST', `/transfers/${transfer.id}/stop`), (r) => t('Preneto {quantity} L15.', { quantity: fmt(r.transferredQuantity, 1) }))}>
+                        {t('Stop')}
                       </ActionButton>
-                      <ActionButton small onClick={() => manualTransfer(t)}>
-                        Ručni unos
+                      <ActionButton small onClick={() => manualTransfer(transfer)}>
+                        {t('Ručni unos')}
                       </ActionButton>
-                      <ActionButton small danger onClick={() => run(post(`/transfers/${t.id}/cancel`), 'Otkazano.')}>
-                        Otkaži
+                      <ActionButton small danger onClick={() => run(post(`/transfers/${transfer.id}/cancel`), t('Otkazano.'))}>
+                        {t('Otkaži')}
                       </ActionButton>
                     </>
                   )}
@@ -280,44 +281,44 @@ export function StockPage() {
       </div>
       <div className="card">
         <h2>
-          Prijem aditiva iz IBC kontejnera{' '}
+          {t('Prijem aditiva iz IBC kontejnera')}{' '}
           <ActionButton small onClick={() => setForm('additive')}>
-            + Novi prijem
+            {t('+ Novi prijem')}
           </ActionButton>
         </h2>
         <DataTable<AdditiveReceipt>
           rows={additives.data}
           rowKey={(r) => r.id}
           columns={[
-            { title: 'Broj', render: (r) => r.number },
-            { title: 'Status', render: (r) => <StatusPill status={r.status} /> },
-            { title: 'Aditiv', render: (r) => nm(L.materials, r.materialId) },
-            { title: 'Rezervoar', render: (r) => nm(L.tanks, r.tankId) },
-            { title: 'Deklarisano L', num: true, render: (r) => fmt(r.declaredVolumeL) },
-            { title: 'Primljeno L', num: true, render: (r) => fmt(r.receivedVolumeL, 1) },
-            { title: 'Razlika L', num: true, render: (r) => (r.receivedVolumeL === null || r.receivedVolumeL === undefined ? '–' : fmt(r.declaredVolumeL - r.receivedVolumeL, 1)) },
+            { title: t('Broj'), render: (r) => r.number },
+            { title: t('Status'), render: (r) => <StatusPill status={r.status} /> },
+            { title: t('Aditiv'), render: (r) => nm(L.materials, r.materialId) },
+            { title: t('Rezervoar'), render: (r) => nm(L.tanks, r.tankId) },
+            { title: t('Deklarisano L'), num: true, render: (r) => fmt(r.declaredVolumeL) },
+            { title: t('Primljeno L'), num: true, render: (r) => fmt(r.receivedVolumeL, 1) },
+            { title: t('Razlika L'), num: true, render: (r) => (r.receivedVolumeL === null || r.receivedVolumeL === undefined ? '–' : fmt(r.declaredVolumeL - r.receivedVolumeL, 1)) },
             {
               title: '',
               render: (r) => (
                 <div className="row">
                   {r.status === 'Created' && (
-                    <ActionButton small primary onClick={() => run(post(`/additive-receipts/${r.id}/start`), 'Preuzete početne mere.')}>
-                      Start
+                    <ActionButton small primary onClick={() => run(post(`/additive-receipts/${r.id}/start`), t('Preuzete početne mere.'))}>
+                      {t('Start')}
                     </ActionButton>
                   )}
                   {r.status === 'InProgress' && (
-                    <ActionButton small primary onClick={() => run(() => api<AdditiveReceipt>('POST', `/additive-receipts/${r.id}/stop`), (x) => `Primljeno ${fmt(x.receivedVolumeL, 1)} L.`)}>
-                      Stop
+                    <ActionButton small primary onClick={() => run(() => api<AdditiveReceipt>('POST', `/additive-receipts/${r.id}/stop`), (x) => t('Primljeno {quantity} L.', { quantity: fmt(x.receivedVolumeL, 1) }))}>
+                      {t('Stop')}
                     </ActionButton>
                   )}
                   {(r.status === 'Created' || r.status === 'InProgress') && (
-                    <ActionButton small danger onClick={() => run(post(`/additive-receipts/${r.id}/cancel`), 'Otkazano.')}>
-                      Otkaži
+                    <ActionButton small danger onClick={() => run(post(`/additive-receipts/${r.id}/cancel`), t('Otkazano.'))}>
+                      {t('Otkaži')}
                     </ActionButton>
                   )}
                   {r.documentId && (
                     <Button component="a" size="compact-sm" fz="xs" href={`/api/documents/${r.documentId}/html`} target="_blank" rel="noopener">
-                      Izveštaj
+                      {t('Izveštaj')}
                     </Button>
                   )}
                 </div>
@@ -327,17 +328,17 @@ export function StockPage() {
         />
       </div>
       <div className="card">
-        <h2>Poravnanja i zatvaranja</h2>
+        <h2>{t('Poravnanja i zatvaranja')}</h2>
         <DataTable<StockAdjustment>
           rows={adjustments.data}
           rowKey={(a) => a.id}
           columns={[
-            { title: 'Vreme', render: (a) => dt(a.atUtc) },
-            { title: 'Vrsta', render: (a) => ADJUSTMENT[a.kind] },
-            { title: 'Rezervoar', render: (a) => nm(L.tanks, a.tankId) },
-            { title: 'Količina L15', num: true, render: (a) => fmt(a.quantity, 1) },
-            { title: 'Na teret', render: (a) => (a.partnerId ? nm(L.companies, a.partnerId) : '–') },
-            { title: 'Operater', render: (a) => a.operator || '–' },
+            { title: t('Vreme'), render: (a) => dt(a.atUtc) },
+            { title: t('Vrsta'), render: (a) => ADJUSTMENT[a.kind] },
+            { title: t('Rezervoar'), render: (a) => nm(L.tanks, a.tankId) },
+            { title: t('Količina L15'), num: true, render: (a) => fmt(a.quantity, 1) },
+            { title: t('Na teret'), render: (a) => (a.partnerId ? nm(L.companies, a.partnerId) : '–') },
+            { title: t('Operater'), render: (a) => a.operator || '–' },
           ]}
         />
       </div>

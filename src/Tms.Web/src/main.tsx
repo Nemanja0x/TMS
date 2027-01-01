@@ -10,6 +10,7 @@ import '@fontsource-variable/manrope/wght.css'
 import './app.css'
 import { App } from './App'
 import { AuthProvider } from './auth/AuthProvider'
+import { htmlLang } from './i18n'
 import { fromLegacyAddress } from './lib/legacyAddress'
 import { PromptHost } from './lib/PromptHost'
 import { theme } from './theme'
@@ -17,6 +18,8 @@ import { theme } from './theme'
 // Sačuvana adresa ranijih ekrana (/#nalozi) se pre prikaza zamenjuje novom.
 const moved = fromLegacyAddress(window.location.pathname, window.location.hash)
 if (moved) window.history.replaceState(null, '', moved)
+
+document.documentElement.lang = htmlLang()
 
 // Tema (svetla ili tamna) se pamti u pregledaču. Sačuvana se postavlja pre prvog prikaza, da tamna ne zasvetli belo pri otvaranju.
 const colorSchemeManager = localStorageColorSchemeManager({ key: 'tms-tema' })

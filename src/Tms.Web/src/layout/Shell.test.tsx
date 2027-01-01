@@ -29,11 +29,11 @@ async function menu(mode: Partial<Mode>) {
   }
   return items
 }
-const ALWAYS = ['Pregled', 'Nalozi', 'Red čekanja', 'Monitor za vozače', 'Zalihe i poravnanje', 'Porudžbine', 'Master podaci', 'Dnevnik']
+const ALWAYS = ['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Monitor za vozače', 'Zalihe i poravnanje', 'Kvalitet robe', 'Porudžbine', 'Kvote i kredit', 'Izveštaji', 'Master podaci', 'Dnevnik', 'Istorija izmena']
 
 describe('meni', () => {
   it('u simulaciji ima i probne alate', async () => {
-    expect(await menu({ simulation: true })).toEqual(['Pregled', 'Nalozi', 'Red čekanja', 'Tok vozila', 'Monitor za vozače', 'Zalihe i poravnanje', 'Porudžbine', 'Master podaci', 'Simulator', 'Dnevnik'])
+    expect(await menu({ simulation: true })).toEqual(['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Tok vozila', 'Monitor za vozače', 'Zalihe i poravnanje', 'Kvalitet robe', 'Porudžbine', 'Kvote i kredit', 'Izveštaji', 'Master podaci', 'Simulator', 'Dnevnik', 'Istorija izmena'])
     expect(screen.getByText('Režim: simulacija')).toBeInTheDocument()
   })
 

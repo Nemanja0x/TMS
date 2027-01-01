@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.StaticFiles;
 using Tms.Api;
 using Tms.Application;
+using Tms.Application.Localization;
 using Tms.Domain;
 using Tms.Infrastructure;
 using Tms.Infrastructure.Production;
@@ -212,7 +213,9 @@ static Task Fail(HttpContext ctx, int status, string error, IReadOnlyList<string
 {
     if (ctx.Response.HasStarted) return Task.CompletedTask;
     ctx.Response.StatusCode = status;
-    return ctx.Response.WriteAsJsonAsync(new { error, details });
+    // Poruke su u kodu na srpskom; prevode se tek ovde, na jezik klijenta. Oznake za program (npr. PIN_INVALID) prolaze nepromenjene.
+    var language = ctx.Request.Headers.AcceptLanguage.ToString();
+    return ctx.Response.WriteAsJsonAsync(new { error = MessageCatalog.Translate(error, language), details = details.Select(d => MessageCatalog.Translate(d, language)).ToList() });
 }
 
 public partial class Program { }

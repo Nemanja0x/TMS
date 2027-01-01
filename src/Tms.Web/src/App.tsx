@@ -15,6 +15,13 @@ import { ShipmentsPage } from './pages/shipments/ShipmentsPage'
 import { SimulatorPage } from './pages/simulator/SimulatorPage'
 import { StockPage } from './pages/stock/StockPage'
 import { UsersPage } from './pages/users/UsersPage'
+import { AppointmentsPage } from './pages/appointments/AppointmentsPage'
+import { HistoryPage } from './pages/history/HistoryPage'
+import { LiftingPage } from './pages/lifting/LiftingPage'
+import { QualityPage } from './pages/quality/QualityPage'
+import { ReportsPage } from './pages/reports/ReportsPage'
+import { TerminalPage } from './pages/terminal/TerminalPage'
+import { t } from './i18n'
 
 export function App() {
   const { state, can } = useAuth()
@@ -28,7 +35,7 @@ export function App() {
     case 'unavailable':
       return (
         <div className="center">
-          <div className="card">Servis nije dostupan: {state.error}</div>
+          <div className="card">{t('Servis nije dostupan: {error}', { error: state.error })}</div>
         </div>
       )
     case 'anonymous':
@@ -49,6 +56,12 @@ export function App() {
             <Route path="monitor" element={<MonitorPage />} />
             <Route path="simulator" element={<SimulatorPage />} />
             <Route path="dnevnik" element={<LogPage />} />
+            <Route path="kvalitet" element={<QualityPage />} />
+            <Route path="kvote" element={<LiftingPage />} />
+            <Route path="termini" element={<AppointmentsPage />} />
+            <Route path="izvestaji" element={<ReportsPage />} />
+            <Route path="istorija" element={<HistoryPage />} />
+            {can('master.edit') && <Route path="terminal" element={<TerminalPage />} />}
             {can('users.manage') && <Route path="korisnici" element={<UsersPage />} />}
             <Route path="nalozi" element={<ShipmentsPage />}>
               <Route path=":id" element={<ShipmentDetailRoute />} />

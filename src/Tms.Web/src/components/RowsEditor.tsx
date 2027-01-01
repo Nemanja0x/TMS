@@ -1,6 +1,7 @@
 // Tabela za unos redova (segmenti naloga): izbor iz šifarnika ili broj u svakoj ćeliji.
 import { Button, NativeSelect, Table, TextInput } from '@mantine/core'
 import type { Option } from './FieldForm'
+import { t } from '../i18n'
 
 export type RowField<R> = {
   k: keyof R & string
@@ -61,7 +62,7 @@ export function RowsEditor<R extends NumericRow>({ fields, rows, onChange, creat
                   )
                 })}
                 <Table.Td>
-                  <Button size="compact-sm" aria-label="Ukloni red" onClick={() => onChange(rows.filter((_, i) => i !== index))}>
+                  <Button size="compact-sm" aria-label={t('Ukloni red')} onClick={() => onChange(rows.filter((_, i) => i !== index))}>
                     ×
                   </Button>
                 </Table.Td>

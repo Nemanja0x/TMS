@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { Button, PasswordInput, TextInput } from '@mantine/core'
 import { useAuth } from './context'
 import { Brand } from '../layout/Brand'
+import { LanguageSwitch } from '../layout/LanguageSwitch'
+import { t } from '../i18n'
 
 export function LoginPage() {
   const { login } = useAuth()
@@ -28,14 +30,15 @@ export function LoginPage() {
     <div className="login">
       <form className="login-box" onSubmit={submit} autoComplete="on">
         <Brand full />
-        <TextInput label="Korisničko ime" name="username" autoComplete="username" required withAsterisk={false} autoFocus value={username} onChange={(e) => setUsername(e.currentTarget.value)} />
-        <PasswordInput label="Lozinka" name="password" autoComplete="current-password" required withAsterisk={false} value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
+        <TextInput label={t('Korisničko ime')} name="username" autoComplete="username" required withAsterisk={false} autoFocus value={username} onChange={(e) => setUsername(e.currentTarget.value)} />
+        <PasswordInput label={t('Lozinka')} name="password" autoComplete="current-password" required withAsterisk={false} value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
         <div className="login-error" role="alert">
           {error}
         </div>
         <Button type="submit" variant="filled" loading={busy}>
-          Prijava
+          {t('Prijava')}
         </Button>
+        <LanguageSwitch fullWidth />
       </form>
     </div>
   )

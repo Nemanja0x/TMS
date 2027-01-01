@@ -109,6 +109,7 @@ public static class ApplicationRegistration
         services.AddScoped<ShipmentService>().AddScoped<QueueService>().AddScoped<LoadingService>().AddScoped<ReceiptService>().AddScoped<ErpInboundService>();
         services.AddScoped<UserService>().AddScoped<SignInLog>().AddSingleton<SignInLogClock>();
         services.AddScoped<Audit>().AddScoped<TankHistoryService>().AddSingleton<TankHistoryClock>();
+        services.AddScoped<TerminalService>().AddScoped<QualityService>().AddScoped<AttachmentService>().AddScoped<LiftingService>().AddScoped<AppointmentService>().AddScoped<ReportService>();
         services.AddScoped<TransferService>().AddScoped<RailService>().AddScoped<AdditiveReceiptService>();
         services.AddScoped<FieldEventService>().AddScoped<IFieldEvents>(sp => sp.GetRequiredService<FieldEventService>());
         return services;

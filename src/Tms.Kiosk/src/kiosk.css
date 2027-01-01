@@ -68,7 +68,7 @@ button{font:inherit;color:inherit}
 /* Početni ekran */
 .hero{margin:auto;display:flex;flex-direction:column;align-items:center;text-align:center;gap:calc(var(--u)*2.5);max-width:100%}
 .hero h1{max-width:16em}
-.card-art{width:min(58vmin,460px);height:auto;margin-bottom:calc(var(--u)*1)}
+.card-art{width:min(38vmin,460px);height:auto;margin-bottom:calc(var(--u)*1)}
 .reader-body{fill:var(--surface);stroke:var(--ink);stroke-width:5}
 .reader-mark{fill:none;stroke:var(--pri);stroke-width:5;stroke-linecap:round}
 .reader-light{fill:var(--pri)}
@@ -87,6 +87,9 @@ button{font:inherit;color:inherit}
 .demo-card:active{transform:scale(.97);background:var(--neutral-bg)}
 .demo-card strong{font-weight:800}
 .demo-card span{font-size:.75em;color:var(--muted)}
+
+.languages{display:flex;flex-wrap:wrap;justify-content:center;gap:calc(var(--u)*2)}
+.languages .btn.on{border-color:var(--pri);background:var(--pri-bg);color:var(--ink)}
 
 /* Čekanje servisa */
 .busy{margin:auto;display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*4);text-align:center}

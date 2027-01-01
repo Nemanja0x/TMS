@@ -7,6 +7,7 @@ import { useAuth } from '../../auth/context'
 import { ActionButton } from '../../components/ActionButton'
 import { PageState } from '../../components/PageState'
 import { Pill, StatusPill } from '../../components/Pill'
+import { t } from '../../i18n'
 import { PageHeader } from '../../layout/PageHeader'
 import { fmt } from '../../lib/format'
 import { LIVE } from '../../lib/live'
@@ -15,16 +16,16 @@ import { nm, useLookups } from '../../lib/lookups'
 import { useRun } from '../../lib/useRun'
 
 const FREE_LABEL: Record<Bay['kind'], string> = {
-  TruckLoading: 'Slobodno',
-  TruckUnloading: 'Istovarno mesto',
-  RailLoading: 'Utovar vagon cisterni',
-  RailUnloading: 'Istovar vagon cisterni',
+  TruckLoading: t('Slobodno'),
+  TruckUnloading: t('Istovarno mesto'),
+  RailLoading: t('Utovar vagon cisterni'),
+  RailUnloading: t('Istovar vagon cisterni'),
 }
 const KIND: Record<Bay['kind'], string> = {
-  TruckLoading: 'utovar AC',
-  TruckUnloading: 'istovar',
-  RailLoading: 'železnica',
-  RailUnloading: 'železnica',
+  TruckLoading: t('utovar AC'),
+  TruckUnloading: t('istovar'),
+  RailLoading: t('železnica'),
+  RailUnloading: t('železnica'),
 }
 
 /** Vozilo sa brojem naloga; broj vodi na nalog. */
@@ -55,7 +56,7 @@ export function OverviewPage() {
   if (!arms.data || !queue.data || (simulation && !sim.data))
     return (
       <>
-        <PageHeader title="Pregled pretakališta" />
+        <PageHeader title={t('Pregled pretakališta')} />
         <PageState queries={[arms, queue, sim]} />
       </>
     )
@@ -80,11 +81,11 @@ export function OverviewPage() {
             <span className="lights">
               <span>
                 <i className={`light ${light.entry}`} />
-                ulaz
+                {t('ulaz')}
               </span>
               <span>
                 <i className={`light ${light.exit}`} />
-                izlaz
+                {t('izlaz')}
               </span>
             </span>
           )}
@@ -113,34 +114,33 @@ export function OverviewPage() {
               return (
                 <div key={arm.id} className={live ? 'arm live' : next.length > 0 ? 'arm planned' : 'arm'}>
                   <strong>{arm.name}</strong>
-                  <span className="arm-product">{arm.productId ? nm(L.products, arm.productId) : arm.materialId ? nm(L.materials, arm.materialId) : 'sva roba'}</span>
+                  <span className="arm-product">{arm.productId ? nm(L.products, arm.productId) : arm.materialId ? nm(L.materials, arm.materialId) : t('sva roba')}</span>
                   {live ? (
                     <>
                       <div className="arm-qty">
                         <strong>{fmt(live.loadedQuantity)}</strong>
                         <span>/ {fmt(live.presetQuantity)} L</span>
                       </div>
-                      <div className="bar" role="progressbar" aria-label={`Utovar na ruci ${arm.name}`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+                      <div className="bar" role="progressbar" aria-label={t('Utovar na ruci {arm}', { arm: arm.name })} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
                         <i style={{ width: `${percent}%` }} />
                       </div>
                       <div className="arm-foot">
-                        <span className="arm-note">{loading ? `komora ${loading.compartmentNo}` : ''}</span>
-                        <ActionButton small danger onClick={() => run(() => api('POST', '/loading/abort', { armId: arm.id, reason: 'operater' }), 'Poslat prekid.')}>
-                          Prekini
+                        <span className="arm-note">{loading ? t('komora {compartment}', { compartment: loading.compartmentNo }) : ''}</span>
+                        <ActionButton small danger onClick={() => run(() => api('POST', '/loading/abort', { armId: arm.id, reason: t('operater') }), t('Poslat prekid.'))}>
+                          {t('Prekini')}
                         </ActionButton>
                       </div>
                     </>
                   ) : !ready ? (
-                    <span className="arm-off">isključena</span>
+                    <span className="arm-off">{t('isključena')}</span>
                   ) : (
                     <>
                       {next.map((p) => (
                         <span key={p.segmentNumber} className="arm-note">
-                          komora {p.compartmentNo}
-                          {p.quantity ? `, ${fmt(p.quantity)} L` : ''}
+                          {p.quantity ? t('komora {compartment}, {quantity} L', { compartment: p.compartmentNo, quantity: fmt(p.quantity) }) : t('komora {compartment}', { compartment: p.compartmentNo })}
                         </span>
                       ))}
-                      <VisuallyHidden>spremna</VisuallyHidden>
+                      <VisuallyHidden>{t('spremna')}</VisuallyHidden>
                     </>
                   )}
                 </div>
@@ -154,12 +154,12 @@ export function OverviewPage() {
   return (
     <>
       <PageHeader
-        title="Pregled pretakališta"
+        title={t('Pregled pretakališta')}
         middle={
           <div className="row">
-            <Pill tone="info">Utovar u toku: {count('Loading')}</Pill>
-            <Pill tone="ok">Pozvano: {count('Called')}</Pill>
-            <Pill tone={waiting.length > 0 ? 'warn' : ''}>Čeka: {waiting.length}</Pill>
+            <Pill tone="info">{t('Utovar u toku: {count}', { count: count('Loading') })}</Pill>
+            <Pill tone="ok">{t('Pozvano: {count}', { count: count('Called') })}</Pill>
+            <Pill tone={waiting.length > 0 ? 'warn' : ''}>{t('Čeka: {count}', { count: waiting.length })}</Pill>
           </div>
         }
       />
@@ -167,16 +167,16 @@ export function OverviewPage() {
         <div className="card places">
           <div className="places-in">
             <div className="place-head">
-              <div>Mesto</div>
-              <div>Vozilo i nalog</div>
-              <div>Ruke</div>
+              <div>{t('Mesto')}</div>
+              <div>{t('Vozilo i nalog')}</div>
+              <div>{t('Ruke')}</div>
             </div>
             {L.bays.map(place)}
           </div>
         </div>
         <div className="side">
           <section className="card" aria-labelledby="cekaju">
-            <h2 id="cekaju">Čekaju na poziv ({waiting.length})</h2>
+            <h2 id="cekaju">{t('Čekaju na poziv ({count})', { count: waiting.length })}</h2>
             {waiting.length > 0 ? (
               <ol className="queue-list">
                 {waiting.map((e) => (
@@ -184,18 +184,18 @@ export function OverviewPage() {
                     <span className="queue-no">{e.entry.queueNumber}</span>
                     <div>
                       <Vehicle row={e} />
-                      <span className="muted">{e.entry.waitingReason || 'Čeka poziv.'}</span>
+                      <span className="muted">{e.entry.waitingReason || t('Čeka poziv.')}</span>
                     </div>
                   </li>
                 ))}
               </ol>
             ) : (
-              <p className="muted">Niko ne čeka. Vozilo se pojavljuje ovde kada nijedno ostrvo nije slobodno za robu sa njegovog naloga.</p>
+              <p className="muted">{t('Niko ne čeka. Vozilo se pojavljuje ovde kada nijedno ostrvo nije slobodno za robu sa njegovog naloga.')}</p>
             )}
           </section>
           {called.length > 0 && (
             <section className="card" aria-labelledby="pozvana">
-              <h2 id="pozvana">Pozvana i na ostrvima ({called.length})</h2>
+              <h2 id="pozvana">{t('Pozvana i na ostrvima ({count})', { count: called.length })}</h2>
               <ol className="queue-list">
                 {called.map((e) => (
                   <li key={e.entry.id}>

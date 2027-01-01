@@ -8,7 +8,6 @@ import { isSimulated, keyboardReader, simulatedReader, type CardReader } from '.
 import { noPrinter, type TicketPrinter } from './devices/ticketPrinter'
 import { PLAN, stepsFor } from './flow/plan'
 import { createFlow } from './flow/flow'
-import { DEFAULT_LANGUAGE, TextsProvider, textsFor } from './i18n'
 import { BusyScreen, DoneScreen, IdleScreen, MessageScreen, type FrameInfo } from './screens/Screens'
 import { SetupScreen, type ConnectResult } from './screens/Setup'
 import { STEP_SCREENS } from './screens/registry'
@@ -40,7 +39,6 @@ function useHash() {
 }
 
 export function App({ api: givenApi, reader: givenReader, printer = noPrinter, heartbeatMs = 20_000 }: AppProps) {
-  const texts = useMemo(() => textsFor(DEFAULT_LANGUAGE), [])
   const [hasKey, setHasKey] = useState(() => readDeviceKey() !== null)
   const api = useMemo(() => givenApi ?? createApi(readDeviceKey), [givenApi])
   const flow = useMemo(() => createFlow({ api, printer }), [api, printer])
@@ -168,5 +166,5 @@ export function App({ api: givenApi, reader: givenReader, printer = noPrinter, h
       </>
     )
   }
-  return <TextsProvider value={texts}>{screen}</TextsProvider>
+  return screen
 }

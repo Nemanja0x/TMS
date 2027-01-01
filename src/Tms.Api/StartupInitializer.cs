@@ -28,7 +28,11 @@ public sealed class StartupInitializer : IHostedLifecycleService
         var store = scope.ServiceProvider.GetRequiredService<ITmsStore>();
         await store.BeginAsync(ct);
         var fresh = !store.Set<Company>().Any() && _config.GetValue("Seed:Demo", true);
-        if (fresh) SeedData.Run(scope.ServiceProvider);
+        if (fresh)
+        {
+            var language = _config["Seed:Language"] == "sr" ? "sr" : "en";
+            SeedData.Run(scope.ServiceProvider, language); DemoTerminal.Run(scope.ServiceProvider, language);
+        }
         if (_modes.AnySimulated) SimulationBootstrap.Sync(scope.ServiceProvider, fresh);
         var generated = scope.ServiceProvider.GetRequiredService<UserService>().EnsureInitialSetup(_config["Security:InitialAdminPassword"]);
         await store.CommitAsync(ct);

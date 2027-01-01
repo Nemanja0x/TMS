@@ -5,6 +5,7 @@ import type { Bay, ClaimKind, RailSummary, RailWagonRow, Shipment, WeighingKind 
 import { ActionButton } from '../../components/ActionButton'
 import { DataTable, type Column } from '../../components/DataTable'
 import { StatusPill } from '../../components/Pill'
+import { t } from '../../i18n'
 import { fmt } from '../../lib/format'
 import { byId, useLookups } from '../../lib/lookups'
 import { ask, askNumber, Cancelled, confirmAction } from '../../lib/prompts'
@@ -12,7 +13,7 @@ import { useRun } from '../../lib/useRun'
 import { useRunWithOverride } from '../../lib/useRunWithOverride'
 import { DeviationText } from './DeviationText'
 
-const CLAIM_LABEL: Record<ClaimKind, string> = { None: 'bez', Theft: 'otuđenje', Supplier: 'prema isporučiocu' }
+const CLAIM_LABEL: Record<ClaimKind, string> = { None: t('bez'), Theft: t('otuđenje'), Supplier: t('prema isporučiocu') }
 
 /** Železnički nalog: vaganja, pretakanje, tri merenja (vaga, merni skid, rezervoar), reklamacije i obračun. */
 export function RailPanel({ shipment: s, rail }: { shipment: Shipment; rail: RailSummary }) {
@@ -35,7 +36,7 @@ export function RailPanel({ shipment: s, rail }: { shipment: Shipment; rail: Rai
       let track: number | null = null
       let place: number | null = null
       if (first) {
-        const position = await ask(`Pozicija vagona ${w.wagon} na pretakalištu (kolosek/mesto, npr. 1/3):`, w.position || `1/${w.sequence}`)
+        const position = await ask(t('Pozicija vagona {wagon} na pretakalištu (kolosek/mesto, npr. 1/3):', { wagon: w.wagon }), w.position || `1/${w.sequence}`)
         if (position === null) throw new Cancelled()
         ;[track, place] = position.split('/').map(Number)
       }
@@ -43,34 +44,34 @@ export function RailPanel({ shipment: s, rail }: { shipment: Shipment; rail: Rai
     })
   const enterReceiptNumber = () =>
     run(async () => {
-      const number = await ask('Broj prijema:')
+      const number = await ask(t('Broj prijema:'))
       if (number === null) throw new Cancelled()
-      if (!number) throw new Error('Broj prijema nije unet.')
+      if (!number) throw new Error(t('Broj prijema nije unet.'))
       return api('POST', `/receipts/${id}/details`, { internalNumber: number })
     })
   const startUnloading = async () => {
     if (!control) return
-    await runWithOverride((overrideReason) => api('POST', `/rail/${id}/start-unloading`, { segmentNumber: control.number, armId: Number(unloadArm), overrideReason }), 'Istovar pokrenut.', 'Blokada premošćena.')
+    await runWithOverride((overrideReason) => api('POST', `/rail/${id}/start-unloading`, { segmentNumber: control.number, armId: Number(unloadArm), overrideReason }), t('Istovar pokrenut.'), t('Blokada premošćena.'))
   }
   const enterDensity = () =>
     run(async () => {
-      const answer = await ask('Gustina na 15 °C (kg/m3); prazno briše unos:', s.labDensity15 ?? '')
+      const answer = await ask(t('Gustina na 15 °C (kg/m3); prazno briše unos:'), s.labDensity15 ?? '')
       if (answer === null) throw new Cancelled()
       return api('POST', `/rail/${id}/density`, { density15: answer.trim() === '' ? null : Number(answer.replace(',', '.')) })
     })
   const finalize = () =>
     run(async () => {
-      if (!(await confirmAction(`U ERP ide ukupno ${fmt(rail.postMassTotalKg)} kg i ${fmt(rail.postVolumeTotalL15)} L15. Nastaviti?`))) throw new Cancelled()
+      if (!(await confirmAction(t('U ERP ide ukupno {mass} kg i {volume} L15. Nastaviti?', { mass: fmt(rail.postMassTotalKg), volume: fmt(rail.postVolumeTotalL15) })))) throw new Cancelled()
       return api('POST', `/rail/${id}/finalize`)
     })
   const claim = (w: RailWagonRow) =>
     run(async () => {
-      const kind = await ask('Vrsta: 0 = bez reklamacije, 1 = otuđenje, 2 = reklamacija prema isporučiocu', '2')
+      const kind = await ask(t('Vrsta: 0 = bez reklamacije, 1 = otuđenje, 2 = reklamacija prema isporučiocu'), '2')
       if (kind === null) throw new Cancelled()
       if (kind === '0') return api('POST', `/rail/${id}/claim`, { segmentNumber: w.segmentNumber, claim: 'None' })
-      const massKg = await askNumber('Masa za knjiženje (kg):', w.weighedNetKg ?? w.declaredNetKg)
-      const volumeL15 = await askNumber('Zapremina za knjiženje (L15):', w.weighedVolumeL15 ?? w.orderedL15)
-      const comment = await ask('Komentar (ostaje u arhivi, ne ide u ERP):', '')
+      const massKg = await askNumber(t('Masa za knjiženje (kg):'), w.weighedNetKg ?? w.declaredNetKg)
+      const volumeL15 = await askNumber(t('Zapremina za knjiženje (L15):'), w.weighedVolumeL15 ?? w.orderedL15)
+      const comment = await ask(t('Komentar (ostaje u arhivi, ne ide u ERP):'), '')
       // Odustajanje u bilo kom koraku prekida celu reklamaciju; ništa se ne upisuje.
       if (comment === null) throw new Cancelled()
       return api('POST', `/rail/${id}/claim`, { segmentNumber: w.segmentNumber, claim: kind === '1' ? 'Theft' : 'Supplier', massKg, volumeL15, comment })
@@ -80,32 +81,32 @@ export function RailPanel({ shipment: s, rail }: { shipment: Shipment; rail: Rai
   if (open && !loading && !s.internalNumber)
     top.push(
       <ActionButton key="number" onClick={enterReceiptNumber}>
-        Unesi broj prijema
+        {t('Unesi broj prijema')}
       </ActionButton>,
     )
   if (open && !loading && control && (control.status === 'Pending' || control.status === 'Partial'))
     top.push(
       <span key="unload" className="row">
-        <NativeSelect aria-label="Ruka za istovar kompozicije" value={unloadArm} onChange={(e) => setArmChoice(e.currentTarget.value)} data={unloadArms.map((a) => ({ value: String(a.id), label: a.name }))} />
-        <ActionButton primary onClick={startUnloading}>{`Pokreni istovar kompozicije (zbirni segment ${control.number})`}</ActionButton>
+        <NativeSelect aria-label={t('Ruka za istovar kompozicije')} value={unloadArm} onChange={(e) => setArmChoice(e.currentTarget.value)} data={unloadArms.map((a) => ({ value: String(a.id), label: a.name }))} />
+        <ActionButton primary onClick={startUnloading}>{t('Pokreni istovar kompozicije (zbirni segment {segment})', { segment: control.number })}</ActionButton>
       </span>,
     )
   if (open && s.measuredTankId)
     top.push(
       <ActionButton key="final" onClick={() => run(() => api('POST', `/rail/${id}/final-measurement`))}>
-        Preuzmi završne mere rezervoara
+        {t('Preuzmi završne mere rezervoara')}
       </ActionButton>,
     )
   if (open)
     top.push(
       <ActionButton key="density" onClick={enterDensity}>
-        Laboratorijska gustina
+        {t('Laboratorijska gustina')}
       </ActionButton>,
     )
   if (s.status === 'Loaded')
     top.push(
       <ActionButton key="finalize" primary onClick={finalize}>
-        Obračun i knjiženje
+        {t('Obračun i knjiženje')}
       </ActionButton>,
     )
 
@@ -114,7 +115,7 @@ export function RailPanel({ shipment: s, rail }: { shipment: Shipment; rail: Rai
     const buttons: ReactNode[] = []
     const weighButton = (kind: WeighingKind) => (
       <ActionButton key={kind} small onClick={() => weigh(w, kind)}>
-        {kind === 'Tare' ? 'Vaga: tara' : 'Vaga: bruto'}
+        {kind === 'Tare' ? t('Vaga: tara') : t('Vaga: bruto')}
       </ActionButton>
     )
     if (w.status === 'Pending') buttons.push(weighButton(loading ? 'Tare' : 'Gross'))
@@ -124,14 +125,14 @@ export function RailPanel({ shipment: s, rail }: { shipment: Shipment; rail: Rai
       for (const arm of armsAt('RailLoading').filter((a) => a.productId === segment?.productId))
         buttons.push(
           <ActionButton key={`load-${arm.id}`} small primary onClick={() => run(() => api('POST', `/rail/${id}/start-loading`, { segmentNumber: w.segmentNumber, armId: arm.id }))}>
-            {`Utovar na ${arm.name}`}
+            {t('Utovar na {arm}', { arm: arm.name })}
           </ActionButton>,
         )
     }
     if (!loading && s.status === 'Loaded')
       buttons.push(
         <ActionButton key="claim" small onClick={() => claim(w)}>
-          Reklamacija
+          {t('Reklamacija')}
         </ActionButton>,
       )
     return (
@@ -142,54 +143,54 @@ export function RailPanel({ shipment: s, rail }: { shipment: Shipment; rail: Rai
   }
 
   const columns: Column<RailWagonRow>[] = [
-    { title: 'Red.', render: (w) => w.sequence },
-    { title: 'Vagon', render: (w) => w.wagon },
-    { title: 'Pozicija', render: (w) => w.position || '–' },
-    { title: 'Naručeno / dekl. L15', num: true, render: (w) => fmt(w.orderedL15) },
-    { title: 'Dekl. neto kg', num: true, render: (w) => fmt(w.declaredNetKg) },
-    { title: 'Bruto kg', num: true, render: (w) => fmt(w.weighedGrossKg) },
-    { title: 'Tara kg', num: true, render: (w) => fmt(w.weighedTareKg) },
-    { title: 'Neto kg (vaga)', num: true, render: (w) => fmt(w.weighedNetKg) },
-    { title: 'L15 (vaga)', num: true, render: (w) => fmt(w.weighedVolumeL15) },
+    { title: t('Red.'), render: (w) => w.sequence },
+    { title: t('Vagon'), render: (w) => w.wagon },
+    { title: t('Pozicija'), render: (w) => w.position || '–' },
+    { title: t('Naručeno / dekl. L15'), num: true, render: (w) => fmt(w.orderedL15) },
+    { title: t('Dekl. neto kg'), num: true, render: (w) => fmt(w.declaredNetKg) },
+    { title: t('Bruto kg'), num: true, render: (w) => fmt(w.weighedGrossKg) },
+    { title: t('Tara kg'), num: true, render: (w) => fmt(w.weighedTareKg) },
+    { title: t('Neto kg (vaga)'), num: true, render: (w) => fmt(w.weighedNetKg) },
+    { title: t('L15 (vaga)'), num: true, render: (w) => fmt(w.weighedVolumeL15) },
     ...(loading
-      ? ([{ title: 'Merilo L15', num: true, render: (w) => fmt(w.meteredL15) }] satisfies Column<RailWagonRow>[])
+      ? ([{ title: t('Merilo L15'), num: true, render: (w) => fmt(w.meteredL15) }] satisfies Column<RailWagonRow>[])
       : ([
-          { title: 'Reklamacija', render: (w) => CLAIM_LABEL[w.claim] + (w.claimComment ? `: ${w.claimComment}` : '') },
-          { title: 'Knjiži se kg / L15', num: true, render: (w) => `${fmt(w.postMassKg)} / ${fmt(w.postVolumeL15)}` },
+          { title: t('Reklamacija'), render: (w) => CLAIM_LABEL[w.claim] + (w.claimComment ? `: ${w.claimComment}` : '') },
+          { title: t('Knjiži se kg / L15'), num: true, render: (w) => `${fmt(w.postMassKg)} / ${fmt(w.postVolumeL15)}` },
         ] satisfies Column<RailWagonRow>[])),
-    { title: 'Status', render: (w) => <StatusPill status={w.status} /> },
+    { title: t('Status'), render: (w) => <StatusPill status={w.status} /> },
     { title: '', render: wagonActions },
   ]
 
   const totals: [label: string, value: ReactNode][] = [
-    [loading ? 'Naručeno' : 'Deklarisano', `${fmt(rail.declaredTotalL15)} L15${rail.declaredTotalKg === null || rail.declaredTotalKg === undefined ? '' : ' · ' + fmt(rail.declaredTotalKg) + ' kg'} · dozvoljeno odstupanje ${fmt(rail.allowedL15, 1)} L15`],
+    [loading ? t('Naručeno') : t('Deklarisano'), `${fmt(rail.declaredTotalL15)} L15${rail.declaredTotalKg === null || rail.declaredTotalKg === undefined ? '' : ' · ' + fmt(rail.declaredTotalKg) + ' kg'} · ${t('dozvoljeno odstupanje {quantity} L15', { quantity: fmt(rail.allowedL15, 1) })}`],
     [
-      '1. Vaga (fiskalno)',
+      t('1. Vaga (fiskalno)'),
       rail.allWeighed ? (
         <>
           {`${fmt(rail.weighedNetTotalKg)} kg · ${fmt(rail.weighedVolumeTotalL15)} L15 · `}
           <DeviationText d={rail.scale} />
         </>
       ) : (
-        'čeka se vaganje svih vagona'
+        t('čeka se vaganje svih vagona')
       ),
     ],
     [
-      '2. Merni skid (kontrolno)',
+      t('2. Merni skid (kontrolno)'),
       <>
         {`${fmt(rail.meteredTotalL15)} L15 · `}
         <DeviationText d={rail.meter} />
       </>,
     ],
-    ['3. Rezervoar (kontrolno)', rail.tankControlL === null || rail.tankControlL === undefined ? 'čekaju se završne mere' : `${fmt(rail.tankControlL)} L`],
+    [t('3. Rezervoar (kontrolno)'), rail.tankControlL === null || rail.tankControlL === undefined ? t('čekaju se završne mere') : `${fmt(rail.tankControlL)} L`],
   ]
-  if (rail.tankDensityAfterComputed) totals.push(['Gustina u rezervoaru', `pre prijema ${fmt(rail.tankDensityBefore, 1)} · računska posle prijema ${fmt(rail.tankDensityAfterComputed, 1)} kg/m3`])
-  totals.push(['Gustina na 15 °C', rail.density15 ? `${fmt(rail.density15, 1)} kg/m3 (${rail.densitySource})` : '–'])
-  totals.push(['Za knjiženje u ERP', rail.postMassTotalKg === null || rail.postMassTotalKg === undefined ? '–' : `${fmt(rail.postMassTotalKg)} kg · ${fmt(rail.postVolumeTotalL15)} L15`])
+  if (rail.tankDensityAfterComputed) totals.push([t('Gustina u rezervoaru'), t('pre prijema {before} · računska posle prijema {after} kg/m3', { before: fmt(rail.tankDensityBefore, 1), after: fmt(rail.tankDensityAfterComputed, 1) })])
+  totals.push([t('Gustina na 15 °C'), rail.density15 ? `${fmt(rail.density15, 1)} kg/m3 (${rail.densitySource})` : '–'])
+  totals.push([t('Za knjiženje u ERP'), rail.postMassTotalKg === null || rail.postMassTotalKg === undefined ? '–' : `${fmt(rail.postMassTotalKg)} kg · ${fmt(rail.postVolumeTotalL15)} L15`])
 
   return (
     <div>
-      <h3>Vagoni i vaganje</h3>
+      <h3>{t('Vagoni i vaganje')}</h3>
       <div className="row" style={{ marginBottom: 10 }}>
         {top}
       </div>

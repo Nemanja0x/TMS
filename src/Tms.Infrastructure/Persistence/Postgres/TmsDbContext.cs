@@ -76,6 +76,16 @@ public class TmsDbContext : DbContext
         Map<AuditEntry>("audit_entries", e => { e.OwnsMany(x => x.Changes, o => o.ToJson()); e.HasIndex(x => new { x.EntityType, x.EntityId }); e.HasIndex(x => x.AtUtc); e.HasIndex(x => x.UserId); });
         Map<SignInEvent>("sign_in_events", e => { e.HasIndex(x => new { x.UserId, x.AtUtc }); e.HasIndex(x => x.AtUtc); e.HasIndex(x => x.Username); });
         Map<TankSnapshot>("tank_snapshots", e => { e.HasIndex(x => new { x.TankId, x.AtUtc }); e.HasIndex(x => new { x.Source, x.AtUtc }); });
+        Map<TerminalSettings>("terminal_settings");
+        Map<QualitySpec>("quality_specs", e => { e.OwnsMany(x => x.Limits, o => o.ToJson()); e.HasIndex(x => x.MaterialId); });
+        Map<QualityTest>("quality_tests", e => { e.OwnsMany(x => x.Results, o => o.ToJson()); e.HasIndex(x => new { x.TankId, x.SampledUtc }); });
+        Map<Attachment>("attachments", e => e.HasIndex(x => new { x.EntityType, x.EntityId }));
+        Map<AttachmentContent>("attachment_contents", e => e.HasIndex(x => x.AttachmentId).IsUnique());
+        Map<Quota>("quotas", e => e.HasIndex(x => x.CustomerId));
+        Map<CreditAccount>("credit_accounts", e => e.HasIndex(x => x.CustomerId).IsUnique());
+        Map<LiftingWaiver>("lifting_waivers", e => e.HasIndex(x => x.ShipmentId));
+        Map<SlotSchedule>("slot_schedules");
+        Map<Appointment>("appointments", e => { e.HasIndex(x => x.StartUtc); e.HasIndex(x => x.ShipmentId); });
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

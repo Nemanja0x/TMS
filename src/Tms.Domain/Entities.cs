@@ -139,6 +139,8 @@ public class Tank : Entity
     public int OwnerId { get; set; }
     public decimal CapacityL { get; set; }
     public bool InService { get; set; } = true;
+    /// <summary>Utovar iz rezervoara je dozvoljen tek kada laboratorija pusti robu, i ponovo posle svakog prijema.</summary>
+    public bool RequiresRelease { get; set; }
 }
 public enum BayKind { TruckLoading, TruckUnloading, RailLoading, RailUnloading }
 public class Bay : Entity
@@ -195,6 +197,8 @@ public class Order : Entity
     public DateTime? ValidTo { get; set; }
     public OrderStatus Status { get; set; }
     public decimal ProcessedQuantity { get; set; }
+    /// <summary>Cena za 1000 L na 15 °C, u valuti terminala; koristi se za proveru kredita. Prazno = nije poznata.</summary>
+    public decimal? UnitPrice { get; set; }
     public string? Note { get; set; }
 }
 
@@ -410,7 +414,7 @@ public class LogEntry : Entity
     public string? Operator { get; set; }
     public int? ShipmentId { get; set; }
 }
-public enum DocumentType { LoadingPlan, DeliveryNote, AdditiveStatement, MarkingReport, ReceiptReport, ReturnReport, RailReport, AdditiveReceiptReport }
+public enum DocumentType { LoadingPlan, DeliveryNote, AdditiveStatement, MarkingReport, ReceiptReport, ReturnReport, RailReport, AdditiveReceiptReport, QualityCertificate }
 public class Document : Entity
 {
     public DocumentType Type { get; set; }
@@ -421,6 +425,8 @@ public class Document : Entity
     public DateTime CreatedUtc { get; set; }
     public bool Printed { get; set; }
     public int? AdditiveReceiptId { get; set; }
+    /// <summary>Dokument je priložen fajl (npr. PDF izveštaj laboratorije), a ne strana koju je napravio TMS.</summary>
+    public int? AttachmentId { get; set; }
 }
 
 // ---------- Prijem aditiva iz IBC kontejnera (procedura Aditiviranje, koraci 01-02) ----------

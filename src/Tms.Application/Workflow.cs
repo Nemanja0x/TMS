@@ -11,10 +11,10 @@ public class LoadingService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IPresetController _controller;
     private readonly IFieldDevices _devices; private readonly QueueService _queue; private readonly ShipmentService _shipments; private readonly StockService _stock;
-    private readonly DocumentService _documents; private readonly TmsOptions _options;
+    private readonly DocumentService _documents; private readonly TmsOptions _options; private readonly QualityService _quality;
     public LoadingService(ITmsStore store, Journal journal, Directory dir, IPresetController controller, IFieldDevices devices, QueueService queue,
-        ShipmentService shipments, StockService stock, DocumentService documents, IOptions<TmsOptions> options)
-    { _store = store; _journal = journal; _dir = dir; _controller = controller; _devices = devices; _queue = queue; _shipments = shipments; _stock = stock; _documents = documents; _options = options.Value; }
+        ShipmentService shipments, StockService stock, DocumentService documents, IOptions<TmsOptions> options, QualityService quality)
+    { _store = store; _journal = journal; _dir = dir; _controller = controller; _devices = devices; _queue = queue; _shipments = shipments; _stock = stock; _documents = documents; _options = options.Value; _quality = quality; }
 
     /// <summary>Vozač na računaru protoka bira komoru; TMS proverava uslove i odobrava točenje.</summary>
     public async Task<MeterAuthorization> StartAsync(int bayId, int compartmentNo, int? shipmentId, CancellationToken ct = default)
@@ -44,6 +44,7 @@ public class LoadingService
             var tank = _store.Get<Tank>(assignment.TankId);
             if (tank.MaterialId != c.MaterialId) throw TmsException.Conflict($"Rezervoar {tank.Name} sadrži robu koja nije ista kao na nalogu.");
             if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu.");
+            _quality.EnsureReleased(tank);
             if (_store.Set<MeterAuthorization>().Any(a => a.Open && a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id))
                 throw TmsException.Conflict($"U rezervoar {tank.Name} je u toku prijem; istovremena otprema nije dozvoljena.");
             shares.Add(new TankShare(tank.Id, c.IsAdditive ? c.DosageMlPerM3 / 1_000_000m : c.Percent / 100m));

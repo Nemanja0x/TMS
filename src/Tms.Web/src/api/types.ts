@@ -47,6 +47,29 @@ export type SimulationSettings = S['Tms.Infrastructure.Simulation.SimulationSett
 export type DeviceEvent = S['Tms.Infrastructure.Simulation.DeviceEvent']
 export type ErpMessage = S['Tms.Infrastructure.Simulation.ErpMessage']
 export type ClaimKind = S['Tms.Domain.ClaimKind']
+export type TerminalSettings = S['Tms.Domain.TerminalSettings']
+export type QualitySpec = S['Tms.Domain.QualitySpec']
+export type QualityLimit = S['Tms.Domain.QualityLimit']
+export type QualityTest = S['Tms.Domain.QualityTest']
+export type Attachment = S['Tms.Domain.Attachment']
+export type AttachmentKind = S['Tms.Domain.AttachmentKind']
+export type Quota = S['Tms.Domain.Quota']
+export type QuotaPeriod = S['Tms.Domain.QuotaPeriod']
+export type CreditAccount = S['Tms.Domain.CreditAccount']
+export type SlotSchedule = S['Tms.Domain.SlotSchedule']
+export type AuditEntry = S['Tms.Domain.AuditEntry']
+export type SignInEvent = S['Tms.Domain.SignInEvent']
+export type TankSnapshot = S['Tms.Domain.TankSnapshot']
+export type TankQuality = S['Tms.Application.TankQuality']
+export type QualityCheck = S['Tms.Application.QualityCheck']
+export type LiftingCheck = S['Tms.Application.LiftingCheck']
+export type QuotaUsage = S['Tms.Application.QuotaUsage']
+export type CreditUsage = S['Tms.Application.CreditUsage']
+export type Slot = S['Tms.Application.Slot']
+export type AppointmentView = S['Tms.Application.AppointmentView']
+export type Report = S['Tms.Application.Report']
+
+export type ReportInfo = { id: string; title: string; description: string; hasPeriod: boolean }
 
 export type SystemInfo = {
   name: string

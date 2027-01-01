@@ -11,7 +11,8 @@ public static class Permissions
 {
     public const string MasterEdit = "master.edit", OrdersEdit = "orders.edit", ShipmentsEdit = "shipments.edit", ShipmentsStatus = "shipments.status",
         ManualTransaction = "transactions.manual", QueueManage = "queue.manage", LoadingOperate = "loading.operate", ReceiptsOperate = "receipts.operate",
-        Override = "override", StockManage = "stock.manage", Devices = "devices", Kiosk = "kiosk", Erp = "erp", UsersManage = "users.manage", Simulator = "simulator";
+        Override = "override", StockManage = "stock.manage", Devices = "devices", Kiosk = "kiosk", Erp = "erp", UsersManage = "users.manage", Simulator = "simulator",
+        QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage";
 
     public static readonly IReadOnlyList<(string Key, string Description)> All = new[]
     {
@@ -21,7 +22,8 @@ public static class Permissions
         (ReceiptsOperate, "Istovar, knjiženje prijema, povraćaj, transfer"), (Override, "Premošćenje blokada i daljinsko otvaranje rampe"),
         (StockManage, "Sublot-ovi i poravnanje zaliha"), (Devices, "Čekaonica i događaji sa uređaja (kartice, LPR)"),
         (Kiosk, "Kiosk za vozače: samo prijava karticom i potvrda naloga"),
-        (Erp, "Prijem naloga iz ERP-a i ponovno slanje poruka"), (UsersManage, "Korisnici i role"), (Simulator, "Upravljanje simulatorom")
+        (Erp, "Prijem naloga iz ERP-a i ponovno slanje poruka"), (UsersManage, "Korisnici i role"), (Simulator, "Upravljanje simulatorom"),
+        (QualityManage, "Kvalitet: rezultati ispitivanja i puštanje robe"), (CreditManage, "Kvote i kredit kupaca, odobravanje izuzetaka"), (AppointmentsManage, "Zakazivanje termina")
     };
     public static bool Exists(string key) => All.Any(p => p.Key == key);
     /// <summary>
@@ -421,7 +423,7 @@ public class UserService
         catch (TmsException ex) { throw new TmsException("Početna lozinka administratora (Security:InitialAdminPassword) nije prihvaćena. " + ex.Message, 400, ex.Details); }
         var adminRole = _store.Set<Role>().ToList().First(r => r.Permissions.Contains(Permissions.UsersManage));
         // Početnu lozinku zna onaj ko je podešavao servis (stoji u podešavanjima ili u konzoli), pa je administrator menja pri prvoj prijavi.
-        var admin = new User { Username = "admin", FirstName = "Administrator", LastName = "sistema", RoleId = adminRole.Id };
+        var admin = new User { Username = "admin", FirstName = "System", LastName = "Administrator", RoleId = adminRole.Id };
         SetPassword(admin, password, own: false);
         _store.Add(admin);
         _journal.Write(LogCategory.System, "Kreiran početni korisnik 'admin'.");

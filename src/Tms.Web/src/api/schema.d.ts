@@ -4,6 +4,1254 @@
  */
 
 export interface paths {
+    "/api/terminal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.TerminalSettings"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Domain.TerminalSettings"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.TerminalSettings"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/terminal/time-zones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": string[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quality/specs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.QualitySpec"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Domain.QualitySpec"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.QualitySpec"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quality/specs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Domain.QualitySpec"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.QualitySpec"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quality/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    tankId?: number;
+                    take?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.QualityTest"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Application.QualityTestInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.QualityTest"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quality/tests/{id}/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.QualityCheck"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quality/tests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Application.QualityTestInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.QualityTest"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quality/tests/{id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Api.DecideRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.QualityTest"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quality/tanks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.TankQuality"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    entityType: string;
+                    entityId: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.Attachment"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query: {
+                    entityType: string;
+                    entityId: number;
+                    kind: components["schemas"]["Tms.Domain.AttachmentKind"];
+                    withDelivery: boolean;
+                    fileName: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.Attachment"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attachments/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attachments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lifting/quotas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.QuotaUsage"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Domain.Quota"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.Quota"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lifting/quotas/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Domain.Quota"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.Quota"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lifting/credit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.CreditUsage"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Domain.CreditAccount"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.CreditAccount"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lifting/credit/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Domain.CreditAccount"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.CreditAccount"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shipments/{id}/lifting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.LiftingCheck"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shipments/{id}/waive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Api.WaiveRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.LiftingWaiver"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/erp/credit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Api.CreditImport"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.CreditAccount"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/appointments/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.SlotSchedule"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Domain.SlotSchedule"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.SlotSchedule"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/appointments/schedules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Domain.SlotSchedule"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.SlotSchedule"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/appointments/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    day: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.Slot"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    day: string;
+                    days?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.AppointmentView"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Application.BookRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.Appointment"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/appointments/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.Appointment"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.ReportInfo"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    from: string;
+                    to: string;
+                    customerId?: number;
+                    productId?: number;
+                    format?: string;
+                    lang?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.Report"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system": {
         parameters: {
             query?: never;
@@ -5105,6 +6353,8 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        "System.DayOfWeek": "Sunday" | "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday";
         "Tms.Api.AbortRequest": {
             /** Format: int32 */
             armId: number;
@@ -5162,6 +6412,19 @@ export interface components {
             shipmentId: number;
             pin?: string | null;
             tagSerial?: string | null;
+        };
+        "Tms.Api.CreditImport": {
+            customerCode: string;
+            /** Format: double */
+            limit?: number | null;
+            /** Format: double */
+            exposure?: number | null;
+            onHold?: boolean | null;
+            holdReason?: string | null;
+        };
+        "Tms.Api.DecideRequest": {
+            release: boolean;
+            reason?: string | null;
         };
         "Tms.Api.DeclaredRequest": {
             /** Format: int32 */
@@ -5303,6 +6566,9 @@ export interface components {
         "Tms.Api.StatusRequest": {
             status: components["schemas"]["Tms.Domain.ShipmentStatus"];
         };
+        "Tms.Api.WaiveRequest": {
+            reason?: string | null;
+        };
         "Tms.Api.WeighRequest": {
             /** Format: int32 */
             segmentNumber: number;
@@ -5322,6 +6588,28 @@ export interface components {
             shiftLeader?: string | null;
             internalNumber?: string | null;
         };
+        "Tms.Application.AppointmentView": {
+            /** Format: int32 */
+            id: number;
+            number: string;
+            /** Format: date-time */
+            startUtc: string;
+            /** Format: date-time */
+            endUtc: string;
+            status: components["schemas"]["Tms.Domain.AppointmentStatus"];
+            /** Format: int32 */
+            carrierId: number;
+            carrier: string;
+            /** Format: int32 */
+            vehicleId?: number | null;
+            registration?: string | null;
+            /** Format: int32 */
+            shipmentId?: number | null;
+            shipmentNumber?: string | null;
+            /** Format: date-time */
+            arrivedUtc?: string | null;
+            note?: string | null;
+        };
         "Tms.Application.ArmLiveStatus": {
             /** Format: int32 */
             armId: number;
@@ -5332,8 +6620,31 @@ export interface components {
             loadedQuantity: number;
             running: boolean;
         };
+        "Tms.Application.BookRequest": {
+            /** Format: int32 */
+            scheduleId: number;
+            /** Format: date-time */
+            startUtc: string;
+            /** Format: int32 */
+            carrierId: number;
+            /** Format: int32 */
+            vehicleId?: number | null;
+            /** Format: int32 */
+            shipmentId?: number | null;
+            note?: string | null;
+        };
         /** @enum {string} */
         "Tms.Application.CardReader": "EntryBarrier" | "Island" | "DocumentDesk" | "ExitGate";
+        "Tms.Application.CreditUsage": {
+            account: components["schemas"]["Tms.Domain.CreditAccount"];
+            customer: string;
+            /** Format: double */
+            loadedValue: number;
+            /** Format: double */
+            reservedValue: number;
+            /** Format: double */
+            available: number;
+        };
         "Tms.Application.DisplayContent": {
             rows: components["schemas"]["Tms.Application.DisplayRow"][];
             message?: string | null;
@@ -5414,6 +6725,66 @@ export interface components {
             segments: components["schemas"]["Tms.Application.KioskSegment"][];
             problems: string[];
         };
+        "Tms.Application.LiftingCheck": {
+            /** Format: int32 */
+            shipmentId: number;
+            allowed: boolean;
+            findings: components["schemas"]["Tms.Application.LiftingFinding"][];
+            waiver?: components["schemas"]["Tms.Domain.LiftingWaiver"] | null;
+        };
+        "Tms.Application.LiftingFinding": {
+            code: string;
+            blocking: boolean;
+            message: string;
+            fix: string;
+            /** Format: double */
+            overrun: number;
+        };
+        "Tms.Application.QualityCheck": {
+            property: string;
+            unit?: string | null;
+            method?: string | null;
+            /** Format: double */
+            value?: number | null;
+            /** Format: double */
+            min?: number | null;
+            /** Format: double */
+            max?: number | null;
+            state: components["schemas"]["Tms.Application.QualityCheckState"];
+        };
+        /** @enum {string} */
+        "Tms.Application.QualityCheckState": "Ok" | "BelowMin" | "AboveMax" | "Missing" | "NoLimit";
+        "Tms.Application.QualityTestInput": {
+            /** Format: int32 */
+            tankId: number;
+            /** Format: int32 */
+            sublotId?: number | null;
+            /** Format: date-time */
+            sampledUtc?: string | null;
+            laboratory?: string | null;
+            certificateNumber?: string | null;
+            /** Format: date-time */
+            validUntilUtc?: string | null;
+            note?: string | null;
+            results?: components["schemas"]["Tms.Domain.QualityResult"][] | null;
+            /** Format: int32 */
+            version: number;
+        };
+        "Tms.Application.QuotaUsage": {
+            quota: components["schemas"]["Tms.Domain.Quota"];
+            customer: string;
+            product?: string | null;
+            /** Format: date-time */
+            fromUtc?: string | null;
+            /** Format: date-time */
+            toUtc?: string | null;
+            /** Format: double */
+            loadedL15: number;
+            /** Format: double */
+            reservedL15: number;
+            /** Format: double */
+            remainingL15: number;
+        };
         "Tms.Application.RailSummary": {
             wagons: components["schemas"]["Tms.Application.RailWagonRow"][];
             /** Format: double */
@@ -5480,6 +6851,44 @@ export interface components {
             postVolumeL15?: number | null;
             status: string;
         };
+        "Tms.Application.Report": {
+            id: string;
+            title: string;
+            /** Format: date-time */
+            from?: string | null;
+            /** Format: date-time */
+            to?: string | null;
+            columns: components["schemas"]["Tms.Application.ReportColumn"][];
+            rows: unknown[][];
+            totals?: unknown[] | null;
+        };
+        "Tms.Application.ReportColumn": {
+            title: string;
+            kind: components["schemas"]["Tms.Application.ReportValue"];
+            total: boolean;
+        };
+        "Tms.Application.ReportInfo": {
+            id: string;
+            title: string;
+            description: string;
+            hasPeriod: boolean;
+        };
+        /** @enum {string} */
+        "Tms.Application.ReportValue": "Text" | "Number" | "Time";
+        "Tms.Application.Slot": {
+            /** Format: int32 */
+            scheduleId: number;
+            schedule: string;
+            /** Format: date-time */
+            startUtc: string;
+            /** Format: date-time */
+            endUtc: string;
+            /** Format: int32 */
+            capacity: number;
+            /** Format: int32 */
+            booked: number;
+            open: boolean;
+        };
         "Tms.Application.TankOverview": {
             /** Format: int32 */
             tankId: number;
@@ -5506,6 +6915,20 @@ export interface components {
             openSublots: number;
             measurementError?: string | null;
         };
+        "Tms.Application.TankQuality": {
+            /** Format: int32 */
+            tankId: number;
+            state: components["schemas"]["Tms.Application.TankQualityState"];
+            canLoad: boolean;
+            reason?: string | null;
+            /** Format: int32 */
+            testId?: number | null;
+            testNumber?: string | null;
+            /** Format: date-time */
+            validUntilUtc?: string | null;
+        };
+        /** @enum {string} */
+        "Tms.Application.TankQualityState": "NotRequired" | "Released" | "AwaitingSample" | "AwaitingDecision" | "Expired" | "Rejected";
         "Tms.Application.TankSnapshotRow": {
             /** Format: int32 */
             tankId: number;
@@ -5577,6 +7000,31 @@ export interface components {
         };
         /** @enum {string} */
         "Tms.Domain.AdjustmentKind": "ReconciliationLoss" | "ReconciliationGain" | "SublotClosing";
+        "Tms.Domain.Appointment": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            number: string;
+            /** Format: int32 */
+            scheduleId: number;
+            /** Format: date-time */
+            startUtc: string;
+            /** Format: date-time */
+            endUtc: string;
+            /** Format: int32 */
+            carrierId: number;
+            /** Format: int32 */
+            vehicleId?: number | null;
+            /** Format: int32 */
+            shipmentId?: number | null;
+            status: components["schemas"]["Tms.Domain.AppointmentStatus"];
+            /** Format: date-time */
+            arrivedUtc?: string | null;
+            note?: string | null;
+        };
+        /** @enum {string} */
+        "Tms.Domain.AppointmentStatus": "Booked" | "Arrived" | "Completed" | "Missed" | "Cancelled";
         "Tms.Domain.Arm": {
             /** Format: int32 */
             id: number;
@@ -5606,6 +7054,27 @@ export interface components {
             /** Format: int32 */
             sequence: number;
         };
+        "Tms.Domain.Attachment": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            entityType: string;
+            /** Format: int32 */
+            entityId: number;
+            kind: components["schemas"]["Tms.Domain.AttachmentKind"];
+            fileName: string;
+            contentType: string;
+            /** Format: int32 */
+            sizeBytes: number;
+            sha256: string;
+            withDelivery: boolean;
+            /** Format: date-time */
+            uploadedUtc: string;
+            uploadedBy?: string | null;
+        };
+        /** @enum {string} */
+        "Tms.Domain.AttachmentKind": "QualityCertificate" | "SafetyDataSheet" | "Other";
         /** @enum {string} */
         "Tms.Domain.AuditAction": "Created" | "Updated" | "Deleted";
         "Tms.Domain.AuditChange": {
@@ -5689,8 +7158,24 @@ export interface components {
             /** Format: int32 */
             unitId: number;
         };
+        "Tms.Domain.CreditAccount": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            /** Format: int32 */
+            customerId: number;
+            /** Format: double */
+            limit: number;
+            /** Format: double */
+            exposure: number;
+            /** Format: date-time */
+            exposureAtUtc?: string | null;
+            onHold: boolean;
+            holdReason?: string | null;
+        };
         /** @enum {string} */
-        "Tms.Domain.DocumentType": "LoadingPlan" | "DeliveryNote" | "AdditiveStatement" | "MarkingReport" | "ReceiptReport" | "ReturnReport" | "RailReport" | "AdditiveReceiptReport";
+        "Tms.Domain.DocumentType": "LoadingPlan" | "DeliveryNote" | "AdditiveStatement" | "MarkingReport" | "ReceiptReport" | "ReturnReport" | "RailReport" | "AdditiveReceiptReport" | "QualityCertificate";
         "Tms.Domain.ErpPosting": {
             /** Format: int32 */
             id: number;
@@ -5715,6 +7200,20 @@ export interface components {
         "Tms.Domain.ErpPostingStatus": "Pending" | "Sent" | "Failed";
         /** @enum {string} */
         "Tms.Domain.FillType": "Bottom" | "Top" | "Hose";
+        "Tms.Domain.LiftingWaiver": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            /** Format: int32 */
+            shipmentId: number;
+            reason: string;
+            approvedBy?: string | null;
+            /** Format: date-time */
+            approvedUtc: string;
+            findings: string[];
+            covered: string[];
+        };
         /** @enum {string} */
         "Tms.Domain.LogCategory": "Operator" | "Workflow" | "Queue" | "Stock" | "Erp" | "Device" | "Override" | "System";
         "Tms.Domain.LogEntry": {
@@ -5807,6 +7306,8 @@ export interface components {
             status: components["schemas"]["Tms.Domain.OrderStatus"];
             /** Format: double */
             processedQuantity: number;
+            /** Format: double */
+            unitPrice?: number | null;
             note?: string | null;
         };
         /** @enum {string} */
@@ -5864,6 +7365,60 @@ export interface components {
             /** Format: double */
             dosageMlPerM3: number;
         };
+        "Tms.Domain.QualityLimit": {
+            property: string;
+            unit?: string | null;
+            method?: string | null;
+            /** Format: double */
+            min?: number | null;
+            /** Format: double */
+            max?: number | null;
+            required: boolean;
+        };
+        "Tms.Domain.QualityResult": {
+            property: string;
+            /** Format: double */
+            value?: number | null;
+        };
+        "Tms.Domain.QualitySpec": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            name: string;
+            /** Format: int32 */
+            materialId: number;
+            active: boolean;
+            limits: components["schemas"]["Tms.Domain.QualityLimit"][];
+        };
+        "Tms.Domain.QualityTest": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            number: string;
+            /** Format: int32 */
+            tankId: number;
+            /** Format: int32 */
+            materialId: number;
+            /** Format: int32 */
+            sublotId?: number | null;
+            /** Format: date-time */
+            sampledUtc: string;
+            laboratory?: string | null;
+            certificateNumber?: string | null;
+            results: components["schemas"]["Tms.Domain.QualityResult"][];
+            verdict: components["schemas"]["Tms.Domain.QualityVerdict"];
+            /** Format: date-time */
+            decidedUtc?: string | null;
+            decidedBy?: string | null;
+            /** Format: date-time */
+            validUntilUtc?: string | null;
+            deviationReason?: string | null;
+            note?: string | null;
+        };
+        /** @enum {string} */
+        "Tms.Domain.QualityVerdict": "Pending" | "Released" | "Rejected";
         "Tms.Domain.QueueEntry": {
             /** Format: int32 */
             id: number;
@@ -5907,6 +7462,28 @@ export interface components {
         };
         /** @enum {string} */
         "Tms.Domain.QueueStatus": "Waiting" | "Called" | "Entered" | "AtBay" | "Loading" | "Loaded" | "DocumentsIssued" | "Completed" | "Removed" | "TimedOut";
+        "Tms.Domain.Quota": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            /** Format: int32 */
+            customerId: number;
+            /** Format: int32 */
+            productId?: number | null;
+            /** Format: double */
+            quantityL15: number;
+            period: components["schemas"]["Tms.Domain.QuotaPeriod"];
+            /** Format: date-time */
+            validFrom?: string | null;
+            /** Format: date-time */
+            validTo?: string | null;
+            blocking: boolean;
+            active: boolean;
+            note?: string | null;
+        };
+        /** @enum {string} */
+        "Tms.Domain.QuotaPeriod": "Day" | "Week" | "Month" | "Total";
         /** @enum {string} */
         "Tms.Domain.ReferenceTank": "Source" | "Destination";
         /** @enum {string} */
@@ -6070,6 +7647,23 @@ export interface components {
         };
         /** @enum {string} */
         "Tms.Domain.SignInEventKind": "SignedIn" | "SignedOut" | "Failed" | "LockedOut";
+        "Tms.Domain.SlotSchedule": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            name: string;
+            days: components["schemas"]["System.DayOfWeek"][];
+            /** Format: int32 */
+            startMinute: number;
+            /** Format: int32 */
+            endMinute: number;
+            /** Format: int32 */
+            slotMinutes: number;
+            /** Format: int32 */
+            capacity: number;
+            active: boolean;
+        };
         "Tms.Domain.StockAdjustment": {
             /** Format: int32 */
             id: number;
@@ -6140,6 +7734,7 @@ export interface components {
             /** Format: double */
             capacityL: number;
             inService: boolean;
+            requiresRelease: boolean;
         };
         "Tms.Domain.TankAssignment": {
             /** Format: int32 */
@@ -6223,6 +7818,22 @@ export interface components {
             /** Format: int32 */
             createdSublotId?: number | null;
             operator?: string | null;
+        };
+        "Tms.Domain.TerminalSettings": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            name: string;
+            address?: string | null;
+            timeZone?: string | null;
+            currency: string;
+            documentLanguage: string;
+            appointmentRequired: boolean;
+            /** Format: int32 */
+            earlyMinutes: number;
+            /** Format: int32 */
+            lateMinutes: number;
         };
         "Tms.Domain.Transaction": {
             /** Format: int32 */

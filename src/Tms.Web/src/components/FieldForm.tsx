@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Button, Checkbox, MultiSelect, NativeSelect, PasswordInput, Textarea, TextInput } from '@mantine/core'
 import { notifyError } from '../lib/notify'
 import { initialDraft, readValues, type Draft, type Field, type Values } from './fields'
+import { t } from '../i18n'
 
 export type { Field, Option } from './fields'
 
@@ -24,7 +25,7 @@ function matches(fields: Field[], draft: Draft, record: Values): boolean {
   }
 }
 
-export function FieldForm({ fields, initial, onSubmit, submitLabel = 'Sačuvaj', children }: Props) {
+export function FieldForm({ fields, initial, onSubmit, submitLabel = t('Sačuvaj'), children }: Props) {
   // Zapis od kog je unos krenuo. Iz njega idu i polja koja forma ne prikazuje, među njima verzija zapisa.
   const [base, setBase] = useState(initial)
   const [draft, setDraft] = useState<Draft>(() => initialDraft(fields, initial))
@@ -49,7 +50,7 @@ export function FieldForm({ fields, initial, onSubmit, submitLabel = 'Sačuvaj',
     try {
       values = readValues(fields, base, draft)
     } catch (error) {
-      notifyError(new Error('Neispravan unos: ' + (error instanceof Error ? error.message : String(error))))
+      notifyError(new Error(t('Neispravan unos: {error}', { error: error instanceof Error ? error.message : String(error) })))
       return
     }
     setBusy(true)

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Button, Group, PasswordInput, Stack, Text } from '@mantine/core'
 import { api } from '../api/client'
 import type { PasswordPolicy } from '../api/types'
+import { t } from '../i18n'
 import { notifyError, notifyOk } from '../lib/notify'
 
 /** Polja za promenu lozinke, sa pravilima koja važe na ovom servisu. */
@@ -18,7 +19,7 @@ export function PasswordForm({ onChanged, extra }: { onChanged: () => void | Pro
     setBusy(true)
     try {
       await api('POST', '/auth/password', { current, new: next })
-      notifyOk('Lozinka je promenjena.')
+      notifyOk(t('Lozinka je promenjena.'))
       await onChanged()
     } catch (error) {
       notifyError(error)
@@ -32,14 +33,14 @@ export function PasswordForm({ onChanged, extra }: { onChanged: () => void | Pro
       <Stack gap="sm">
         {policy.data && (
           <Text c="dimmed" size="sm">
-            Pravila: {policy.data.description}.
+            {t('Pravila: {rules}.', { rules: policy.data.description })}
           </Text>
         )}
-        <PasswordInput label="Trenutna lozinka" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.currentTarget.value)} data-autofocus />
-        <PasswordInput label="Nova lozinka" autoComplete="new-password" value={next} onChange={(e) => setNext(e.currentTarget.value)} />
+        <PasswordInput label={t('Trenutna lozinka')} autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.currentTarget.value)} data-autofocus />
+        <PasswordInput label={t('Nova lozinka')} autoComplete="new-password" value={next} onChange={(e) => setNext(e.currentTarget.value)} />
         <Group gap="xs" mt="xs">
           <Button type="submit" variant="filled" loading={busy}>
-            Promeni
+            {t('Promeni')}
           </Button>
           {extra}
         </Group>

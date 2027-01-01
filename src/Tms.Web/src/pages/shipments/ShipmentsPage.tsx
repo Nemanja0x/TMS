@@ -7,6 +7,7 @@ import type { ShipmentRow, ShipmentType } from '../../api/types'
 import { DataTable, type Column } from '../../components/DataTable'
 import { StatusPill } from '../../components/Pill'
 import { TabBar } from '../../components/TabBar'
+import { t } from '../../i18n'
 import { PageHeader } from '../../layout/PageHeader'
 import { fmt } from '../../lib/format'
 import { LIVE } from '../../lib/live'
@@ -37,7 +38,7 @@ export function ShipmentsPage() {
   // Kontrolni (zbirni) segment se ne računa u količine naloga.
   const originals = (r: ShipmentRow) => r.shipment.segments.filter((s) => !s.isControl)
   const number: Column<ShipmentRow> = {
-    title: 'Nalog',
+    title: t('Nalog'),
     render: (r) => (
       <>
         <Link to={detail(r.shipment.id)} aria-current={r.shipment.id === openId ? 'true' : undefined}>
@@ -47,9 +48,9 @@ export function ShipmentsPage() {
       </>
     ),
   }
-  const status: Column<ShipmentRow> = { title: 'Status', render: (r) => <StatusPill status={r.shipment.status} /> }
+  const status: Column<ShipmentRow> = { title: t('Status'), render: (r) => <StatusPill status={r.shipment.status} /> }
   const vehicle: Column<ShipmentRow> = {
-    title: 'Vozilo i vozač',
+    title: t('Vozilo i vozač'),
     render: (r) => (
       <>
         <span className="plate">{r.registration}</span>
@@ -57,29 +58,29 @@ export function ShipmentsPage() {
       </>
     ),
   }
-  const ordered: Column<ShipmentRow> = { title: 'Naručeno L15', num: true, render: (r) => fmt(originals(r).reduce((a, s) => a + s.orderedQuantity, 0)) }
+  const ordered: Column<ShipmentRow> = { title: t('Naručeno L15'), num: true, render: (r) => fmt(originals(r).reduce((a, s) => a + s.orderedQuantity, 0)) }
   const columns: Column<ShipmentRow>[] =
     openId === null
       ? [
           number,
           status,
           vehicle,
-          { title: 'Prevoznik', render: (r) => r.carrier },
-          { title: 'Roba', render: (r) => [...new Set(originals(r).map((s) => goodsName(L, s)))].map((goods) => <div key={goods}>{goods}</div>) },
+          { title: t('Prevoznik'), render: (r) => r.carrier },
+          { title: t('Roba'), render: (r) => [...new Set(originals(r).map((s) => goodsName(L, s)))].map((goods) => <div key={goods}>{goods}</div>) },
           ordered,
-          { title: 'Realizovano L15', num: true, render: (r) => fmt(originals(r).reduce((a, s) => a + s.loadedQuantity, 0)) },
+          { title: t('Realizovano L15'), num: true, render: (r) => fmt(originals(r).reduce((a, s) => a + s.loadedQuantity, 0)) },
         ]
       : [number, status, vehicle]
 
   return (
     <>
       <PageHeader
-        title="Nalozi"
+        title={t('Nalozi')}
         // Promena vrste zatvara otvoreni nalog, jer on pripada drugoj listi.
         middle={<TabBar tabs={SHIPMENT_TABS} value={type} onChange={(key) => navigate({ pathname: '/nalozi', search: '?vrsta=' + key })} />}
         actions={
           <Button variant="filled" onClick={() => setCreating(true)}>
-            + Novi nalog
+            {t('+ Novi nalog')}
           </Button>
         }
       />
@@ -91,7 +92,7 @@ export function ShipmentsPage() {
           ) : list.isPending ? (
             <Loader size="sm" />
           ) : (
-            <>Greška pri učitavanju: {list.error.message}</>
+            <>{t('Greška pri učitavanju: {error}', { error: list.error.message })}</>
           )}
         </div>
         <Outlet context={{ wide, setWide } satisfies SplitContext} />

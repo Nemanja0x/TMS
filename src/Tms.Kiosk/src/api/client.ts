@@ -1,6 +1,7 @@
 // Jedini ulaz kioska ka servisu: tri poziva i ništa više.
 // Kiosk se servisu javlja ključem uređaja (zaglavlje X-Api-Key) koji ima samo pravo "kiosk". Bez ključa koristi prijavu
 // operatera iz istog pregledača (kolačić), da se kiosk može pokazati i probati bez podešavanja.
+import { language, t } from '../i18n'
 import type { KioskConfirmation, KioskInfo, KioskShipment } from './types'
 
 /** Zašto poziv nije uspeo, svedeno na ono po čemu kiosk bira šta da pokaže. */
@@ -44,7 +45,7 @@ const numberAfter = (details: string[], prefix: string) => {
 
 /** Prevodi odgovor servisa u razlog koji kiosk razume. Oslanja se na status i oznake, ne na tekst poruke. */
 export function toFailure(status: number, body: { error?: string; details?: string[] } | null, call: 'info' | 'checkIn' | 'confirm'): ApiFailure {
-  const message = body?.error || `Greška ${status}`
+  const message = body?.error || t('Greška {status}', { status })
   const details = body?.details ?? []
   const reasons = details.filter((d) => !isCode(d))
   if (details.includes('PIN_LOCKED')) return new ApiFailure('pinLocked', message, { minutes: numberAfter(details, 'PIN_MINUTES_') })
@@ -77,7 +78,7 @@ export function createApi(deviceKey: () => string | null, send: typeof fetch = (
       res = await send('/api' + path, {
         method,
         signal: abort.signal,
-        headers: { 'Content-Type': 'application/json', 'X-Tms-Client': 'kiosk', ...(key ? { 'X-Api-Key': key } : {}) },
+        headers: { 'Content-Type': 'application/json', 'X-Tms-Client': 'kiosk', 'Accept-Language': language(), ...(key ? { 'X-Api-Key': key } : {}) },
         // Sa ključem kiosk je samo kiosk: prijava operatera iz istog pregledača se ne šalje.
         credentials: key ? 'omit' : 'same-origin',
         cache: 'no-store',
@@ -85,7 +86,7 @@ export function createApi(deviceKey: () => string | null, send: typeof fetch = (
       })
       text = await res.text()
     } catch {
-      throw new ApiFailure('unavailable', 'Servis se ne javlja.')
+      throw new ApiFailure('unavailable', t('Servis se ne javlja.'))
     } finally {
       clearTimeout(timer)
     }

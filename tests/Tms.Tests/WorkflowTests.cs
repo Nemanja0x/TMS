@@ -18,7 +18,7 @@ namespace Tms.Tests;
 /// </summary>
 public abstract class WorkflowTests
 {
-    /// <summary>Pravi servise sa početnim podacima terminala Niš nad skladištem koje bira izvedena klasa.</summary>
+    /// <summary>Pravi servise sa podacima izmišljenog terminala nad skladištem koje bira izvedena klasa.</summary>
     protected abstract ServiceProvider Build();
 
     protected static ServiceProvider Create(Dictionary<string, string?> settings)
@@ -272,7 +272,7 @@ public abstract class WorkflowTests
     public async Task Tok11()
     {
         using var sp = Build(); var store = sp.GetRequiredService<ITmsStore>(); var erp = sp.GetRequiredService<ErpInboundService>(); var queue = sp.GetRequiredService<QueueService>();
-        var item = new ErpLoadingItem("SO-7777", "2002", null, "Niš", "ED", 7000, 1, false);
+        var item = new ErpLoadingItem("SO-7777", "2002", null, "Glavna ulica 12", "ED", 7000, 1, false);
         var created = await erp.ImportLoadingAsync(new ErpLoadingOrder("SAP-90001", false, "3002", "NI 456-BB", "Jovan Ilić", null, new() { item }));
         Eq(ShipmentStatus.Created, created.Status);
         await queue.EnqueueAsync(created.Id, false);
@@ -798,10 +798,10 @@ public class MemoryWorkflowTests : WorkflowTests
             Eq(60, info.IdleSeconds); Eq(20, info.ResultSeconds); Eq("", info.Terminal);
         }
         // Zadat čitač: spisak kartica se ne izdaje, ma šta bilo sa uređajima.
-        using (var sp = Create(new() { ["Kiosk:CardReader"] = "keyboard", ["Kiosk:TerminalName"] = " Terminal Niš ", ["Kiosk:IdleSeconds"] = "3", ["Kiosk:ResultSeconds"] = "9000" }))
+        using (var sp = Create(new() { ["Kiosk:CardReader"] = "keyboard", ["Kiosk:TerminalName"] = " Terminal Proba ", ["Kiosk:IdleSeconds"] = "3", ["Kiosk:ResultSeconds"] = "9000" }))
         {
             var info = sp.GetRequiredService<KioskService>().Info();
-            Eq(KioskService.ReaderKeyboard, info.CardReader); Eq(0, info.DemoCards.Count); Eq("Terminal Niš", info.Terminal);
+            Eq(KioskService.ReaderKeyboard, info.CardReader); Eq(0, info.DemoCards.Count); Eq("Terminal Proba", info.Terminal);
             Eq(15, info.IdleSeconds, "donja granica čekanja"); Eq(120, info.ResultSeconds, "gornja granica završne poruke");
         }
         // Uređaji u produkciji: čitač je pravi i kada nije zadat.

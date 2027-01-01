@@ -150,15 +150,17 @@ public class MasterDataService
         var used = e switch
         {
             Company => _store.Set<Order>().Any(o => o.PartnerId == id) || _store.Set<Shipment>().Any(s => s.CarrierId == id) || _store.Set<Material>().Any(m => m.OwnerId == id)
-                       || _store.Set<Person>().Any(p => p.CarrierId == id) || _store.Set<TransportUnit>().Any(u => u.CarrierId == id),
-            Material => _store.Set<Tank>().Any(t => t.MaterialId == id) || _store.Set<Product>().ToList().Any(p => p.Components.Any(c => c.MaterialId == id)) || _store.Set<Order>().Any(o => o.MaterialId == id),
-            Product => _store.Set<Order>().Any(o => o.ProductId == id) || _store.Set<Arm>().Any(a => a.ProductId == id),
+                       || _store.Set<Person>().Any(p => p.CarrierId == id) || _store.Set<TransportUnit>().Any(u => u.CarrierId == id)
+                       || _store.Set<Quota>().Any(q => q.CustomerId == id) || _store.Set<CreditAccount>().Any(a => a.CustomerId == id) || _store.Set<Appointment>().Any(a => a.CarrierId == id),
+            Material => _store.Set<Tank>().Any(t => t.MaterialId == id) || _store.Set<Product>().ToList().Any(p => p.Components.Any(c => c.MaterialId == id)) || _store.Set<Order>().Any(o => o.MaterialId == id)
+                        || _store.Set<QualitySpec>().Any(q => q.MaterialId == id) || _store.Set<QualityTest>().Any(q => q.MaterialId == id),
+            Product => _store.Set<Order>().Any(o => o.ProductId == id) || _store.Set<Arm>().Any(a => a.ProductId == id) || _store.Set<Quota>().Any(q => q.ProductId == id),
             Person => _store.Set<Shipment>().Any(s => s.DriverId == id),
             TransportUnit => _store.Set<Vehicle>().Any(v => v.TruckId == id || v.TrailerId == id || v.SemiTrailerId == id)
                              || _store.Set<Consist>().ToList().Any(c => c.LocomotiveId == id || c.Wagons.Any(w => w.UnitId == id)),
             Consist => _store.Set<Shipment>().Any(s => s.ConsistId == id),
-            Vehicle => _store.Set<Shipment>().Any(s => s.VehicleId == id),
-            Tank => _store.Set<Sublot>().Any(s => s.TankId == id) || _store.Set<Arm>().ToList().Any(a => a.Tanks.Any(t => t.TankId == id)),
+            Vehicle => _store.Set<Shipment>().Any(s => s.VehicleId == id) || _store.Set<Appointment>().Any(a => a.VehicleId == id),
+            Tank => _store.Set<QualityTest>().Any(q => q.TankId == id) || _store.Set<Sublot>().Any(s => s.TankId == id) || _store.Set<Arm>().ToList().Any(a => a.Tanks.Any(t => t.TankId == id)),
             Bay => _store.Set<Arm>().Any(a => a.BayId == id),
             _ => false
         };
@@ -194,6 +196,7 @@ public class OrderService
             o.ProductId = null; o.Contract = false;
         }
         if (!o.Contract) Guard.Positive(o.Quantity, "Količina");
+        if (o.UnitPrice < 0) throw new TmsException("Cena ne može biti negativna.");
         if (o.Contract && o.ValidTo is null) throw new TmsException("Ugovorna porudžbina mora imati period važenja.");
         if (o.Id == 0)
         {

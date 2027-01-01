@@ -6,7 +6,7 @@ import { openScreen, serve, type Call } from '../../test/host'
 import { StockPage } from './StockPage'
 
 const lookups = {
-  companies: [{ id: 1, name: 'NIS interno', types: 'Internal' }, { id: 2, name: 'Jug Petrol', types: 'Customer' }],
+  companies: [{ id: 1, name: 'Naša kompanija', types: 'Internal' }, { id: 2, name: 'Jug Petrol', types: 'Customer' }],
   materials: [{ id: 1, name: 'Dizel ED', group: 'Diesel' }, { id: 8, name: 'Aditiv X', group: 'Additive' }, { id: 9, name: 'Marker', group: 'Marker' }],
   tanks: [{ id: 1, name: 'R-1', materialId: 1 }, { id: 2, name: 'R-2', materialId: 1 }, { id: 3, name: 'R-3', materialId: 1 }, { id: 20, name: 'RA-1', materialId: 8 }],
 }

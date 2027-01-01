@@ -1,8 +1,8 @@
 # Tank Management Service (TMS)
 
-Servis za upravljanje terminalom za naftne derivate: nalozi za utovar i istovar autocisterni, red čekanja po ostrvima, zalihe po rezervoarima i poravnanje. Pisan u C# (.NET 8, ASP.NET Core), sa web ekranima za operatera.
+Servis za upravljanje terminalom za naftne derivate: nalozi za utovar i istovar autocisterni, red čekanja po ostrvima, zalihe po rezervoarima i poravnanje. Pisan u C# (.NET 10, ASP.NET Core), sa web ekranima za operatera.
 
-Funkcionalnost prati dokument „TMS/TAS Funkcionalni opis" i konfiguraciju terminala Niš. Implementacija je sopstvena; interfejs, nazivi i tekstovi nisu preuzeti iz originalnog proizvoda.
+Proizvod nije vezan za jednog kupca: naziv terminala, vremenska zona, valuta, jezik dokumenata, kvaliteti, kvote i termini se podešavaju. Ekrani, kiosk, poruke i dokumenti postoje na engleskom (podrazumevano) i srpskom. Implementacija je sopstvena; interfejs, nazivi i tekstovi nisu preuzeti iz drugih proizvoda. Šta je urađeno i šta sledi piše u [docs/plan-proizvoda.md](docs/plan-proizvoda.md).
 
 ## Pokretanje
 
@@ -18,11 +18,11 @@ Bez dodatnih podešavanja servis radi sa skladištem u memoriji, što je dovoljn
 
 **Prva prijava:** pri prvom pokretanju pravi se korisnik `admin`. Lozinka se zadaje podešavanjem `Security:InitialAdminPassword` i mora da ispuni pravila za lozinke (videti „Korisnici, role i prava"); ako je prazno, servis je generiše i jednom ispiše u konzoli. Pri prvoj prijavi administrator mora da postavi svoju lozinku; do tada mu je sve ostalo zatvoreno.
 
-**Demo vozači i PIN-ovi** (samo u demo podacima; PIN se na ekranima više ne prikazuje): Marko Petrović 1234, Jovan Ilić 4321, Dragan Simić 1111 (istekao ADR).
+**Demo vozači i PIN-ovi** (samo u demo podacima; PIN se na ekranima više ne prikazuje): prvi 1234, drugi 4321, treći 1111 (istekao ADR).
 
 Testovi: `dotnet test`. Tokovi se izvršavaju nad skladištem u memoriji, a nad PostgreSQL-om samo ako je zadata promenljiva okruženja `TMS_TEST_POSTGRES` (npr. `Host=localhost;Username=postgres;Password=...`); bez nje se ti testovi preskaču. Svaki test nad bazom pravi i briše svoju bazu, pa nalog mora imati pravo `CREATEDB`.
 
-Pri prvom pokretanju učitavaju se konfiguracija terminala Niš i demo podaci (tri naloga za utovar, jedan prijem FAME). Vozač se u čekaonici prijavljuje na **kiosku** (`/kiosk/`, videti „Kiosk za vozače"); u simulaciji se kartica bira na njegovom ekranu. Strana **Tok vozila** zamenjuje čitače kartica na terenu, a ume i ono što radi kiosk, pa se ceo tok može proći bez opreme.
+Pri prvom pokretanju učitavaju se izmišljen terminal i demo podaci (četiri naloga za utovar, od kojih jedan prelazi kvotu kupca, i jedan prijem FAME). Podaci su na engleskom; `Seed:Language` = `sr` ih pravi na srpskom. Vozač se u čekaonici prijavljuje na **kiosku** (`/kiosk/`, videti „Kiosk za vozače"); u simulaciji se kartica bira na njegovom ekranu. Strana **Tok vozila** zamenjuje čitače kartica na terenu, a ume i ono što radi kiosk, pa se ceo tok može proći bez opreme.
 
 ## Režim simulacije i produkcioni režim
 
@@ -117,9 +117,10 @@ Ekrani za istoriju izmena i merenja rezervoara nisu napravljeni; podaci su dostu
 
 Ekrani za operatere i administratore su u `src/Tms.Web` (React). Tok rada je prenet sa ranijih ekrana u običnom JavaScript-u, koji su uklonjeni; izgled je nov. Kiosk za vozače je posebna aplikacija (videti „Kiosk za vozače").
 
-- Ekrani: Pregled pretakališta, Nalozi, Red čekanja, Monitor za vozače, Zalihe i poravnanje, Porudžbine, Master podaci, Dnevnik, Korisnici i role (samo uz pravo upravljanja korisnicima).
+- Ekrani: Pregled pretakališta, Nalozi, Red čekanja, Termini, Monitor za vozače, Zalihe i poravnanje, Kvalitet robe, Porudžbine, Kvote i kredit, Izveštaji, Master podaci, Dnevnik, Istorija izmena, Podešavanja terminala (uz pravo na matične podatke), Korisnici i role (samo uz pravo upravljanja korisnicima).
 - Probni alati postoje samo u simulaciji: **Simulator** dok je bar jedan priključak simuliran, **Tok vozila** dok su simulirani uređaji na terenu (`FieldDevices`). Sa pravim uređajima Tok vozila ne postoji, jer bi ručno slao njihove događaje pravom sistemu.
-- Meni je u gornjoj traci: dnevni rad je uvek vidljiv, a ostalo je u grupama **Roba** (Zalihe i poravnanje, Porudžbine) i **Sistem** (Master podaci, Simulator, Dnevnik, Korisnici i role). Lozinka i odjava su pod imenom korisnika.
+- Meni je u gornjoj traci: dnevni rad je uvek vidljiv, a ostalo je u grupama **Roba** (Zalihe i poravnanje, Kvalitet robe, Porudžbine, Kvote i kredit, Izveštaji) i **Sistem** (Master podaci, Simulator, Dnevnik, Istorija izmena, Podešavanja terminala, Korisnici i role). Lozinka i odjava su pod imenom korisnika.
+- **Jezik** (engleski ili srpski) bira se pri prijavi i pod imenom korisnika; pamti se u pregledaču. U kodu je tekst na srpskom i on je ključ: `t('Nalog')`, a engleski je u `src/i18n`. Poruke servisa se prevode po zaglavlju `Accept-Language` (`src/Tms.Application/Localization`). Testovi padaju ako nekom tekstu nedostaje prevod.
 - **Dve teme**, svetla i tamna, biraju se prekidačem u gornjoj traci. Izbor se pamti u pregledaču (po računaru i pregledaču, ne po korisniku). Monitor za vozače je taman u obe teme.
 - Pregled pretakališta je tabla sa redom po mestu. Uz ruku se ispisuje samo ono što odstupa (isključena) ili se dešava (točenje, komora koja po planu sledi); uobičajeno stanje se ne ispisuje. Pored table su vozila koja čekaju poziv i vozila koja su pozvana ili na ostrvima.
 - Na ekranu Nalozi se izabrani nalog otvara pored liste, a ne preko nje; može se raširiti preko liste. Lista i otvoren nalog se osvežavaju sami.
@@ -197,16 +198,23 @@ Rad na kiosku (potreban Node.js 22): `npm run dev` u `src/Tms.Kiosk` (kiosk na h
 ## Šta nije urađeno
 
 - Produkcioni adapteri za SAP i štampu – videti tabelu portova. OPC UA adapteri su napisani, ali nisu provereni nad automatikom terminala: adrese signala i redosled razmene sa računarom protoka čekaju spisak adresa (videti `docs/opc-ua.md`, „Poznata ograničenja”).
-- Kiosk za vozače: širi obim (izbor jezika, bezbednosno obaveštenje, položaj u redu i poziv, listić, preuzimanje dokumenata), čitač kartica preko automatike. Razlozi odbijanja stižu od servisa kao tekst na srpskom; za više jezika treba da stižu kao oznake. Kiosk je proveren u pregledaču Chrome sa simuliranim čitačem i sa čitačem oponašanim brzim kucanjem; nije proveren na stvarnom uređaju sa ekranom na dodir i pravim čitačem.
-- Ekrani za istoriju izmena i za merenja rezervoara kroz vreme (podaci postoje i dostupni su preko API-ja).
-- Bezbednost: ograničenje broja pokušaja prijave po adresi (sada samo po korisničkom imenu); ekran za pregled prijava i odjava (podaci su dostupni preko API-ja).
+- Kiosk za vozače: širi obim (bezbednosno obaveštenje, položaj u redu i poziv, listić, preuzimanje dokumenata), čitač kartica preko automatike. Kiosk je proveren u pregledaču Chrome sa simuliranim čitačem i sa čitačem oponašanim brzim kucanjem; nije proveren na stvarnom uređaju sa ekranom na dodir i pravim čitačem.
+- Bezbednost: ograničenje broja pokušaja prijave po adresi (sada samo po korisničkom imenu).
 - Instalacija na Windows Serveru po `docs/postavljanje-windows.md` nije isprobana na stvarnoj mašini.
 - Web ekrani su provereni u pregledaču Chrome, na širini 1280 i 1600, u režimu simulacije; ne i u drugim pregledačima, na malim ekranima ni u režimu produkcije.
 - Železnica: prijem železničkih naloga iz ERP-a, slanje rasporeda vagona po mestima u sistem automatike, prijava operatera karticom na terminalu kod vage. ARC kod.
-- Dokumenti o kvalitetu vezani za rezervoar (Dodatak A 5.6), automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
-- Izveštaji izvan dokumenata koji prate nalog; visoka dostupnost.
+- Automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
+- Visoka dostupnost. Migracija `ProductRound1` nije isprobana nad PostgreSQL-om.
 - Iz procedure Aditiviranje: uslužno aditiviranje aditivom kupca. (Pregled izmena receptura unazad postoji kao istorija izmena proizvoda, bez posebnog ekrana.)
 - Skenirane „Procedure rada" su pročitane prepoznavanjem teksta i upoređene sa poglavljem 3.7; nalazi su u `docs/poredjenje-sa-procedurama.md`. Nije svaka strana pregledana ručno.
+
+## Kvalitet, kvote, termini i izveštaji
+
+- **Kvalitet robe.** Rezervoaru se može uključiti „Utovar tek kada je kvalitet robe odobren". Tada se iz njega ne toči dok uzorak nije odobren, ni posle prijema nove robe, ni posle isteka roka. Odbijena roba zaustavlja utovar i kada rezervoar odobrenje ne traži. Odobrenje van granica traži pravo premošćenja i razlog. Granice unosi korisnik; program ih ne propisuje.
+- **Fajlovi** (PDF, PNG, JPEG do 10 MB) stoje uz rezervoar, robu ili ispitivanje. Oni sa oznakom „ide uz otpremu" dodaju se dokumentima svakog naloga koji je točen iz tog rezervoara.
+- **Kvote i kredit** se proveravaju pre ulaska u red i računaju utovareno i rezervisano. Prekoračenje dozvoljava samo korisnik sa pravom `credit.manage`, uz razlog, i samo za iznos koji je tada video. Na kiosku vozač dobija opštu poruku, bez podataka o kupcu. Dugovanje šalje ERP (`POST /api/erp/credit`) ili se unosi ručno. Cena se unosi na porudžbini; bez nje provera kredita samo upozorava.
+- **Termini** nastaju po rasporedu, po satu terminala. Može se tražiti da vozilo ima termin (Podešavanja terminala).
+- **Izveštaji**: 14 izveštaja, na ekranu i u Excelu.
 
 ## Skladište podataka
 
@@ -220,7 +228,7 @@ ConnectionStrings__Tms=Host=localhost;Database=tms;Username=tms;Password=...
 (ili ista podešavanja u `appsettings.Production.json`). Servis pri pokretanju čeka bazu koja se još nije javila (najviše `Persistence:StartupWaitSeconds` sekundi, podrazumevano 120), pa sme da krene pre PostgreSQL-a; HTTP otvara tek kada je baza pripremljena. Tabele se prave pri pokretanju, primenom migracija; to se isključuje sa `Persistence:AutoMigrate=false`, a migracije se tada primenjuju ručno:
 
 ```
-dotnet tool install --global dotnet-ef --version 8.0.11
+dotnet tool install --global dotnet-ef --version 10.0.16
 dotnet ef database update --project src/Tms.Infrastructure --startup-project src/Tms.Api
 ```
 

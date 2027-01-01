@@ -9,6 +9,7 @@ import { ActionButton } from '../../components/ActionButton'
 import { DataTable } from '../../components/DataTable'
 import { PageState } from '../../components/PageState'
 import { Pill, StatusPill } from '../../components/Pill'
+import { t } from '../../i18n'
 import { PageHeader } from '../../layout/PageHeader'
 import { fmt } from '../../lib/format'
 import { LIVE } from '../../lib/live'
@@ -30,8 +31,8 @@ export function DriverFlowPage() {
   if (!fieldDevicesSimulated(system))
     return (
       <>
-        <PageHeader title="Tok vozila (čekaonica i uređaji)" />
-        <div className="card">Uređaji na terenu su u produkcionom režimu; tok vozila se ne može prolaziti ručno.</div>
+        <PageHeader title={t('Tok vozila (čekaonica i uređaji)')} />
+        <div className="card">{t('Uređaji na terenu su u produkcionom režimu; tok vozila se ne može prolaziti ručno.')}</div>
       </>
     )
   return <DriverFlow />
@@ -58,7 +59,7 @@ function DriverFlow() {
     ...LIVE,
   })
 
-  const header = <PageHeader title="Tok vozila (čekaonica i uređaji)" />
+  const header = <PageHeader title={t('Tok vozila (čekaonica i uređaji)')} />
   if (!queue.data)
     return (
       <>
@@ -75,24 +76,24 @@ function DriverFlow() {
     const shipments = kiosk.data ?? []
     return (
       <>
-        <h2>1. Čekaonica: kartica vozila i PIN vozača</h2>
-        {shipments.length === 0 && <div className="empty">Za ovo vozilo nema naloga koji čekaju.</div>}
+        <h2>{t('1. Čekaonica: kartica vozila i PIN vozača')}</h2>
+        {shipments.length === 0 && <div className="empty">{t('Za ovo vozilo nema naloga koji čekaju.')}</div>}
         {shipments.map((k) => (
           <div key={k.shipmentId} className="card">
             <div className="row">
               <strong>{k.number}</strong>
               <StatusPill status={k.status} />
-              <span>{`${k.vehicle} · ${k.driver || 'vozač nije unet'}`}</span>
+              <span>{`${k.vehicle} · ${k.driver || t('vozač nije unet')}`}</span>
             </div>
             <DataTable
               rows={k.segments}
               rowKey={(_, i) => i}
               columns={[
-                { title: 'Komora', render: (s) => s.compartment },
-                { title: 'Proizvod', render: (s) => s.product },
-                { title: 'Količina L15', num: true, render: (s) => fmt(s.quantityL15) },
-                { title: 'Kupac', render: (s) => s.customer },
-                { title: 'Adresa', render: (s) => s.address || '–' },
+                { title: t('Komora'), render: (s) => s.compartment },
+                { title: t('Proizvod'), render: (s) => s.product },
+                { title: t('Količina L15'), num: true, render: (s) => fmt(s.quantityL15) },
+                { title: t('Kupac'), render: (s) => s.customer },
+                { title: t('Adresa'), render: (s) => s.address || '–' },
               ]}
             />
             {k.problems.length > 0 && (
@@ -107,12 +108,12 @@ function DriverFlow() {
             <div className="row" style={{ marginTop: 10 }}>
               {/* Vozaču bez PIN-a polje se ne nudi; potvrda tada ide bez njega. */}
               {k.pinRequired && (
-                <TextInput w={120} placeholder="PIN" inputMode="numeric" aria-label={`PIN vozača za nalog ${k.number}`} value={pins[k.shipmentId] ?? ''} onChange={(e) => setPins({ ...pins, [k.shipmentId]: e.currentTarget.value })} />
+                <TextInput w={120} placeholder={t('PIN')} inputMode="numeric" aria-label={t('PIN vozača za nalog {number}', { number: k.number })} value={pins[k.shipmentId] ?? ''} onChange={(e) => setPins({ ...pins, [k.shipmentId]: e.currentTarget.value })} />
               )}
-              <ActionButton primary onClick={() => run(() => api<KioskConfirmation>('POST', '/kiosk/confirm', { shipmentId: k.shipmentId, pin: k.pinRequired ? (pins[k.shipmentId] ?? '') : '' }), (r) => `Redni broj ${r.queueNumber}.`)}>
-                Potvrđujem podatke
+              <ActionButton primary onClick={() => run(() => api<KioskConfirmation>('POST', '/kiosk/confirm', { shipmentId: k.shipmentId, pin: k.pinRequired ? (pins[k.shipmentId] ?? '') : '' }), (r) => t('Redni broj {number}.', { number: r.queueNumber }))}>
+                {t('Potvrđujem podatke')}
               </ActionButton>
-              <span className="muted">{k.pinRequired ? 'PIN vozača se ne prikazuje; demo PIN-ovi su u README-u.' : 'Vozač nema PIN.'}</span>
+              <span className="muted">{k.pinRequired ? t('PIN vozača se ne prikazuje; demo PIN-ovi su u README-u.') : t('Vozač nema PIN.')}</span>
             </div>
           </div>
         ))}
@@ -127,13 +128,13 @@ function DriverFlow() {
       <>
         <div className="card">
           <div className="row">
-            <strong>{`Red. br. ${e.queueNumber}`}</strong>
+            <strong>{t('Red. br. {number}', { number: e.queueNumber })}</strong>
             <StatusPill status={status} />
-            <span>{`nalog ${row.shipmentNumber}`}</span>
-            {row.bay ? <span>{`ostrvo ${row.bay}`}</span> : <span className="muted">{e.waitingReason || 'čeka dodelu ostrva'}</span>}
+            <span>{t('nalog {number}', { number: row.shipmentNumber ?? '' })}</span>
+            {row.bay ? <span>{t('ostrvo {bay}', { bay: row.bay })}</span> : <span className="muted">{e.waitingReason || t('čeka dodelu ostrva')}</span>}
           </div>
           <div className="row" style={{ marginTop: 8 }}>
-            <div className="bar" style={{ flex: 1 }} role="progressbar" aria-label="Utovarenost naloga" aria-valuenow={row.progress} aria-valuemin={0} aria-valuemax={100}>
+            <div className="bar" style={{ flex: 1 }} role="progressbar" aria-label={t('Utovarenost naloga')} aria-valuenow={row.progress} aria-valuemin={0} aria-valuemax={100}>
               <i style={{ width: `${row.progress}%` }} />
             </div>
             {row.progress}%
@@ -141,47 +142,47 @@ function DriverFlow() {
         </div>
         {status === 'Called' && (
           <div className="card">
-            <h2>2. Ulazna rampa</h2>
+            <h2>{t('2. Ulazna rampa')}</h2>
             <div className="row">
               <ActionButton primary onClick={() => run(() => api<DeviceReply>('POST', '/devices/plate', { registration: unit!.registrationNumber }), (r) => r.message)}>
-                LPR kamera očitava tablice
+                {t('LPR kamera očitava tablice')}
               </ActionButton>
-              {card('EntryBarrier', 'Kartica na čitaču rampe')}
+              {card('EntryBarrier', t('Kartica na čitaču rampe'))}
             </div>
           </div>
         )}
         {(status === 'Called' || status === 'Entered') && (
           <div className="card">
-            <h2>3. Ostrvo: uzemljenje i kartica vozila</h2>
-            {card('Island', `Kartica na ostrvu ${row.bay}`, { bayId: e.bayId })}
+            <h2>{t('3. Ostrvo: uzemljenje i kartica vozila')}</h2>
+            {card('Island', t('Kartica na ostrvu {bay}', { bay: row.bay ?? '' }), { bayId: e.bayId })}
           </div>
         )}
         {(status === 'AtBay' || status === 'Loading') && (
           <div className="card">
-            <h2>4. Računar protoka: izbor komore</h2>
+            <h2>{t('4. Računar protoka: izbor komore')}</h2>
             <div className="row">
               {row.plan.map((p) => (
-                <ActionButton key={p.compartmentNo} primary onClick={() => run(() => api<MeterAuthorization>('POST', '/loading/start', { bayId: e.bayId, compartmentNo: p.compartmentNo, shipmentId: e.shipmentId }), 'Utovar odobren.')}>
-                  {`Komora ${p.compartmentNo} → ${p.arm}`}
+                <ActionButton key={p.compartmentNo} primary onClick={() => run(() => api<MeterAuthorization>('POST', '/loading/start', { bayId: e.bayId, compartmentNo: p.compartmentNo, shipmentId: e.shipmentId }), t('Utovar odobren.'))}>
+                  {t('Komora {compartment} → {arm}', { compartment: p.compartmentNo, arm: p.arm })}
                 </ActionButton>
               ))}
             </div>
-            <p className="muted">Komore na različitim rukama mogu da se toče istovremeno.</p>
+            <p className="muted">{t('Komore na različitim rukama mogu da se toče istovremeno.')}</p>
           </div>
         )}
         {status === 'Loaded' && (
           <div className="card">
-            <h2>5. Mesto štampe: preuzimanje otpremnice</h2>
-            {card('DocumentDesk', 'Kartica na mestu štampe')}
+            <h2>{t('5. Mesto štampe: preuzimanje otpremnice')}</h2>
+            {card('DocumentDesk', t('Kartica na mestu štampe'))}
           </div>
         )}
         {(status === 'Loaded' || status === 'DocumentsIssued' || status === 'AtBay' || status === 'Entered') && (
           <div className="card">
-            <h2>6. Izlaz</h2>
-            {card('ExitGate', 'Kartica na izlaznoj rampi')}
+            <h2>{t('6. Izlaz')}</h2>
+            {card('ExitGate', t('Kartica na izlaznoj rampi'))}
           </div>
         )}
-        <ActionButton onClick={() => setOpenShipment(e.shipmentId)}>Otvori nalog</ActionButton>
+        <ActionButton onClick={() => setOpenShipment(e.shipmentId)}>{t('Otvori nalog')}</ActionButton>
       </>
     )
   }
@@ -190,10 +191,10 @@ function DriverFlow() {
     <>
       {header}
       <div className="card row">
-        <span>Vozilo (kartica):</span>
-        <NativeSelect aria-label="Vozilo (kartica)" value={tag} onChange={(e) => setParams({ kartica: e.currentTarget.value })} data={tagged.map((u) => ({ value: u.tagSerial!, label: `${u.registrationNumber} · ${u.tagSerial}` }))} />
+        <span>{t('Vozilo (kartica):')}</span>
+        <NativeSelect aria-label={t('Vozilo (kartica)')} value={tag} onChange={(e) => setParams({ kartica: e.currentTarget.value })} data={tagged.map((u) => ({ value: u.tagSerial!, label: `${u.registrationNumber} · ${u.tagSerial}` }))} />
         <span className="muted">
-          Ova strana zamenjuje čitače na terenu i kiosk u čekaonici, da se tok može proći bez opreme. Sam kiosk, kako ga vidi vozač, je na adresi{' '}
+          {t('Ova strana zamenjuje čitače na terenu i kiosk u čekaonici, da se tok može proći bez opreme. Sam kiosk, kako ga vidi vozač, je na adresi')}{' '}
           <a href="/kiosk/" target="_blank" rel="noreferrer">
             /kiosk/
           </a>

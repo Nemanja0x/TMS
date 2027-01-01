@@ -22,7 +22,7 @@ public class InMemoryStore : ITmsStore, IStoreBootstrap
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false, Converters = { new JsonStringEnumConverter() } };
     private static readonly Type[] EntityTypes = typeof(Entity).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(Entity)) && !t.IsAbstract).ToArray();
     /// <summary>Zapisi koji se samo dodaju ili ih menja jedino sistem; za njih se verzija ne prati (štedi poređenje velikih skupova).</summary>
-    private static readonly HashSet<Type> Unversioned = new() { typeof(LogEntry), typeof(Document), typeof(AuditEntry), typeof(TankSnapshot), typeof(SignInEvent) };
+    private static readonly HashSet<Type> Unversioned = new() { typeof(LogEntry), typeof(Document), typeof(AuditEntry), typeof(TankSnapshot), typeof(SignInEvent), typeof(AttachmentContent) };
     private readonly Dictionary<Entity, string> _baseline = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<Type> _touched = new();
 

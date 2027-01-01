@@ -30,6 +30,8 @@ public static class Names
         nameof(TransportUnit) => "Transportna jedinica", nameof(Vehicle) => "Vozilo", nameof(Tank) => "Rezervoar", nameof(Bay) => "Ostrvo",
         nameof(Arm) => "Utakačka ruka", nameof(Order) => "Porudžbina", nameof(Shipment) => "Nalog", nameof(Sublot) => "Sublot",
         nameof(QueueEntry) => "Stavka reda čekanja", nameof(User) => "Korisnik", nameof(Consist) => "Kompozicija", nameof(AdditiveReceipt) => "Prijem aditiva", nameof(TankTransfer) => "Transfer", nameof(Role) => "Rola", nameof(Transaction) => "Transakcija", nameof(Document) => "Dokument",
+        nameof(QualitySpec) => "Zahtev kvaliteta", nameof(QualityTest) => "Ispitivanje", nameof(Attachment) => "Fajl", nameof(Quota) => "Kvota", nameof(CreditAccount) => "Kreditni račun",
+        nameof(SlotSchedule) => "Raspored termina", nameof(Appointment) => "Termin", nameof(TerminalSettings) => "Podešavanja terminala",
         _ => typeof(T).Name
     };
 }

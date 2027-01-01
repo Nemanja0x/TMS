@@ -9,24 +9,36 @@ namespace Tms.Application;
 public class DocumentService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IDocumentPrinter _printer;
-    public DocumentService(ITmsStore store, Journal journal, Directory dir, IDocumentPrinter printer) { _store = store; _journal = journal; _dir = dir; _printer = printer; }
+    private readonly TerminalService _terminal; private readonly AttachmentService _attachments;
+    public DocumentService(ITmsStore store, Journal journal, Directory dir, IDocumentPrinter printer, TerminalService terminal, AttachmentService attachments)
+    { _store = store; _journal = journal; _dir = dir; _printer = printer; _terminal = terminal; _attachments = attachments; }
+
+    // Jezik i vremenska zona dokumenata su podešavanje terminala, a ne korisnika koji ih je pokrenuo: dokument ide vozaču i kupcu.
+    private TerminalSettings? _settings;
+    private string Language => (_settings ??= _terminal.Current()).DocumentLanguage;
+    /// <summary>Tekst dokumenta na jeziku terminala.</summary>
+    private string L(string text) => Localization.MessageCatalog.Translate(text, Language);
+    private string EL(string text) => E(L(text));
 
     private static string E(object? v) => WebUtility.HtmlEncode(v?.ToString() ?? "");
-    private static string N(decimal? v, string format = "#,0.#") => v is null ? "" : v.Value.ToString(format, System.Globalization.CultureInfo.GetCultureInfo("sr-Latn-RS"));
-    private static string D(DateTime? v) => v is null ? "" : v.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm");
+    private string N(decimal? v, string format = "#,0.#") => v is null ? "" : v.Value.ToString(format, Culture);
+    private System.Globalization.CultureInfo Culture => System.Globalization.CultureInfo.GetCultureInfo(Language == "sr" ? "sr-Latn-RS" : "en-GB");
+    private string DateFormat => Language == "sr" ? "dd.MM.yyyy" : "dd MMM yyyy";
+    private string D(DateTime? v) => v is null ? "" : _terminal.ToLocal(v.Value).ToString(DateFormat + " HH:mm", Culture);
+    private string Day(DateTime? v) => v is null ? "" : v.Value.ToString(DateFormat, Culture);
 
     private Document Create(DocumentType type, Shipment s, int? segment, string title, IEnumerable<(string Label, string? Value)> rows, string? tableHtml = null)
     {
         var sb = new StringBuilder();
-        sb.Append($"<article class=\"doc\"><h1>{E(title)}</h1><table class=\"kv\">");
-        foreach (var (label, value) in rows) sb.Append($"<tr><th>{E(label)}</th><td>{E(value)}</td></tr>");
-        sb.Append("</table>").Append(tableHtml).Append($"<p class=\"foot\">Izrađeno: {D(_journal.Now)}</p></article>");
-        return _store.Add(new Document { Type = type, ShipmentId = s.Id, SegmentNumber = segment, Title = title, Html = sb.ToString(), CreatedUtc = _journal.Now });
+        sb.Append($"<article class=\"doc\"><h1>{EL(title)}</h1><table class=\"kv\">");
+        foreach (var (label, value) in rows) sb.Append($"<tr><th>{EL(label)}</th><td>{E(value)}</td></tr>");
+        sb.Append("</table>").Append(tableHtml).Append($"<p class=\"foot\">{EL("Izrađeno")}: {D(_journal.Now)}</p></article>");
+        return _store.Add(new Document { Type = type, ShipmentId = s.Id, SegmentNumber = segment, Title = L(title), Html = sb.ToString(), CreatedUtc = _journal.Now });
     }
-    private static string Table(string[] head, IEnumerable<string[]> rows)
+    private string Table(string[] head, IEnumerable<string[]> rows)
     {
         var sb = new StringBuilder("<table class=\"grid\"><tr>");
-        foreach (var h in head) sb.Append($"<th>{E(h)}</th>");
+        foreach (var h in head) sb.Append($"<th>{EL(h)}</th>");
         sb.Append("</tr>");
         foreach (var r in rows) { sb.Append("<tr>"); foreach (var c in r) sb.Append($"<td>{E(c)}</td>"); sb.Append("</tr>"); }
         return sb.Append("</table>").ToString();
@@ -72,7 +84,7 @@ public class DocumentService
                 ("Naručeno L15", N(seg.OrderedQuantity)), ("Utovareno L15", N(seg.LoadedQuantity)), ("Zapremina na temperaturi L", N(seg.LoadedGrossL)), ("Masa kg", N(seg.LoadedMassKg)),
                 ("Gustina kg/m3", N(segTx.LastOrDefault()?.DensityKgM3)), ("Temperatura °C", N(segTx.LastOrDefault()?.TemperatureC)),
                 ("Rezervoar", string.Join(", ", tanks)), ("Sublot", string.Join(", ", sublots)),
-                ("Merenje", segTx.All(t => t.MeasurementValid) ? "validno" : "NEVALIDNO"), ("Završetak utovara", D(segTx.LastOrDefault()?.EndedUtc))
+                ("Merenje", segTx.All(t => t.MeasurementValid) ? L("validno") : L("NEVALIDNO")), ("Završetak utovara", D(segTx.LastOrDefault()?.EndedUtc))
             })));
         }
         var materials = _store.Set<Material>().ToDictionary(m => m.Id);
@@ -85,6 +97,9 @@ public class DocumentService
             if (rows.Count > 0)
                 docs.Add(Create(type, s, null, $"{title} {s.Number}", Header(s), Table(new[] { "Proizvod", "Količina L15", group == MaterialGroup.Marker ? "Marker" : "Aditiv", "Doziranje ml/m3", "Dodato L" }, rows)));
         }
+        // Priloženi fajlovi (izveštaj laboratorije, bezbednosni list) idu uz otpremu robe na koju se odnose.
+        foreach (var a in _attachments.ForDelivery(txs.SelectMany(t => t.Draws).ToList()))
+            docs.Add(_store.Add(new Document { Type = DocumentType.QualityCertificate, ShipmentId = s.Id, Title = a.FileName, AttachmentId = a.Id, CreatedUtc = _journal.Now }));
         return docs;
     }
 
@@ -103,7 +118,7 @@ public class DocumentService
         var rows = Header(s).Concat(new (string, string?)[]
         {
             (isReturn ? "Interni broj povraćaja" : "Interni broj prijema", s.InternalNumber), ("Isporučilac", isReturn ? null : _dir.Name<Company>(seg.PartnerId)),
-            ("Broj otpremnice", s.SupplierDocumentNumber), ("Datum otpremnice", s.SupplierDocumentDate?.ToString("dd.MM.yyyy")),
+            ("Broj otpremnice", s.SupplierDocumentNumber), ("Datum otpremnice", Day(s.SupplierDocumentDate)),
             ("Vrsta robe", _dir.Name<Material>(seg.MaterialId)), ("Deklarisana zapremina L15", N(s.Originals().Sum(x => x.OrderedQuantity))),
             ("Deklarisana masa kg", N(s.Originals().Sum(x => x.DeclaredMassKg ?? 0))), ("Deklarisana gustina kg/m3", N(seg.DeclaredDensity)),
             ("Prijemni rezervoar", tank?.Name), ("Početak", D(txs.FirstOrDefault()?.StartedUtc)), ("Završetak", D(txs.LastOrDefault()?.EndedUtc)),
@@ -113,13 +128,13 @@ public class DocumentService
             ("Razlika merilo / deklarisano", isReturn ? null : Dev(Tms.Domain.Rules.DeviationCheck.Compare(s.Originals().Sum(x => x.OrderedQuantity), s.Originals().All(x => x.DeclaredMassKg is not null) ? s.Originals().Sum(x => x.DeclaredMassKg) : null, net, mass, allowedDeviationPercent))),
             ("Kontrolna količina po rezervoaru L", N(control)), ("BRUTO masa kg", N(s.GrossWeighedKg)), ("TARA masa kg", N(s.TareWeighedKg)),
             ("NETO masa kg", N(s.GrossWeighedKg - s.TareWeighedKg)),
-            ("Način knjiženja", s.Posting switch { PostingMode.Declared => "po deklarisanoj količini", PostingMode.Claim => "po reklamaciji", _ => isReturn ? (s.StockReversed ? "storno razduženja" : "bez promene stanja") : "" }),
+            ("Način knjiženja", L(s.Posting switch { PostingMode.Declared => "po deklarisanoj količini", PostingMode.Claim => "po reklamaciji", _ => isReturn ? (s.StockReversed ? "storno razduženja" : "bez promene stanja") : "" })),
             ("Knjižena zapremina L15", N(s.BookedVolumeL15)), ("Knjižena masa kg", N(s.BookedMassKg)), ("Napomena", s.Note), ("VSPO", s.ShiftLeader)
         });
         return Create(type, s, null, $"{(isReturn ? "Izveštaj o povraćaju robe" : "Izveštaj o prijemu derivata iz AC")} {s.Number}", rows);
     }
 
-    private static string Dev(Tms.Domain.Rules.Deviation d) => d.DiffL15 is null ? "" : $"{N(d.DiffL15)} L15 / {N(d.DiffKg)} kg / {N(d.Percent, "0.00")} %{(d.ExceedsAllowed == true ? " - PREKO DOZVOLJENOG" : "")}";
+    private string Dev(Tms.Domain.Rules.Deviation d) => d.DiffL15 is null ? "" : $"{N(d.DiffL15)} L15 / {N(d.DiffKg)} kg / {N(d.Percent, "0.00")} %{(d.ExceedsAllowed == true ? " - " + L("PREKO DOZVOLJENOG") : "")}";
 
     /// <summary>Izveštaj o prijemu aditiva iz IBC kontejnera (procedura Aditiviranje, korak 02.4).</summary>
     public Document AdditiveReceiptReport(AdditiveReceipt r)
@@ -127,16 +142,16 @@ public class DocumentService
         var material = _store.Find<Material>(r.MaterialId);
         string M(TankMeasurement? m) => m is null ? "" : $"{N(m.VolumeL)} L, {N(m.LevelMm)} mm, {N(m.TemperatureC)} °C, {N(m.Density15)} kg/m3";
         decimal? density = r.DeclaredMassKg is not null && r.DeclaredVolumeL > 0 ? Math.Round(r.DeclaredMassKg.Value / r.DeclaredVolumeL * 1000m, 1) : null;
-        var sb = new StringBuilder($"<article class=\"doc\"><h1>{E("Izveštaj o prijemu aditiva " + r.Number)}</h1><table class=\"kv\">");
+        var sb = new StringBuilder($"<article class=\"doc\"><h1>{EL("Izveštaj o prijemu aditiva " + r.Number)}</h1><table class=\"kv\">");
         foreach (var (label, value) in new (string, string?)[]
         {
-            ("Šifra aditiva", material?.Code), ("Naziv aditiva", material?.Name), ("Broj otpremnice", r.SupplierDocumentNumber), ("Datum otpremnice", r.SupplierDocumentDate?.ToString("dd.MM.yyyy")),
+            ("Šifra aditiva", material?.Code), ("Naziv aditiva", material?.Name), ("Broj otpremnice", r.SupplierDocumentNumber), ("Datum otpremnice", Day(r.SupplierDocumentDate)),
             ("Deklarisana zapremina L", N(r.DeclaredVolumeL)), ("Deklarisana masa kg", N(r.DeclaredMassKg)), ("Deklarisana gustina kg/m3", N(density, "#,0.0")), ("Datum prijema", D(r.End?.AtUtc)),
             ("Prijemni rezervoar", _dir.Name<Tank>(r.TankId)), ("Početne mere", M(r.Start)), ("Završne mere", M(r.End)), ("Primljena zapremina L", N(r.ReceivedVolumeL)),
             ("Razlika (deklarisano - primljeno) L", N(r.DeclaredVolumeL - r.ReceivedVolumeL)), ("Napomena", r.Note), ("Operater", r.Operator)
-        }) sb.Append($"<tr><th>{E(label)}</th><td>{E(value)}</td></tr>");
-        sb.Append($"</table><p class=\"foot\">Izrađeno: {D(_journal.Now)}. Prijem aditiva se u ERP knjiži ručno.</p></article>");
-        return _store.Add(new Document { Type = DocumentType.AdditiveReceiptReport, ShipmentId = 0, AdditiveReceiptId = r.Id, Title = $"Izveštaj o prijemu aditiva {r.Number}", Html = sb.ToString(), CreatedUtc = _journal.Now });
+        }) sb.Append($"<tr><th>{EL(label)}</th><td>{E(value)}</td></tr>");
+        sb.Append($"</table><p class=\"foot\">{EL("Izrađeno")}: {D(_journal.Now)}. {EL("Prijem aditiva se u ERP knjiži ručno.")}</p></article>");
+        return _store.Add(new Document { Type = DocumentType.AdditiveReceiptReport, ShipmentId = 0, AdditiveReceiptId = r.Id, Title = L("Izveštaj o prijemu aditiva " + r.Number), Html = sb.ToString(), CreatedUtc = _journal.Now });
     }
 
     /// <summary>Zapisnik o otpremi, odnosno prijemu naftnih derivata vagon cisternama, sa sva tri merenja (vaga, merilo, rezervoar).</summary>
@@ -150,7 +165,7 @@ public class DocumentService
         {
             ("Broj naloga", s.Number), ("Broj iz ERP-a", s.ExternalId), (loading ? "Interni broj" : "Broj prijema", s.InternalNumber), ("Kompozicija", _dir.Registration(s)), ("Prevoznik", _dir.Name<Company>(s.CarrierId)),
             (loading ? "Kupac" : "Isporučilac", _dir.Name<Company>(first.PartnerId)), ("Roba", loading ? _dir.Name<Product>(first.ProductId) : _dir.Name<Material>(first.MaterialId)),
-            ("Rezervoar", _dir.Name<Tank>(s.MeasuredTankId)), ("Gustina na 15 °C kg/m3", $"{N(summary.Density15)} ({summary.DensitySource})"),
+            ("Rezervoar", _dir.Name<Tank>(s.MeasuredTankId)), ("Gustina na 15 °C kg/m3", $"{N(summary.Density15)} ({L(summary.DensitySource)})"),
             ("Deklarisano / naručeno", $"{N(summary.DeclaredTotalL15)} L15 / {N(summary.DeclaredTotalKg)} kg"), ("Dozvoljeno odstupanje", $"{N(summary.AllowedL15)} L15 / {N(summary.AllowedKg)} kg"),
             ("1. Vaga (fiskalno)", $"{N(summary.WeighedVolumeTotalL15)} L15 / {N(summary.WeighedNetTotalKg)} kg"), ("   razlika u odnosu na deklarisano", Dev(summary.Scale)),
             ("2. Merni skid (kontrolno)", $"{N(summary.Meter.MeasuredL15)} L15 / {N(summary.Meter.MeasuredKg)} kg"), ("   razlika u odnosu na deklarisano", Dev(summary.Meter)),
@@ -160,7 +175,7 @@ public class DocumentService
         };
         var table = Table(new[] { "Red. br.", "Vagon", "Pozicija", "Dekl. neto kg", "Dekl. L15", "Bruto kg", "Tara kg", "Neto kg (vaga)", "L15 (vaga)", "Reklamacija", "Knjiži se kg", "Knjiži se L15" },
             summary.Wagons.Select(w => new[] { w.Sequence.ToString(), w.Wagon, w.Position ?? "", N(w.DeclaredNetKg), N(w.OrderedL15), N(w.WeighedGrossKg), N(w.WeighedTareKg), N(w.WeighedNetKg), N(w.WeighedVolumeL15),
-                w.Claim switch { ClaimKind.Theft => "otuđenje", ClaimKind.Supplier => "prema isporučiocu", _ => "bez" } + (w.ClaimComment is null ? "" : $": {w.ClaimComment}"), N(w.PostMassKg), N(w.PostVolumeL15) }));
+                L(w.Claim switch { ClaimKind.Theft => "otuđenje", ClaimKind.Supplier => "prema isporučiocu", _ => "bez" }) + (w.ClaimComment is null ? "" : $": {w.ClaimComment}"), N(w.PostMassKg), N(w.PostVolumeL15) }));
         return Create(DocumentType.RailReport, s, null, $"{(loading ? "Zapisnik o otpremi naftnih derivata VC" : "Zapisnik o prijemu naftnih derivata iz VC")} {s.Number}", rows, table);
     }
 
