@@ -1,5 +1,6 @@
 // Opis porudžbina i master podataka: kolone tabele, polja forme i početne vrednosti novog zapisa.
 // Jedan ekran (EntityView) iz ovog opisa pravi tabelu i formu za svaku vrstu zapisa.
+import { BIO } from '../../lib/compliance'
 import type { ReactNode } from 'react'
 import { api } from '../../api/client'
 import type { Arm, Company, Consist, Lookups, Material, Order, Person, Product, Tank, TransportUnit, Vehicle } from '../../api/types'
@@ -79,6 +80,7 @@ export function entityDefs(L: Lookups): Record<EntityKey, EntityDef> {
         { k: 'contract', label: t('Ugovorna (neograničena količina)'), type: 'check' },
         { k: 'exactQuantity', label: t('VIP / avansni: tačna količina'), type: 'check' },
         { k: 'internalProcurement', label: t('Interna nabavka (knjiži se u ERP)'), type: 'check' },
+        { k: 'dutySuspended', label: t('U odloženom plaćanju akcize'), type: 'check' },
       ],
       blank: { type: 'Sales', uom: 'L15', quantity: 0 },
       extra: (o, { run }) =>
@@ -103,6 +105,7 @@ export function entityDefs(L: Lookups): Record<EntityKey, EntityDef> {
         { k: 'name', label: t('Naziv *') },
         { k: 'types', label: t('Tipovi *'), type: 'multi', options: [['Supplier', t('Snabdevač')], ['Carrier', t('Prevoznik')], ['Customer', t('Kupac')], ['Receiver', t('Primalac')], ['Internal', t('Interni')]] },
         { k: 'externalId', label: t('ERP šifra') },
+        { k: 'exciseNumber', label: t('Akcizni broj') },
         { k: 'priority', label: t('Prioritet u redu (1–3)'), type: 'number', nullable: true },
         { k: 'locations', label: t('Lokacije primaoca (JSON: name, address)'), type: 'json' },
       ],
@@ -129,6 +132,8 @@ export function entityDefs(L: Lookups): Record<EntityKey, EntityDef> {
         { k: 'density15', label: t('Gustina na 15 °C'), type: 'number' },
         { k: 'kind', label: t('Tip'), type: 'select', raw: true, required: true, options: () => KINDS },
         { k: 'group', label: t('Grupa'), type: 'select', raw: true, required: true, options: () => ['Diesel', 'Gasoline', 'Additive', 'Biocomponent', 'Marker', 'JetFuel', 'HeatingOil'].map((x): Option => [x, x]) },
+        { k: 'bioKind', label: t('Biogorivo u robi'), type: 'select', raw: true, required: true, options: () => Object.entries(BIO) },
+        { k: 'bioPercent', label: t('Udeo biogoriva, %'), type: 'number' },
         { k: 'state', label: t('Stanje'), type: 'select', raw: true, required: true, options: () => [['Created', t('Kreiran')], ['Valid', t('Važeći')], ['Cancelled', t('Otkazan')], ['Deleted', t('Obrisan')]] },
       ],
       blank: { uom: 'L15', densityUom: 'kg/m3', kind: 'Liquid', group: 'Diesel', state: 'Valid' },

@@ -47,6 +47,7 @@ public class MasterDataService
     {
         Guard.Required(m.Name, "Naziv"); Guard.Required(m.Uom, "Jedinica mere"); Guard.Required(m.DensityUom, "Jedinica mere gustine");
         CompanyOfType(m.OwnerId, CompanyType.Supplier, "Dobavljač");
+        if (m.BioPercent is < 0 or > 100) throw new TmsException("Udeo biogoriva je od 0 do 100 %."); if (m.BioKind == BioKind.None) m.BioPercent = 0;
         return Upsert(m, m.Name);
     }
     public Product Save(Product p)

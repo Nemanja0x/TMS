@@ -31,6 +31,8 @@ public class Company : Entity
     public CompanyType Types { get; set; }
     /// <summary>Prioritet u redu čekanja: 1 (najviši) do 3; null = bez prioriteta.</summary>
     public int? Priority { get; set; }
+    /// <summary>Broj kod nadležnog organa za akcizu.</summary>
+    public string? ExciseNumber { get; set; }
     public string? ExternalId { get; set; }
     public List<CompanyLocation> Locations { get; set; } = new();
 }
@@ -49,6 +51,9 @@ public class Material : Entity
     public decimal Density15 { get; set; }
     public MaterialKind Kind { get; set; }
     public MaterialGroup Group { get; set; }
+    /// <summary>Koje je biogorivo u ovoj robi i koliki mu je udeo u %; za bilans mase.</summary>
+    public BioKind BioKind { get; set; }
+    public decimal BioPercent { get; set; }
     public MasterState State { get; set; } = MasterState.Valid;
 }
 
@@ -197,6 +202,8 @@ public class Order : Entity
     public bool ExactQuantity { get; set; }
     /// <summary>Interna nabavka: prijem se knjiži u ERP.</summary>
     public bool InternalProcurement { get; set; }
+    /// <summary>Roba ide u odloženom plaćanju akcize, pa uz nju mora prateći dokument.</summary>
+    public bool DutySuspended { get; set; }
     public DateTime? ValidFrom { get; set; }
     public DateTime? ValidTo { get; set; }
     public OrderStatus Status { get; set; }
@@ -423,7 +430,7 @@ public class LogEntry : Entity
     public string? Operator { get; set; }
     public int? ShipmentId { get; set; }
 }
-public enum DocumentType { LoadingPlan, DeliveryNote, AdditiveStatement, MarkingReport, ReceiptReport, ReturnReport, RailReport, AdditiveReceiptReport, QualityCertificate, VesselReport, BatchReport }
+public enum DocumentType { LoadingPlan, DeliveryNote, AdditiveStatement, MarkingReport, ReceiptReport, ReturnReport, RailReport, AdditiveReceiptReport, QualityCertificate, VesselReport, BatchReport, ExciseDocument, BioCertificate }
 public class Document : Entity
 {
     public DocumentType Type { get; set; }

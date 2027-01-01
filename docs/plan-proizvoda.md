@@ -58,11 +58,14 @@ Provereno nad probnim prijemnicima na istom računaru. Nije provereno: pravi št
 
 Provereno samo u simulaciji. Nije provereno: pravo merenje na brodu i cevovodu, poruke pravog ERP-a. Pumpama i ventilima upravlja automatika; servis samo beleži.
 
-## Krug 6: propisi po zemljama
+## Krug 6: propisi po zemljama (urađeno)
 
-- paketi po zemlji: akcizni dokumenti i njihov broj, prijave
-- poreklo biogoriva i bilans mase
-- obuke, dozvole i ispravnost vozila kao uslov za ulazak
+- paketi po zemlji (opšti, EU, Ujedinjeno Kraljevstvo, Srbija, SAD): oblik oznake i akciznog broja, jedinica prijave, rok za izveštaj o prijemu
+- akcizni dokument nastaje sam za robu u odloženom plaćanju; obračun za period razdvaja izdato u promet; stope i poreske oznake unosi terminal
+- poreklo biogoriva po bilansu mase: primljene potvrde, potvrda kupcu najviše do isporučene količine, emisija i bilans za period
+- dozvole i obuke vozača, vozila i prevoznika kao uslov za red čekanja; pregled cisterne pre pretakanja; obaveštenja o rokovima i na portalu
+
+Nije provereno: nijedna veza sa sistemom nadležnog organa (adapter nije napisan, oznaka se upisuje ručno), ni pravila paketa sa carinskim savetnikom. Obračun ne obuhvata brod i cevovod.
 
 ## Krug 7: rad bez prekida
 

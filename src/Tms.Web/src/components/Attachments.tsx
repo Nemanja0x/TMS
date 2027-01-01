@@ -18,7 +18,7 @@ const KINDS: [AttachmentKind, string][] = [
 ]
 
 /** Fajlovi uz jedan zapis: spisak, dodavanje i brisanje. */
-export function Attachments({ entityType, entityId }: { entityType: 'Tank' | 'Material' | 'QualityTest' | 'MeterCalibration'; entityId: number }) {
+export function Attachments({ entityType, entityId }: { entityType: 'Tank' | 'Material' | 'QualityTest' | 'MeterCalibration' | 'Credential' | 'BioLot'; entityId: number }) {
   const run = useRun()
   const { can } = useAuth()
   const [kind, setKind] = useState<AttachmentKind>('QualityCertificate')

@@ -245,13 +245,22 @@ U simulaciji se ništa ne šalje van servisa. Pravi štampač, server za poštu 
 - **Dozvoljene razlike**: za brod `Tms:BulkDeviationPercent`, za cevovod na samom cevovodu.
 - **Pravo**: `bulk.operate`. Količina se knjiži na kraju pretovara; do tada se na bilansu vidi kao neproknjižena.
 
+## Propisi: dozvole, akciza i poreklo biogoriva
+
+- **Dozvole i obuke** (`/dozvole`): terminal upiše šta traži od vozača, vozila i prevoznika, za koju robu i da li je obavezno. Bez obavezne dozvole nalog ne ulazi u red; proverava se pri prijavi i pri dodavanju u red, ne i ponovo na rampi. Prevoznik svoje rokove vidi na portalu.
+- **Pregled cisterne** po kontrolnoj listi (namena „cisterna", ekran Pristan) traži se pre pretakanja ako je uključen u Podešavanjima terminala. Ručni unos merenja ga ne traži.
+- **Akciza** (`/akciza`): porudžbina „u odloženom plaćanju akcize" daje dokument čim se roba utovari ili primi. Oznaku daje nadležni organ; veza sa tim sistemom ide iza porta `IExciseGateway`, a produkcioni adapter nije napisan (501), pa se oznaka upisuje ručno.
+- **Paket zemlje** određuje oblik oznake, jedinicu prijave i rok za izveštaj o prijemu u radnim danima (bez praznika). Stope i poreske oznake nisu u programu. Pre upotrebe paket treba da potvrdi carinski savetnik.
+- **Poreklo biogoriva** (`/biogorivo`): udeo biogoriva se upisuje na materijalu. Potvrda kupcu ne može biti veća od isporučenog ni od primljenih potvrda istog vlasnika; troše se najstarije. Ušteda emisije se računa prema 94 g CO2eq/MJ.
+- **Pravo**: `compliance.manage`.
+
 ## Kvalitet, kvote, termini i izveštaji
 
 - **Kvalitet robe.** Rezervoaru se može uključiti „Utovar tek kada je kvalitet robe odobren". Tada se iz njega ne toči dok uzorak nije odobren, ni posle prijema nove robe, ni posle isteka roka. Odbijena roba zaustavlja utovar i kada rezervoar odobrenje ne traži. Odobrenje van granica traži pravo premošćenja i razlog. Granice unosi korisnik; program ih ne propisuje.
 - **Fajlovi** (PDF, PNG, JPEG do 10 MB) stoje uz rezervoar, robu ili ispitivanje. Oni sa oznakom „ide uz otpremu" dodaju se dokumentima svakog naloga koji je točen iz tog rezervoara.
 - **Kvote i kredit** se proveravaju pre ulaska u red i računaju utovareno i rezervisano. Prekoračenje dozvoljava samo korisnik sa pravom `credit.manage`, uz razlog, i samo za iznos koji je tada video. Na kiosku vozač dobija opštu poruku, bez podataka o kupcu. Dugovanje šalje ERP (`POST /api/erp/credit`) ili se unosi ručno. Cena se unosi na porudžbini; bez nje provera kredita samo upozorava.
 - **Termini** nastaju po rasporedu, po satu terminala. Može se tražiti da vozilo ima termin (Podešavanja terminala).
-- **Izveštaji**: 14 izveštaja, na ekranu i u Excelu.
+- **Izveštaji**: 21 izveštaja, na ekranu i u Excelu.
 
 ## Skladište podataka
 

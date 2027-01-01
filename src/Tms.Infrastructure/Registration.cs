@@ -25,7 +25,7 @@ public class IntegrationModes
 
 public static class InfrastructureRegistration
 {
-    public static readonly string[] PortNames = { "PresetController", "TankGauging", "Erp", "FieldDevices", "Printer", "RailScale", "Webhook", "Email" };
+    public static readonly string[] PortNames = { "PresetController", "TankGauging", "Erp", "FieldDevices", "Printer", "RailScale", "Webhook", "Email", "Excise" };
 
     public static IServiceCollection AddTmsInfrastructure(this IServiceCollection services, IConfiguration config)
     {
@@ -65,6 +65,7 @@ public static class InfrastructureRegistration
         Add<IErpGateway, SimulatedErpGateway, SapErpGateway>("Erp");
         Add<IFieldDevices, SimulatedFieldDevices, OpcUaFieldDevices>("FieldDevices");
         Add<IDocumentPrinter, SimulatedDocumentPrinter, NetworkDocumentPrinter>("Printer");
+        Add<IExciseGateway, SimulatedExciseGateway, NationalExciseGateway>("Excise");
         Add<IWebhookSender, SimulatedWebhookSender, HttpWebhookSender>("Webhook");
         Add<IEmailSender, SimulatedEmailSender, SmtpEmailSender>("Email");
         services.Configure<PrintingOptions>(config.GetSection("Printing")); services.Configure<WebhookOptions>(config.GetSection("Webhooks")); services.Configure<EmailOptions>(config.GetSection("Email"));

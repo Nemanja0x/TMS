@@ -162,6 +162,8 @@ public class AttachmentService
             case nameof(MeterCalibration): _store.Get<MeterCalibration>(entityId); break;
             case nameof(Material): _store.Get<Material>(entityId); break;
             case nameof(Shipment): _store.Get<Shipment>(entityId); break;
+            case nameof(Credential): _store.Get<Credential>(entityId); break;
+            case nameof(BioLot): _store.Get<BioLot>(entityId); break;
             default: throw new TmsException("Uz ovu vrstu zapisa se ne prilažu fajlovi.");
         }
     }

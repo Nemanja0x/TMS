@@ -95,6 +95,10 @@ public class TmsDbContext : DbContext
         Map<MeterCalibration>("meter_calibrations", e => { e.OwnsMany(x => x.Runs, o => o.ToJson()); e.HasIndex(x => new { x.MeterId, x.AtUtc }); });
         Map<BalanceRule>("balance_rules");
         Map<DailyBalance>("daily_balances", e => { e.OwnsMany(x => x.Parts, o => o.ToJson()); e.HasIndex(x => new { x.TankId, x.Day }).IsUnique(); e.HasIndex(x => x.Status); });
+        Map<CredentialType>("credential_types"); Map<Credential>("credentials", e => e.HasIndex(x => new { x.TypeId, x.SubjectId }));
+        Map<TruckCheck>("truck_checks", e => { e.OwnsMany(x => x.Items, o => o.ToJson()); e.HasIndex(x => x.ShipmentId); });
+        Map<ExciseDocument>("excise_documents", e => { e.HasIndex(x => x.ShipmentId); e.HasIndex(x => x.Status); }); Map<ExciseRate>("excise_rates", e => e.HasIndex(x => new { x.ProductId, x.ValidFrom }));
+        Map<BioLot>("bio_lots", e => e.HasIndex(x => x.Number)); Map<BioClaim>("bio_claims", e => e.OwnsMany(x => x.Parts, o => o.ToJson()));
         Map<Berth>("berths"); Map<Vessel>("vessels", e => e.HasIndex(x => x.RegistrationNumber));
         Map<VesselCall>("vessel_calls", e => { e.OwnsMany(x => x.Cargo, o => o.ToJson()); e.OwnsMany(x => x.Checklist, o => o.ToJson()); e.OwnsMany(x => x.Stoppages, o => o.ToJson()); e.HasIndex(x => x.Status); e.HasIndex(x => x.VesselId); });
         Map<ChecklistTemplate>("checklist_templates", e => e.OwnsMany(x => x.Questions, o => o.ToJson()));

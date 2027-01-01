@@ -7,6 +7,7 @@ import type { ErpPosting, LogEntry, PrinterDevice, RailSummary, Segment, Shipmen
 import { useAuth } from '../../auth/context'
 import { ActionButton } from '../../components/ActionButton'
 import { DataTable } from '../../components/DataTable'
+import { ReadinessPanel } from '../../components/ReadinessPanel'
 import { Pill, StatusPill } from '../../components/Pill'
 import { t } from '../../i18n'
 import { dt, fmt, statusLabel } from '../../lib/format'
@@ -275,6 +276,7 @@ function ShipmentDetailBody({ d, onClose }: { d: ShipmentDetail; onClose: () => 
     <div>
       {s.errorText && <Pill tone="bad">{s.errorText}</Pill>}
       {isLoad && open && !d.queue && <LiftingPanel id={id} />}
+      {!isRail && !settled && <ReadinessPanel id={id} open={!settled} />}
       <dl className="facts">
         {facts.map(([label, value]) => (
           <div key={label}>

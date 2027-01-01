@@ -103,5 +103,18 @@ public static class DemoTerminal
         var lines = sp.GetRequiredService<PipelineService>(); var line = lines.Save(new Pipeline { Name = X("Cevovod Sever", "North pipeline"), RateM3h = 250 });
         foreach (var (tank, quantity, hours) in new[] { ("T2", 350_000m, 3), ("T6", 200_000m, 4), ("T2", 500_000m, 30) })
             lines.Save(new PipelineBatch { PipelineId = line.Id, CarrierNumber = $"N-{hours:00}", Direction = TransactionDirection.Receipt, MaterialId = T(tank).MaterialId, OwnerId = T(tank).OwnerId, NominatedL15 = quantity, TankId = T(tank).Id, PlannedUtc = now.AddHours(hours) });
+
+        // Propisi: dozvole (jedna uskoro ističe, jedna nedostaje), pregled cisterne, stope za primer i potvrde o održivosti.
+        var permits = sp.GetRequiredService<CredentialService>(); var day = DateOnly.FromDateTime(now);
+        var induction = permits.Save(new CredentialType { Name = X("Obuka za ulazak na terminal", "Site induction"), Subject = CredentialSubject.Driver, ValidMonths = 12 });
+        var tightness = permits.Save(new CredentialType { Name = X("Ispitivanje nepropusnosti cisterne", "Tank tightness test"), Subject = CredentialSubject.TransportUnit, UnitKinds = new() { TransportUnitKind.Trailer, TransportUnitKind.SemiTrailer }, WarnDays = 45 });
+        var insurance = permits.Save(new CredentialType { Name = X("Osiguranje od odgovornosti", "Liability insurance"), Subject = CredentialSubject.Carrier, Blocking = false });
+        foreach (var (who, i) in store.Set<Person>().Where(p => p.Type == PersonType.TruckDriver).OrderBy(p => p.Id).ToList().Select((d, i) => (d, i))) permits.Save(new Credential { TypeId = induction.Id, SubjectId = who.Id, IssuedOn = day.AddMonths(i == 1 ? -12 : -3).AddDays(12) });
+        foreach (var (trailer, i) in store.Set<TransportUnit>().Where(u => u.Kind == TransportUnitKind.Trailer || u.Kind == TransportUnitKind.SemiTrailer).OrderBy(u => u.Id).ToList().Select((u, i) => (u, i))) permits.Save(new Credential { TypeId = tightness.Id, SubjectId = trailer.Id, Number = $"TT-{100 + i}", ValidUntil = day.AddMonths(4 + i) });
+        foreach (var carrier in store.Set<Company>().ToList().Where(c => c.Types.HasFlag(CompanyType.Carrier)).OrderBy(c => c.Id).Skip(1)) permits.Save(new Credential { TypeId = insurance.Id, SubjectId = carrier.Id, Number = $"P-{carrier.Id:000}", ValidUntil = day.AddMonths(7) });
+        marine.Save(new ChecklistTemplate { Name = X("Pregled cisterne - primer", "Truck inspection - example"), Purpose = ChecklistPurpose.Truck, Questions = new() { new() { Text = X("Motor je ugašen i ručna kočnica je povučena.", "The engine is off and the parking brake is set.") }, new() { Text = X("Aparati za gašenje su na vozilu i plombirani su.", "Fire extinguishers are on board and sealed.") }, new() { Text = X("Komore su prazne i bez ostataka druge robe.", "Compartments are empty, with no residue of another product.") } } });
+        var excise = sp.GetRequiredService<ExciseService>(); foreach (var (p, i) in store.Set<Product>().Where(p => p.State == MasterState.Valid).OrderBy(p => p.Id).ToList().Select((p, i) => (p, i))) excise.Save(new ExciseRate { ProductId = p.Id, FiscalCode = $"DEMO-{i + 1:00}", RatePer1000 = 400 + 50 * (i % 3), ValidFrom = new DateOnly(day.Year - 1, 1, 1) });
+        var base7 = store.Get<Material>(diesel); base7.BioKind = BioKind.Fame; base7.BioPercent = 7;
+        sp.GetRequiredService<BioService>().Save(new BioLot { Number = "POS-0001", ReceivedOn = day.AddDays(-20), Kind = BioKind.Fame, OwnerId = T("T2").OwnerId, Feedstock = X("Otpadno jestivo ulje", "Used cooking oil"), Country = "AT", Scheme = X("Primer šeme", "Example scheme"), QuantityL15 = 60_000, MjPerL = 33, GhgGPerMj = 14.5m, DoubleCounting = true });
     }
 }

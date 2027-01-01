@@ -11,6 +11,7 @@ export const NOTICE: Record<NotificationKind, string> = {
   BalanceExceeded: t('Dnevna razlika je preko dozvoljene'),
   MeterDue: t('Merilu ističe baždarenje'),
   ErpFailed: t('ERP ne prima poruke'),
+  DeadlineDue: t('Ističe dozvola ili rok za izveštaj'),
   BulkCompleted: t('Završen je brod ili serija u cevovodu'),
 }
 export const CHANNEL: Record<OutboundChannel, string> = { Webhook: t('Webhook'), Email: t('E-pošta'), Print: t('Štampa') }
@@ -24,6 +25,8 @@ export const DOCUMENT: Partial<Record<DocumentType, string>> = {
   ReturnReport: t('Izveštaj o povraćaju'),
   RailReport: t('Izveštaj o vagonima'),
   AdditiveReceiptReport: t('Prijem aditiva'),
+  ExciseDocument: t('Akcizni dokument'),
+  BioCertificate: t('Potvrda o poreklu biogoriva'),
   VesselReport: t('Zapisnik o pristajanju'),
   BatchReport: t('Predaja robe cevovodom'),
 }

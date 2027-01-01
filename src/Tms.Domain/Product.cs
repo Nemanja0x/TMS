@@ -17,6 +17,12 @@ public class TerminalSettings : Entity
     public int EarlyMinutes { get; set; } = 60;
     /// <summary>Koliko minuta posle kraja termina prijava još važi.</summary>
     public int LateMinutes { get; set; } = 30;
+    /// <summary>Paket pravila po zemlji (oznake dokumenata, jedinica prijave, rokovi).</summary>
+    public string CountryPack { get; set; } = "GEN";
+    /// <summary>Broj terminala kod nadležnog organa za akcizu.</summary>
+    public string? ExciseNumber { get; set; }
+    /// <summary>Pretakanje ne počinje bez urađenog pregleda cisterne.</summary>
+    public bool TruckCheckRequired { get; set; }
 }
 
 // ---------- Kvalitet robe ----------

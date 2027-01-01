@@ -14,6 +14,12 @@ public class IntegrationNotImplementedException : Exception
 // pa se ostatak servisa ne menja. Dok adapter nije napisan, poziv vraća jasnu grešku umesto lažnog uspeha.
 // Adapteri za sistem automatike (računari protoka, rezervoari, rampe i semafori, vaga) su u folderu OpcUa.
 
+/// <summary>Veza sa sistemom za akcizu nije napisana: svaka zemlja ima svoj pristup i traži prijavu. Oznaka se do tada upisuje ručno.</summary>
+public class NationalExciseGateway : IExciseGateway
+{
+    public Task<string> SubmitAsync(ExciseDocument document, Tms.Domain.Rules.CountryPack pack, CancellationToken ct = default) =>
+        throw new IntegrationNotImplementedException("Akciza", "pristup sistemu nadležnog organa zemlje u kojoj je terminal (adresa, sertifikat, format poruka). Do tada upišite oznaku ručno.");
+}
 /// <summary>Knjiženje u SAP.</summary>
 public class SapErpGateway : IErpGateway
 {

@@ -27,6 +27,9 @@ import { BillingPage } from './pages/billing/BillingPage'
 import { OwnersPage } from './pages/owners/OwnersPage'
 import { RequestsPage } from './pages/requests/RequestsPage'
 import { BalancePage } from './pages/balance/BalancePage'
+import { BioPage } from './pages/compliance/BioPage'
+import { CredentialsPage } from './pages/compliance/CredentialsPage'
+import { ExcisePage } from './pages/compliance/ExcisePage'
 import { MarinePage } from './pages/marine/MarinePage'
 import { MetersPage } from './pages/meters/MetersPage'
 import { NotificationsPage } from './pages/notifications/NotificationsPage'
@@ -77,6 +80,9 @@ export function App() {
             <Route path="pristan" element={<MarinePage />} />
             <Route path="cevovod" element={<PipelinePage />} />
             <Route path="vagoni" element={<RailBoardPage />} />
+            <Route path="dozvole" element={<CredentialsPage />} />
+            <Route path="akciza" element={<ExcisePage />} />
+            <Route path="biogorivo" element={<BioPage />} />
             <Route path="obavestenja" element={<NotificationsPage />} />
             <Route path="uvoz" element={<ImportPage />} />
             <Route path="kvalitet" element={<QualityPage />} />

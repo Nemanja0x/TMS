@@ -53,6 +53,7 @@ public class Audit
         Company c => c.Name, Material m => m.Name, Product p => p.Name, Person p => p.FullName, TransportUnit u => u.RegistrationNumber, Consist c => c.Name,
         Tank t => t.Name, Bay b => b.Name, Arm a => a.Name, Order o => o.ExternalId ?? $"#{o.Id}", Shipment s => s.Number, Sublot s => s.Number,
         User u => u.Username, Role r => r.Name, QueueSettings => "red čekanja", TankTransfer t => t.Number, QualitySpec q => q.Name, QualityTest q => q.Number, Attachment a => a.FileName, SlotSchedule x => x.Name, Appointment a => a.Number, TerminalSettings t => t.Name,
+        CredentialType t => t.Name, Credential x => x.Number ?? $"#{x.Id}", TruckCheck x => x.Name, ExciseDocument x => x.Number, ExciseRate x => x.FiscalCode, BioLot x => x.Number, BioClaim x => x.Number,
         Vessel v => v.Name, Berth b => b.Name, VesselCall c => c.Number, BulkMovement m => m.Number, ChecklistTemplate t => t.Name, Pipeline p => p.Name, PipelineBatch b => b.Number,
         NotificationRule n => n.Name, PrinterDevice p => p.Name, OwnershipTransfer t => t.Number, ServiceContract c => c.Number, ServiceStatement s => s.Number, LoadRequest r => r.Number, Meter m => m.Name, MeterCalibration c => c.CertificateNumber ?? $"#{c.Id}", DailyBalance b => $"{b.Day:yyyy-MM-dd}", _ => $"#{e.Id}"
     };

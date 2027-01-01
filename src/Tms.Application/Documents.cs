@@ -165,6 +165,23 @@ public class DocumentService
     }
     private static string Party(StoppageParty p) => p switch { StoppageParty.Terminal => "terminal", StoppageParty.Vessel => "brod", StoppageParty.Weather => "vreme", _ => "drugo" };
 
+    /// <summary>Štampa akciznog dokumenta: podaci koji prate robu. Pravnu snagu ima zapis u sistemu nadležnog organa.</summary>
+    public Document Excise(ExciseDocument d, Domain.Rules.CountryPack pack)
+    {
+        var s = _store.Find<Shipment>(d.ShipmentId); var terminal = _terminal.Current(); var partner = _dir.Name<Company>(d.PartnerId); var loading = d.Direction == TransactionDirection.Dispatch;
+        return Loose(DocumentType.ExciseDocument, $"Akcizni dokument {d.Number}", new (string, string?)[]
+        {
+            ("Vrsta dokumenta", L(pack.Document)), ("Oznaka", d.OfficialNumber ?? L("bez oznake")), ("Pošiljalac", loading ? terminal.Name : partner), ("Akcizni broj pošiljaoca", d.ConsignorNumber), ("Primalac", loading ? partner : terminal.Name), ("Akcizni broj primaoca", d.ConsigneeNumber),
+            ("Nalog", s?.Number), ("Vozilo", s is null ? null : _dir.Registration(s)), ("Roba", d.ProductId is not null ? _dir.Name<Product>(d.ProductId) : _dir.Name<Material>(d.MaterialId)), ("Poreska oznaka", d.FiscalCode), ("Količina L15", N(d.QuantityL15)), ("Masa kg", N(d.MassKg)), ("Primljeno L15", N(d.ReceivedL15)), ("Napomena", d.Note)
+        }, "");
+    }
+    public static string Bio(BioKind k) => k switch { BioKind.Fame => "Biodizel (FAME)", BioKind.Hvo => "HVO", BioKind.Ethanol => "Etanol", BioKind.Etbe => "ETBE", _ => "drugo" };
+    public Document BioCertificate(BioClaim c, IReadOnlyList<(BioLot Lot, decimal Quantity)> parts) => Loose(DocumentType.BioCertificate, $"Potvrda o poreklu biogoriva {c.Number}", new (string, string?)[]
+        {
+            ("Datum", c.Day.ToString("dd.MM.yyyy.", System.Globalization.CultureInfo.InvariantCulture)), ("Vlasnik robe", _dir.Name<Company>(c.OwnerId)), ("Kupac", _dir.Name<Company>(c.PartnerId)), ("Biogorivo", L(Bio(c.Kind))), ("Količina L15", N(c.QuantityL15)), ("Energija MJ", N(c.EnergyMj)),
+            ("Emisija g CO2eq/MJ", N(c.GhgGPerMj, "0.00")), ("Ušteda prema fosilnom gorivu", Percent(BioService.Saving(c.GhgGPerMj))), ("Napomena", c.Note)
+        }, Table(new[] { "Primljena potvrda", "Sirovina", "Zemlja porekla", "Šema", "Količina L15", "g CO2eq/MJ", "Računa se dvostruko" }, parts.Select(p => new[] { p.Lot.Number, p.Lot.Feedstock, p.Lot.Country ?? "", p.Lot.Scheme ?? "", N(p.Quantity), N(p.Lot.GhgGPerMj, "0.00"), L(p.Lot.DoubleCounting ? "da" : "ne") })));
+
     /// <summary>Listić o predaji robe cevovodom.</summary>
     public Document BatchReport(PipelineBatch b, IReadOnlyList<BulkMovement> movements, Domain.Rules.Deviation difference) =>
         Loose(DocumentType.BatchReport, $"Predaja robe cevovodom {b.Number}", new (string, string?)[]

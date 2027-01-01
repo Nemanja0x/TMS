@@ -125,6 +125,8 @@ public class NoSimulationHooks : ISimulationHooks
 /// <summary>Štampa dokumenata (otpremnica, izveštaji) na štampač sa zadatom adresom. Neuspeh je izuzetak, pa se štampa ponavlja.</summary>
 public interface IDocumentPrinter { Task PrintAsync(string address, string title, int copies, byte[] pdf, CancellationToken ct = default); }
 
+/// <summary>Sistem nadležnog organa za akcizu: predaje dokument i vraća njegovu oznaku.</summary>
+public interface IExciseGateway { Task<string> SubmitAsync(ExciseDocument document, Domain.Rules.CountryPack pack, CancellationToken ct = default); }
 /// <summary>Slanje događaja drugom programu. Neuspeh je izuzetak, pa se slanje ponavlja.</summary>
 public interface IWebhookSender { Task SendAsync(OutboundJob job, CancellationToken ct = default); }
 /// <summary>Slanje e-pošte sa dokumentima u prilogu.</summary>

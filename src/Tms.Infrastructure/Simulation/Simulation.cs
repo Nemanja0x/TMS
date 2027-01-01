@@ -158,6 +158,16 @@ public class SimulatedDocumentPrinter : IDocumentPrinter
     private readonly SimulatedPlant _plant; public SimulatedDocumentPrinter(SimulatedPlant plant) => _plant = plant;
     public Task PrintAsync(string address, string title, int copies, byte[] pdf, CancellationToken ct = default) { _plant.Log("Štampač", $"Odštampano: {title}"); return Task.CompletedTask; }
 }
+/// <summary>Probna oznaka pravog oblika; ne šalje se nigde.</summary>
+public class SimulatedExciseGateway : IExciseGateway
+{
+    private readonly SimulatedPlant _plant; private readonly TimeProvider _clock; public SimulatedExciseGateway(SimulatedPlant plant, TimeProvider clock) { _plant = plant; _clock = clock; }
+    public Task<string> SubmitAsync(ExciseDocument d, Tms.Domain.Rules.CountryPack pack, CancellationToken ct = default)
+    {
+        _plant.Log("Akciza", $"Predat dokument {d.Number}"); var year = _clock.GetUtcNow().Year % 100; var country = d.ConsignorNumber is { Length: >= 2 } c ? c[..2] : "XX";
+        return Task.FromResult(pack.NumberPattern is null ? $"PROBA-{d.Id:000000}" : $"{year:00}{country}PROBA{d.Id:00000000000}0");
+    }
+}
 public class SimulatedWebhookSender : IWebhookSender
 {
     private readonly SimulatedPlant _plant; public SimulatedWebhookSender(SimulatedPlant plant) => _plant = plant;

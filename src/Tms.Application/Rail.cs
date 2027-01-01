@@ -27,9 +27,10 @@ public class RailService
     private readonly OrderService _orders; private readonly ISimulationHooks _hooks; private readonly TmsOptions _options; private readonly TankHistoryService _history;
     private readonly QualityService _quality; private readonly LiftingService _lifting; private readonly OwnershipService _ownership; private readonly MeterService _meters;
     private readonly OutboundService _outbound;
+    private readonly ExciseService _excise;
     public RailService(ITmsStore store, Journal journal, Directory dir, IPresetController controller, ITankGauging gauging, IRailScale scale, ShipmentService shipments, StockService stock,
-        DocumentService documents, ErpOutbox erp, OrderService orders, ISimulationHooks hooks, IOptions<TmsOptions> options, TankHistoryService history, QualityService quality, LiftingService lifting, OwnershipService ownership, MeterService meters, OutboundService outbound)
-    { _outbound = outbound; _meters = meters; _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _scale = scale; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _orders = orders; _hooks = hooks; _options = options.Value; _history = history; _quality = quality; _lifting = lifting; _ownership = ownership; }
+        DocumentService documents, ErpOutbox erp, OrderService orders, ISimulationHooks hooks, IOptions<TmsOptions> options, TankHistoryService history, QualityService quality, LiftingService lifting, OwnershipService ownership, MeterService meters, OutboundService outbound, ExciseService excise)
+    { _excise = excise; _outbound = outbound; _meters = meters; _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _scale = scale; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _orders = orders; _hooks = hooks; _options = options.Value; _history = history; _quality = quality; _lifting = lifting; _ownership = ownership; }
 
     private static TankMeasurement M(TankReading r) => new() { AtUtc = r.AtUtc, LevelMm = r.LevelMm, TemperatureC = r.TemperatureC, Density15 = r.Density15, VolumeL = r.VolumeL };
     private Shipment Rail(int id)
@@ -370,6 +371,7 @@ public class RailService
         s.BookedMassKg = summary.PostMassTotalKg; s.BookedVolumeL15 = summary.PostVolumeTotalL15; s.Status = ShipmentStatus.Processed;
         s.Posting = s.Originals().Any(x => x.Claim != ClaimKind.None) ? PostingMode.Claim : PostingMode.Declared;
         foreach (var id in s.Originals().Select(x => x.OrderId).Distinct()) _orders.Recalculate(id);
+        _excise.OnCompleted(s);
         var report = _documents.RailReport(s, Summary(shipmentId));
         _documents.Print(new[] { report });
         _outbound.Shipment(NotificationKind.ShipmentCompleted, s);

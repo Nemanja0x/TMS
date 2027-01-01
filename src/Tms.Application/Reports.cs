@@ -1,4 +1,5 @@
 using Tms.Domain;
+using Tms.Domain.Rules;
 
 namespace Tms.Application;
 
@@ -13,8 +14,9 @@ public record ReportFilter(DateOnly From, DateOnly To, int? CustomerId = null, i
 public class ReportService
 {
     private readonly ITmsStore _store; private readonly Directory _dir; private readonly TerminalService _terminal; private readonly LiftingService _lifting; private readonly Journal _journal; private readonly OwnershipService _ownership;
-    public ReportService(ITmsStore store, Directory dir, TerminalService terminal, LiftingService lifting, Journal journal, OwnershipService ownership)
-    { _ownership = ownership; _store = store; _dir = dir; _terminal = terminal; _lifting = lifting; _journal = journal; }
+    private readonly ExciseService _excise; private readonly BioService _bio;
+    public ReportService(ITmsStore store, Directory dir, TerminalService terminal, LiftingService lifting, Journal journal, OwnershipService ownership, ExciseService excise, BioService bio)
+    { _excise = excise; _bio = bio; _ownership = ownership; _store = store; _dir = dir; _terminal = terminal; _lifting = lifting; _journal = journal; }
 
     public static readonly IReadOnlyList<ReportInfo> All = new ReportInfo[]
     {
@@ -35,6 +37,9 @@ public class ReportService
         new("balance", "Dnevni bilans", "Zaključeni dani po rezervoaru: početno stanje, promet, završno stanje, razlika i dozvoljena razlika.", true),
         new("calibrations", "Baždarenja merila", "Baždarenja u periodu: zatečena greška, faktori, količina od prethodnog baždarenja i uticaj greške na nju.", true),
         new("bulk", "Brod i cevovod", "Svaki pretovar broda i serija cevovoda: količina po rezervoaru, po merilu i proknjižena.", true),
+        new("excise", "Obračun akcize", "Izdato u promet i otpremljeno u odloženom plaćanju po proizvodu i stopi, u jedinici prijave.", true),
+        new("excise-documents", "Akcizna dokumenta", "Dokumenti otvoreni u periodu: oznaka, količina, stanje i rok za izveštaj o prijemu.", true),
+        new("bio", "Bilans mase biogoriva", "Primljene i izdate potvrde po vlasniku i vrsti biogoriva i koliko ih pokriva roba.", true),
         new("quotas", "Iskorišćenost kvota", "Utovareno, rezervisano i preostalo po kvoti u tekućem periodu.", false),
     };
 
@@ -49,7 +54,7 @@ public class ReportService
         {
             "loads" => Loads(from, to, f), "by-product" => ByProduct(from, to, f), "by-customer" => ByCustomer(from, to, f), "by-arm" => ByArm(from, to, f), "by-tank" => ByTank(from, to, f, false), "additives" => ByTank(from, to, f, true),
             "receipts" => Receipts(from, to), "planned" => Planned(f), "cancelled" => Cancelled(from, to), "turnaround" => Turnaround(from, to), "overrides" => Overrides(from, to), "adjustments" => Adjustments(from, to),
-            "stock" => Stock(), "owners" => Owners(from, to), "balance" => Balance(f), "calibrations" => Calibrations(from, to), "bulk" => Bulk(from, to), _ => Quotas()
+            "stock" => Stock(), "owners" => Owners(from, to), "balance" => Balance(f), "calibrations" => Calibrations(from, to), "bulk" => Bulk(from, to), "excise" => ExciseReturn(f), "excise-documents" => ExciseDocuments(from, to), "bio" => Bio(f), _ => Quotas()
         };
         List<object?>? totals = null;
         if (rows.Count > 0 && columns.Any(c => c.Total))
@@ -97,6 +102,22 @@ public class ReportService
             m.Source == BulkSource.Vessel ? _dir.Name<Vessel>(_store.Find<VesselCall>(m.SourceId)?.VesselId) : _dir.Name<Pipeline>(_store.Find<PipelineBatch>(m.SourceId)?.PipelineId),
             _dir.Name<Material>(m.MaterialId), _dir.Name<Company>(m.OwnerId), _dir.Name<Tank>(m.TankId), R(m.TankL15), R(m.MeterL15), R(m.BookedL15), R(m.BookedKg)
         }).ToList());
+
+    private (List<ReportColumn>, List<List<object?>>) ExciseReturn(ReportFilter f) => (
+        new() { T("Proizvod"), T("Poreska oznaka"), T("Jedinica prijave"), N("Izdato u promet"), N("U odloženom plaćanju"), N("Stopa za 1000", false), N("Akciza") },
+        _excise.Return(f.From, f.To).Lines.Select(l => new List<object?> { l.Product, l.FiscalCode, l.Unit switch { FiscalUnit.L20 => "L 20 °C", FiscalUnit.Gal60 => "gal 60 °F", _ => "L 15 °C" }, l.Released, l.Suspended, l.Rate, l.Duty }).ToList());
+
+    private (List<ReportColumn>, List<List<object?>>) ExciseDocuments(DateTime from, DateTime to) => (
+        new() { D("Otvoren"), T("Broj"), T("Oznaka"), T("Smer"), T("Partner"), T("Roba"), T("Poreska oznaka"), N("Količina L15"), N("Masa kg"), N("Primljeno L15"), T("Stanje"), T("Izveštaj do") },
+        _store.Set<ExciseDocument>().Where(d => d.CreatedUtc >= from && d.CreatedUtc < to).OrderBy(d => d.Id).ToList().Select(d => new List<object?>
+        {
+            Local(d.CreatedUtc), d.Number, d.OfficialNumber, d.Direction == TransactionDirection.Receipt ? "Prijem" : "Otprema", _dir.Name<Company>(d.PartnerId), d.ProductId is not null ? _dir.Name<Product>(d.ProductId) : _dir.Name<Material>(d.MaterialId), d.FiscalCode, R(d.QuantityL15), R(d.MassKg), R(d.ReceivedL15),
+            d.Status switch { ExciseStatus.Draft => "bez oznake", ExciseStatus.Accepted => "ima oznaku", ExciseStatus.Received => "zaključen", _ => "poništen" }, d.ReportDue?.ToString("yyyy-MM-dd")
+        }).ToList());
+
+    private (List<ReportColumn>, List<List<object?>>) Bio(ReportFilter f) => (
+        new() { T("Vlasnik"), T("Biogorivo"), N("Početno"), N("Primljeno"), N("Izdato kupcima"), N("Preostale potvrde"), N("Biogoriva u rezervoarima"), N("Bez pokrića u robi") },
+        _bio.Balance(f.From, f.To).Select(b => new List<object?> { b.Owner, DocumentService.Bio(b.Kind), b.Opening, b.Received, b.Claimed, b.Closing, b.Physical, b.Excess }).ToList());
 
     private (List<ReportColumn>, List<List<object?>>) ByProduct(DateTime from, DateTime to, ReportFilter f) => (
         new() { T("Proizvod"), T("Način otpreme"), N("Stavki"), N("Utovareno L15"), N("Zapremina L"), N("Masa kg") },

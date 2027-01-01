@@ -31,8 +31,9 @@ public class PortalService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit; private readonly Directory _dir; private readonly TerminalService _terminal; private readonly OwnershipService _ownership;
     private readonly AppointmentService _appointments; private readonly LiftingService _lifting; private readonly BillingService _billing; private readonly OrderService _orders; private readonly IOperatorContext _operator;
-    public PortalService(ITmsStore store, Journal journal, Audit audit, Directory dir, TerminalService terminal, OwnershipService ownership, AppointmentService appointments, LiftingService lifting, BillingService billing, OrderService orders, IOperatorContext op)
-    { _store = store; _journal = journal; _audit = audit; _dir = dir; _terminal = terminal; _ownership = ownership; _appointments = appointments; _lifting = lifting; _billing = billing; _orders = orders; _operator = op; }
+    private readonly CredentialService _credentials;
+    public PortalService(ITmsStore store, Journal journal, Audit audit, Directory dir, TerminalService terminal, OwnershipService ownership, AppointmentService appointments, LiftingService lifting, BillingService billing, OrderService orders, IOperatorContext op, CredentialService credentials)
+    {  _credentials = credentials; _store = store; _journal = journal; _audit = audit; _dir = dir; _terminal = terminal; _ownership = ownership; _appointments = appointments; _lifting = lifting; _billing = billing; _orders = orders; _operator = op; }
 
     private Company Me => _store.Find<Company>(_operator.CompanyId) ?? throw new TmsException("Portal je samo za korisnike kupaca i prevoznika.", 403);
     private Company Customer => Me is { } c && c.Types.HasFlag(CompanyType.Customer) ? c : throw new TmsException("Ovaj deo portala je za kupce.", 403);
@@ -49,6 +50,7 @@ public class PortalService
         if (me.Types.HasFlag(CompanyType.Carrier))
         {
             foreach (var p in _store.Set<Person>().Where(p => p.CarrierId == me.Id).OrderBy(p => p.Id).ToList()) { Adr("Vozač", p.FullName, p.AdrValidUntil); if (p.Blocked) notices.Add(new(true, $"Vozač {p.FullName} je blokiran na terminalu.")); }
+            foreach (var v in _credentials.Overview(me.Id).Where(v => v.State != CredentialState.Valid)) notices.Add(new(v.Blocking && v.State != CredentialState.DueSoon, CredentialService.Describe(v)));
             foreach (var u in _store.Set<TransportUnit>().Where(u => u.CarrierId == me.Id).OrderBy(u => u.Id).ToList()) { Adr("Vozilo", u.RegistrationNumber, u.AdrValidUntil); if (u.Blocked) notices.Add(new(true, $"Vozilo {u.RegistrationNumber} je blokirano na terminalu.")); }
         }
         if (me.Types.HasFlag(CompanyType.Customer) && _store.Set<CreditAccount>().Any(a => a.CustomerId == me.Id && a.OnHold)) notices.Add(new(true, "Isporuke su trenutno zaustavljene. Obratite se prodaji."));

@@ -550,6 +550,160 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                     b.ToTable("berths", (string)null);
                 });
 
+            modelBuilder.Entity("Tms.Domain.BioClaim", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Cancelled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cancelled");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<int?>("DocumentId")
+                        .HasColumnType("integer")
+                        .HasColumnName("document_id");
+
+                    b.Property<decimal>("EnergyMj")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("energy_mj");
+
+                    b.Property<decimal>("GhgGPerMj")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("ghg_g_per_mj");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("number");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("owner_id");
+
+                    b.Property<int>("PartnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("partner_id");
+
+                    b.Property<decimal>("QuantityL15")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("quantity_l15");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bio_claims");
+
+                    b.ToTable("bio_claims", (string)null);
+                });
+
+            modelBuilder.Entity("Tms.Domain.BioLot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Country")
+                        .HasColumnType("text")
+                        .HasColumnName("country");
+
+                    b.Property<bool>("DoubleCounting")
+                        .HasColumnType("boolean")
+                        .HasColumnName("double_counting");
+
+                    b.Property<string>("Feedstock")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("feedstock");
+
+                    b.Property<decimal>("GhgGPerMj")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("ghg_g_per_mj");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<decimal>("MjPerL")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("mj_per_l");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("number");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("owner_id");
+
+                    b.Property<decimal>("QuantityL15")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("quantity_l15");
+
+                    b.Property<DateOnly>("ReceivedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("received_on");
+
+                    b.Property<bool>("Revoked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("revoked");
+
+                    b.Property<string>("Scheme")
+                        .HasColumnType("text")
+                        .HasColumnName("scheme");
+
+                    b.Property<int?>("SupplierId")
+                        .HasColumnType("integer")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_bio_lots");
+
+                    b.HasIndex("Number")
+                        .HasDatabaseName("ix_bio_lots_number");
+
+                    b.ToTable("bio_lots", (string)null);
+                });
+
             modelBuilder.Entity("Tms.Domain.BulkMovement", b =>
                 {
                     b.Property<int>("Id")
@@ -732,6 +886,10 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("ExciseNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("excise_number");
+
                     b.Property<string>("ExternalId")
                         .HasColumnType("text")
                         .HasColumnName("external_id");
@@ -795,6 +953,117 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         .HasName("pk_consists");
 
                     b.ToTable("consists", (string)null);
+                });
+
+            modelBuilder.Entity("Tms.Domain.Credential", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("IssuedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("issued_by");
+
+                    b.Property<DateOnly?>("IssuedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("issued_on");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Number")
+                        .HasColumnType("text")
+                        .HasColumnName("number");
+
+                    b.Property<bool>("Revoked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("revoked");
+
+                    b.Property<int>("SubjectId")
+                        .HasColumnType("integer")
+                        .HasColumnName("subject_id");
+
+                    b.Property<int>("TypeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("type_id");
+
+                    b.Property<DateOnly?>("ValidUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_until");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_credentials");
+
+                    b.HasIndex("TypeId", "SubjectId")
+                        .HasDatabaseName("ix_credentials_type_id_subject_id");
+
+                    b.ToTable("credentials", (string)null);
+                });
+
+            modelBuilder.Entity("Tms.Domain.CredentialType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<bool>("Blocking")
+                        .HasColumnType("boolean")
+                        .HasColumnName("blocking");
+
+                    b.PrimitiveCollection<int[]>("Groups")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("groups");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
+
+                    b.PrimitiveCollection<int[]>("UnitKinds")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("unit_kinds");
+
+                    b.Property<int>("ValidMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("valid_months");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<int>("WarnDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("warn_days");
+
+                    b.HasKey("Id")
+                        .HasName("pk_credential_types");
+
+                    b.ToTable("credential_types", (string)null);
                 });
 
             modelBuilder.Entity("Tms.Domain.CreditAccount", b =>
@@ -1107,6 +1376,151 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                     b.ToTable("erp_postings", (string)null);
                 });
 
+            modelBuilder.Entity("Tms.Domain.ExciseDocument", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ConsigneeNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("consignee_number");
+
+                    b.Property<string>("ConsignorNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("consignor_number");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("direction");
+
+                    b.Property<string>("FiscalCode")
+                        .HasColumnType("text")
+                        .HasColumnName("fiscal_code");
+
+                    b.Property<decimal>("MassKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("mass_kg");
+
+                    b.Property<int?>("MaterialId")
+                        .HasColumnType("integer")
+                        .HasColumnName("material_id");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("number");
+
+                    b.Property<string>("OfficialNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("official_number");
+
+                    b.Property<int>("PartnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("partner_id");
+
+                    b.Property<int?>("ProductId")
+                        .HasColumnType("integer")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("QuantityL15")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("quantity_l15");
+
+                    b.Property<decimal?>("ReceivedL15")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("received_l15");
+
+                    b.Property<DateOnly?>("ReportDue")
+                        .HasColumnType("date")
+                        .HasColumnName("report_due");
+
+                    b.Property<DateTime?>("ReportedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reported_utc");
+
+                    b.Property<int>("ShipmentId")
+                        .HasColumnType("integer")
+                        .HasColumnName("shipment_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_excise_documents");
+
+                    b.HasIndex("ShipmentId")
+                        .HasDatabaseName("ix_excise_documents_shipment_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_excise_documents_status");
+
+                    b.ToTable("excise_documents", (string)null);
+                });
+
+            modelBuilder.Entity("Tms.Domain.ExciseRate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FiscalCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("fiscal_code");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("integer")
+                        .HasColumnName("product_id");
+
+                    b.Property<decimal>("RatePer1000")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("rate_per1000");
+
+                    b.Property<DateOnly>("ValidFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_from");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_excise_rates");
+
+                    b.HasIndex("ProductId", "ValidFrom")
+                        .HasDatabaseName("ix_excise_rates_product_id_valid_from");
+
+                    b.ToTable("excise_rates", (string)null);
+                });
+
             modelBuilder.Entity("Tms.Domain.LiftingWaiver", b =>
                 {
                     b.Property<int>("Id")
@@ -1306,6 +1720,16 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         .HasColumnName("id");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("BioKind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("bio_kind");
+
+                    b.Property<decimal>("BioPercent")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("bio_percent");
 
                     b.Property<string>("Code")
                         .HasColumnType("text")
@@ -1683,6 +2107,10 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                     b.Property<string>("DeliveryAddress")
                         .HasColumnType("text")
                         .HasColumnName("delivery_address");
+
+                    b.Property<bool>("DutySuspended")
+                        .HasColumnType("boolean")
+                        .HasColumnName("duty_suspended");
 
                     b.Property<bool>("ExactQuantity")
                         .HasColumnType("boolean")
@@ -3379,6 +3807,11 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("appointment_required");
 
+                    b.Property<string>("CountryPack")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("country_pack");
+
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasColumnType("text")
@@ -3393,6 +3826,10 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("early_minutes");
 
+                    b.Property<string>("ExciseNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("excise_number");
+
                     b.Property<int>("LateMinutes")
                         .HasColumnType("integer")
                         .HasColumnName("late_minutes");
@@ -3405,6 +3842,10 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                     b.Property<string>("TimeZone")
                         .HasColumnType("text")
                         .HasColumnName("time_zone");
+
+                    b.Property<bool>("TruckCheckRequired")
+                        .HasColumnType("boolean")
+                        .HasColumnName("truck_check_required");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -3637,6 +4078,42 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         .HasDatabaseName("ix_transport_units_tag_serial");
 
                     b.ToTable("transport_units", (string)null);
+                });
+
+            modelBuilder.Entity("Tms.Domain.TruckCheck", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<int>("ShipmentId")
+                        .HasColumnType("integer")
+                        .HasColumnName("shipment_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_truck_checks");
+
+                    b.HasIndex("ShipmentId")
+                        .HasDatabaseName("ix_truck_checks_shipment_id");
+
+                    b.ToTable("truck_checks", (string)null);
                 });
 
             modelBuilder.Entity("Tms.Domain.User", b =>
@@ -4068,6 +4545,36 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         });
 
                     b.Navigation("Changes");
+                });
+
+            modelBuilder.Entity("Tms.Domain.BioClaim", b =>
+                {
+                    b.OwnsMany("Tms.Domain.BioClaimPart", "Parts", b1 =>
+                        {
+                            b1.Property<int>("BioClaimId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<int>("LotId");
+
+                            b1.Property<decimal>("QuantityL15")
+                                .HasPrecision(18, 3);
+
+                            b1.HasKey("BioClaimId", "__synthesizedOrdinal");
+
+                            b1.ToTable("bio_claims");
+
+                            b1
+                                .ToJson("parts")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("BioClaimId")
+                                .HasConstraintName("fk_bio_claims_bio_claims_bio_claim_id");
+                        });
+
+                    b.Navigation("Parts");
                 });
 
             modelBuilder.Entity("Tms.Domain.BulkMovement", b =>
@@ -5019,8 +5526,82 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                     b.Navigation("Compartments");
                 });
 
+            modelBuilder.Entity("Tms.Domain.TruckCheck", b =>
+                {
+                    b.OwnsMany("Tms.Domain.ChecklistItem", "Items", b1 =>
+                        {
+                            b1.Property<int>("TruckCheckId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<string>("Answer")
+                                .IsRequired();
+
+                            b1.Property<DateTime?>("AtUtc");
+
+                            b1.Property<string>("By");
+
+                            b1.Property<int>("No");
+
+                            b1.Property<string>("Note");
+
+                            b1.Property<int>("RepeatHours");
+
+                            b1.Property<string>("Text")
+                                .IsRequired();
+
+                            b1.HasKey("TruckCheckId", "__synthesizedOrdinal");
+
+                            b1.ToTable("truck_checks");
+
+                            b1
+                                .ToJson("items")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("TruckCheckId")
+                                .HasConstraintName("fk_truck_checks_truck_checks_truck_check_id");
+                        });
+
+                    b.Navigation("Items");
+                });
+
             modelBuilder.Entity("Tms.Domain.VesselCall", b =>
                 {
+                    b.OwnsMany("Tms.Domain.Stoppage", "Stoppages", b1 =>
+                        {
+                            b1.Property<int>("VesselCallId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<decimal>("CountsPercent")
+                                .HasPrecision(18, 3);
+
+                            b1.Property<DateTime>("FromUtc");
+
+                            b1.Property<string>("Party")
+                                .IsRequired();
+
+                            b1.Property<string>("Reason")
+                                .IsRequired();
+
+                            b1.Property<DateTime?>("ToUtc");
+
+                            b1.HasKey("VesselCallId", "__synthesizedOrdinal");
+
+                            b1.ToTable("vessel_calls");
+
+                            b1
+                                .ToJson("stoppages")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("VesselCallId")
+                                .HasConstraintName("fk_vessel_calls_vessel_calls_vessel_call_id");
+                        });
+
                     b.OwnsMany("Tms.Domain.ChecklistItem", "Checklist", b1 =>
                         {
                             b1.Property<int>("VesselCallId");
@@ -5050,39 +5631,6 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
 
                             b1
                                 .ToJson("checklist")
-                                .HasColumnType("jsonb");
-
-                            b1.WithOwner()
-                                .HasForeignKey("VesselCallId")
-                                .HasConstraintName("fk_vessel_calls_vessel_calls_vessel_call_id");
-                        });
-
-                    b.OwnsMany("Tms.Domain.Stoppage", "Stoppages", b1 =>
-                        {
-                            b1.Property<int>("VesselCallId");
-
-                            b1.Property<int>("__synthesizedOrdinal")
-                                .ValueGeneratedOnAdd();
-
-                            b1.Property<decimal>("CountsPercent")
-                                .HasPrecision(18, 3);
-
-                            b1.Property<DateTime>("FromUtc");
-
-                            b1.Property<string>("Party")
-                                .IsRequired();
-
-                            b1.Property<string>("Reason")
-                                .IsRequired();
-
-                            b1.Property<DateTime?>("ToUtc");
-
-                            b1.HasKey("VesselCallId", "__synthesizedOrdinal");
-
-                            b1.ToTable("vessel_calls");
-
-                            b1
-                                .ToJson("stoppages")
                                 .HasColumnType("jsonb");
 
                             b1.WithOwner()

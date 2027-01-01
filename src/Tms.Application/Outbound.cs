@@ -233,8 +233,8 @@ public class NoticeClock { public DateTime? NextUtc { get; set; } }
 /// <summary>Upozorenja koja ne izaziva nijedna radnja, nego protok vremena: rokovi. Proverava se jednom na sat, a svaki rok se javlja jednom.</summary>
 public class NoticeService
 {
-    private readonly OutboundService _outbound; private readonly MeterService _meters; private readonly Journal _journal; private readonly NoticeClock _clock;
-    public NoticeService(OutboundService outbound, MeterService meters, Journal journal, NoticeClock clock) { _outbound = outbound; _meters = meters; _journal = journal; _clock = clock; }
+    private readonly OutboundService _outbound; private readonly MeterService _meters; private readonly Journal _journal; private readonly NoticeClock _clock; private readonly CredentialService _credentials; private readonly ExciseService _excise; private readonly TerminalService _terminal;
+    public NoticeService(OutboundService outbound, MeterService meters, Journal journal, NoticeClock clock, CredentialService credentials, ExciseService excise, TerminalService terminal) { _credentials = credentials; _excise = excise; _terminal = terminal; _outbound = outbound; _meters = meters; _journal = journal; _clock = clock; }
 
     public void Tick()
     {
@@ -245,5 +245,10 @@ public class NoticeService
             _outbound.Internal(NotificationKind.MeterDue, m.State == MeterState.Expired ? $"Merilo {m.Meter.Name}: rok za baždarenje je prošao" : $"Merilo {m.Meter.Name}: bliži se rok za baždarenje",
                 new[] { m.State == MeterState.Expired ? $"Merilu {m.Meter.Name} je prošao rok za baždarenje." : $"Merilu {m.Meter.Name} se bliži rok za baždarenje.", $"Rok: {m.DueDay:yyyy-MM-dd}" },
                 new { meter = m.Meter.Name, state = m.State, due = m.DueDay, volumeLeftL = m.VolumeLeftL }, $"meter-{m.Meter.Id}-{m.Last?.Id}-{m.State}");
+        // Dozvole: prevoznik dobija svoje, jednom kada rok počne da ističe i jednom kada istekne.
+        foreach (var v in _credentials.Overview().Where(v => v.State is CredentialState.DueSoon or CredentialState.Expired))
+            _outbound.Notify(NotificationKind.DeadlineDue, company => company is not null && company != v.CarrierId ? null : new NoticeContent(CredentialService.Describe(v), new[] { $"Rok: {v.ValidUntil:yyyy-MM-dd}" }, new { type = v.Type, subject = v.Name, state = v.State.ToString(), validUntil = v.ValidUntil }, Array.Empty<int>()), null, $"credential-{v.CredentialId}-{v.State}");
+        foreach (var d in _excise.Overdue(DateOnly.FromDateTime(_terminal.ToLocal(now)).AddDays(1)))
+            _outbound.Internal(NotificationKind.DeadlineDue, $"Akcizni dokument {d.Number}: bliži se rok za izveštaj o prijemu", new[] { $"Rok: {d.ReportDue:yyyy-MM-dd}" }, new { document = d.Number, d.OfficialNumber, due = d.ReportDue }, $"excise-{d.Id}");
     }
 }

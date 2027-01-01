@@ -171,6 +171,7 @@ public static class ApplicationRegistration
         services.AddScoped<TerminalService>().AddScoped<QualityService>().AddScoped<AttachmentService>().AddScoped<LiftingService>().AddScoped<AppointmentService>().AddScoped<ReportService>();
         services.AddScoped<OwnershipService>().AddScoped<BillingService>().AddScoped<PortalService>();
         services.AddSingleton<OutboundClock>().AddScoped<OutboundService>().AddSingleton<NoticeClock>().AddScoped<NoticeService>().AddScoped<ImportService>().AddSingleton<SignInThrottle>();
+        services.AddScoped<CredentialService>().AddScoped<ExciseService>().AddScoped<BioService>();
         services.AddScoped<Records>().AddScoped<BulkService>().AddScoped<MarineService>().AddScoped<PipelineService>();
         services.AddScoped<MeterService>().AddScoped<BalanceService>().AddSingleton<BalanceClock>();
         services.AddScoped<TransferService>().AddScoped<RailService>().AddScoped<AdditiveReceiptService>();

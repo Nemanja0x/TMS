@@ -20,6 +20,10 @@ public class TerminalService
         if (!string.IsNullOrWhiteSpace(input.TimeZone) && !TimeZoneInfo.TryFindSystemTimeZoneById(input.TimeZone.Trim(), out _)) throw new TmsException($"Nepoznata vremenska zona '{input.TimeZone}'.");
         if (!Languages.Contains(input.DocumentLanguage)) throw new TmsException("Jezik dokumenata nije podržan.");
         if (input.EarlyMinutes < 0 || input.LateMinutes < 0) throw new TmsException("Broj minuta ne može biti negativan.");
+        var pack = Domain.Rules.CountryPacks.All.FirstOrDefault(p => p.Code == input.CountryPack) ?? throw new TmsException("Nepoznat paket zemlje.");
+        input.ExciseNumber = string.IsNullOrWhiteSpace(input.ExciseNumber) ? null : input.ExciseNumber.Trim().ToUpperInvariant();
+        if (input.ExciseNumber is not null && !Domain.Rules.CountryPacks.Valid(pack.OperatorPattern, input.ExciseNumber)) throw new TmsException($"Akcizni broj '{input.ExciseNumber}' nije ispravnog oblika.");
+        if (input.TruckCheckRequired && !_store.Set<ChecklistTemplate>().Any(t => t.Active && t.Purpose == ChecklistPurpose.Truck)) throw TmsException.Conflict("Nema uključene kontrolne liste za cisterne.");
         input.Name = input.Name.Trim(); input.Currency = input.Currency.Trim().ToUpperInvariant(); input.TimeZone = string.IsNullOrWhiteSpace(input.TimeZone) ? null : input.TimeZone.Trim();
         var old = _store.Set<TerminalSettings>().OrderBy(x => x.Id).FirstOrDefault();
         if (old is null) { input.Id = 0; _store.Add(input); _audit.Created(input); }

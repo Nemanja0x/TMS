@@ -240,3 +240,4 @@ table.data tr.total td{font-weight:700;border-top:2px solid var(--line)}
 .rail-place.taken{border-style:solid}
 .rail-wait{display:grid;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
 .row.spread+.facts{margin-top:14px}
+.readiness{display:grid;gap:10px;margin-bottom:14px}

@@ -12,7 +12,7 @@ public static class Permissions
     public const string MasterEdit = "master.edit", OrdersEdit = "orders.edit", ShipmentsEdit = "shipments.edit", ShipmentsStatus = "shipments.status",
         ManualTransaction = "transactions.manual", QueueManage = "queue.manage", LoadingOperate = "loading.operate", ReceiptsOperate = "receipts.operate",
         Override = "override", StockManage = "stock.manage", Devices = "devices", Kiosk = "kiosk", Erp = "erp", UsersManage = "users.manage", Simulator = "simulator",
-        QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage", BillingManage = "billing.manage", NotificationsManage = "notifications.manage", BulkOperate = "bulk.operate";
+        QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage", BillingManage = "billing.manage", NotificationsManage = "notifications.manage", BulkOperate = "bulk.operate", ComplianceManage = "compliance.manage";
 
     public static readonly IReadOnlyList<(string Key, string Description)> All = new[]
     {
@@ -26,7 +26,8 @@ public static class Permissions
         (QualityManage, "Kvalitet: rezultati ispitivanja i puštanje robe"), (CreditManage, "Kvote i kredit kupaca, odobravanje izuzetaka"), (AppointmentsManage, "Zakazivanje termina"),
         (BillingManage, "Ugovori, cene usluga i obračuni"),
         (NotificationsManage, "Obaveštenja, štampači i neuspela slanja"),
-        (BulkOperate, "Pristan i cevovod: najave, pretovar, kontrolna lista i vreme stajanja")
+        (BulkOperate, "Pristan i cevovod: najave, pretovar, kontrolna lista i vreme stajanja"),
+        (ComplianceManage, "Propisi: akciza, poreklo biogoriva, dozvole i obuke")
     };
     public static bool Exists(string key) => All.Any(p => p.Key == key);
     /// <summary>

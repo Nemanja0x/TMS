@@ -24,12 +24,12 @@ const MAIN: NavItem[] = [
   { label: t('Nalozi'), to: '/nalozi' },
   { label: t('Red čekanja'), to: '/red' },
   { label: t('Termini'), to: '/termini' },
-  { label: t('Tok vozila'), to: '/vozac', only: 'devices' },
 ]
 const GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: t('Prevoz'),
     items: [
+      { label: t('Tok vozila'), to: '/vozac', only: 'devices' },
       { label: t('Raspored vagona'), to: '/vagoni' },
       { label: t('Pristan'), to: '/pristan' },
       { label: t('Cevovod'), to: '/cevovod' },
@@ -49,6 +49,14 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
       { label: t('Kvote i kredit'), to: '/kvote' },
       { label: t('Obračun usluga'), to: '/obracun', permission: 'billing.manage' },
       { label: t('Izveštaji'), to: '/izvestaji' },
+    ],
+  },
+  {
+    label: t('Propisi'),
+    items: [
+      { label: t('Dozvole i obuke'), to: '/dozvole' },
+      { label: t('Akciza'), to: '/akciza' },
+      { label: t('Poreklo biogoriva'), to: '/biogorivo' },
     ],
   },
   {
