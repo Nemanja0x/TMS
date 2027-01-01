@@ -4183,6 +4183,212 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/attention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.AttentionItem"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/queue/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Api.QueueProposal"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/queue/proposal/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Api.AiProposalView"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/handovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.ShiftHandover"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Application.HandoverInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.ShiftHandover"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/handovers/{id}/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Api.ReasonRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.ShiftHandover"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system": {
         parameters: {
             query?: never;
@@ -11695,6 +11901,409 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.AiState"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    kind?: components["schemas"]["Tms.Domain.AiKind"];
+                    take?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Api.AiTaskView"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Application.AiTaskInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Api.AiTaskView"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Api.AiTaskView"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query: {
+                    kind: components["schemas"]["Tms.Domain.AiKind"];
+                    fileName: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Api.AiTaskView"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/tasks/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    status?: components["schemas"]["Tms.Domain.AiProposalStatus"];
+                    taskId?: number;
+                    take?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Api.AiProposalView"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/proposals/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Api.AcceptRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Api.AiProposalView"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/proposals/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Api.ReasonRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Api.AiProposalView"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/proposals/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/accuracy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    days?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.AiAccuracy"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sim": {
         parameters: {
             query?: never;
@@ -11858,8 +12467,71 @@ export interface components {
             armId: number;
             reason: string;
         };
+        "Tms.Api.AcceptRequest": {
+            payload?: unknown;
+        };
         "Tms.Api.ActiveRequest": {
             active: boolean;
+        };
+        "Tms.Api.AiProposalView": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            taskId?: number | null;
+            kind: components["schemas"]["Tms.Domain.AiProposalKind"];
+            status: components["schemas"]["Tms.Domain.AiProposalStatus"];
+            title: string;
+            reason: string;
+            payload: unknown;
+            findings: string[];
+            byRules: boolean;
+            edited: boolean;
+            hasFile: boolean;
+            mayAccept: boolean;
+            /** Format: date-time */
+            createdUtc: string;
+            decidedBy?: string | null;
+            /** Format: date-time */
+            decidedUtc?: string | null;
+            note?: string | null;
+            resultType?: string | null;
+            /** Format: int32 */
+            resultId?: number | null;
+        };
+        "Tms.Api.AiTable": {
+            title: string;
+            route?: string | null;
+            head: string[];
+            rows: string[][];
+            note?: string | null;
+        };
+        "Tms.Api.AiTaskView": {
+            /** Format: int32 */
+            id: number;
+            kind: components["schemas"]["Tms.Domain.AiKind"];
+            status: components["schemas"]["Tms.Domain.AiTaskStatus"];
+            text: string;
+            /** Format: int32 */
+            parentId?: number | null;
+            /** Format: int32 */
+            subjectId?: number | null;
+            /** Format: int32 */
+            companyId?: number | null;
+            fileName?: string | null;
+            /** Format: date-time */
+            fromUtc?: string | null;
+            /** Format: date-time */
+            toUtc?: string | null;
+            /** Format: date-time */
+            createdUtc: string;
+            /** Format: date-time */
+            finishedUtc?: string | null;
+            answer?: string | null;
+            error?: string | null;
+            byRules: boolean;
+            model?: string | null;
+            warnings: string[];
+            sources: components["schemas"]["Tms.Api.AiTable"][];
         };
         "Tms.Api.AssignBayRequest": {
             /** Format: int32 */
@@ -12071,6 +12743,10 @@ export interface components {
             /** Format: double */
             quantity: number;
         };
+        "Tms.Api.QueueProposal": {
+            proposal?: components["schemas"]["Tms.Api.AiProposalView"] | null;
+            steps: components["schemas"]["Tms.Application.QueueStep"][];
+        };
         "Tms.Api.RailPlaceRequest": {
             /** Format: int32 */
             segmentNumber: number;
@@ -12184,6 +12860,39 @@ export interface components {
             shiftLeader?: string | null;
             internalNumber?: string | null;
         };
+        "Tms.Application.AiAccuracy": {
+            kind: components["schemas"]["Tms.Domain.AiProposalKind"];
+            byRules: boolean;
+            /** Format: int32 */
+            accepted: number;
+            /** Format: int32 */
+            edited: number;
+            /** Format: int32 */
+            rejected: number;
+        };
+        "Tms.Application.AiState": {
+            ready: boolean;
+            reason?: string | null;
+            model?: string | null;
+            /** Format: int32 */
+            tokensToday: number;
+            /** Format: int32 */
+            dailyLimit: number;
+        };
+        "Tms.Application.AiTaskInput": {
+            kind: components["schemas"]["Tms.Domain.AiKind"];
+            text?: string | null;
+            /** Format: int32 */
+            parentId?: number | null;
+            /** Format: int32 */
+            subjectId?: number | null;
+            /** Format: int32 */
+            companyId?: number | null;
+            /** Format: date-time */
+            fromUtc?: string | null;
+            /** Format: date-time */
+            toUtc?: string | null;
+        };
         "Tms.Application.AppointmentView": {
             /** Format: int32 */
             id: number;
@@ -12216,6 +12925,15 @@ export interface components {
             loadedQuantity: number;
             running: boolean;
         };
+        "Tms.Application.AttentionItem": {
+            level: components["schemas"]["Tms.Application.AttentionLevel"];
+            code: string;
+            text: string;
+            advice: string;
+            route: string;
+        };
+        /** @enum {string} */
+        "Tms.Application.AttentionLevel": "Now" | "Today" | "Soon";
         "Tms.Application.BalanceDay": {
             /** Format: date */
             day: string;
@@ -12639,6 +13357,13 @@ export interface components {
             /** Format: double */
             receivedSuspendedL15: number;
             warnings: string[];
+        };
+        "Tms.Application.HandoverInput": {
+            /** Format: date-time */
+            fromUtc: string;
+            /** Format: date-time */
+            toUtc: string;
+            text: string;
         };
         /** @enum {string} */
         "Tms.Application.ImportAction": "New" | "Update" | "Same" | "Error";
@@ -13071,6 +13796,21 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        "Tms.Application.QueueStep": {
+            /** Format: int32 */
+            entryId: number;
+            /** Format: int32 */
+            queueNumber: number;
+            vehicle: string;
+            /** Format: int32 */
+            wasPosition: number;
+            /** Format: int32 */
+            position: number;
+            /** Format: int32 */
+            beforeMinutes: number;
+            /** Format: int32 */
+            afterMinutes: number;
+        };
         "Tms.Application.QuotaUsage": {
             quota: components["schemas"]["Tms.Domain.Quota"];
             customer: string;
@@ -13391,6 +14131,14 @@ export interface components {
         };
         /** @enum {string} */
         "Tms.Domain.AdjustmentKind": "ReconciliationLoss" | "ReconciliationGain" | "SublotClosing";
+        /** @enum {string} */
+        "Tms.Domain.AiKind": "Question" | "Order" | "PaperTicket" | "Certificate" | "Credential" | "Event" | "Shift" | "Loss" | "Daily" | "Reply";
+        /** @enum {string} */
+        "Tms.Domain.AiProposalKind": "Order" | "LateEntry" | "QualityTest" | "Credential" | "Note" | "BlockUnit" | "QueueOrder" | "LossReview";
+        /** @enum {string} */
+        "Tms.Domain.AiProposalStatus": "Open" | "Accepted" | "Rejected" | "Expired";
+        /** @enum {string} */
+        "Tms.Domain.AiTaskStatus": "Queued" | "Running" | "Done" | "Failed";
         "Tms.Domain.Appointment": {
             /** Format: int32 */
             id: number;
@@ -14197,7 +14945,7 @@ export interface components {
         /** @enum {string} */
         "Tms.Domain.NextCallSignal": "ShipmentLoaded" | "DocumentDeskCardRead" | "ExitGateCardRead";
         /** @enum {string} */
-        "Tms.Domain.NotificationKind": "ShipmentCompleted" | "ShipmentCancelled" | "VehicleCalled" | "StatementIssued" | "StatementCancelled" | "BalanceExceeded" | "MeterDue" | "ErpFailed" | "BulkCompleted" | "DeadlineDue";
+        "Tms.Domain.NotificationKind": "ShipmentCompleted" | "ShipmentCancelled" | "VehicleCalled" | "StatementIssued" | "StatementCancelled" | "BalanceExceeded" | "MeterDue" | "ErpFailed" | "BulkCompleted" | "DeadlineDue" | "DailyReport";
         "Tms.Domain.NotificationRule": {
             /** Format: int32 */
             id: number;
@@ -14744,6 +15492,24 @@ export interface components {
             cancelledUtc?: string | null;
             cancelledBy?: string | null;
             cancelReason?: string | null;
+        };
+        "Tms.Domain.ShiftHandover": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            /** Format: date-time */
+            fromUtc: string;
+            /** Format: date-time */
+            toUtc: string;
+            text: string;
+            givenBy?: string | null;
+            /** Format: date-time */
+            givenUtc: string;
+            takenBy?: string | null;
+            /** Format: date-time */
+            takenUtc?: string | null;
+            takenNote?: string | null;
         };
         "Tms.Domain.Shipment": {
             /** Format: int32 */

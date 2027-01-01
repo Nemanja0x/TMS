@@ -76,11 +76,19 @@ Nije provereno: nijedna veza sa sistemom nadležnog organa (adapter nije napisan
 
 Prelazak između servera je proveren sa zakupom u memoriji, a zakup i zaštita od dva aktivna servera testom nad PostgreSQL-om na GitHub-u. Nije provereno: dva prava servera, replika baze, razdelnik opterećenja, veza terminala i centra preko mreže. Nalozi iz centra se zadaju preko API-ja; ekrana za njihov unos nema. Centru se ne šalju stanje kvaliteta, bilans ni obračun.
 
-## Krug 8: pomoć veštačke inteligencije
+## Krug 8: pomoć veštačke inteligencije (urađeno)
 
-- pitanja rečima nad podacima terminala, sa vezom ka zapisima iz kojih je odgovor
-- predlog redosleda poziva i termina, i objašnjenje gubitaka
-- čovek odobrava svaki predlog; komande ka opremi AI ne šalje
+Pravilo za ceo krug: pomoćnik čita, objašnjava i predlaže; upisuje se samo ono što čovek prihvati, kroz iste provere i ista prava kao ručni unos. Komande ka opremi ne šalje i za njih nema alat.
+
+- spisak onoga što sada traži čoveka (zaustavljen red, rezervoar koji se ne sme točiti, razlika, rok, dozvola), po hitnosti, na Pregledu
+- pitanja svojim rečima, sa tabelama iz kojih je odgovor nastao i upozorenjem kada se u odgovoru pojavi broj kojeg u podacima nema
+- čitanje papira: porudžbina, papirni listić, izveštaj laboratorije, dozvola i opis događaja; forma se popuni, a ono što nije sigurno je posebno označeno
+- predlog redosleda poziva sa uštedom u minutima i promenom za svako vozilo
+- objašnjenje razlike u bilansu i predlog uzroka
+- primopredaja smene, dnevni pregled (na ekranu i mejlom) i odgovor firmi samo iz njenih podataka
+- tačnost: koliko je predloga prihvaćeno bez izmene, ispravljeno i odbijeno
+
+Bez ključa za model sve osim slika, PDF-a i odgovora firmi radi po pravilima, i to piše uz svaki rezultat. Provereno u simulaciji i nad lažnim servisom modela. Nije provereno: pravi AI model, pa ni tačnost čitanja stvarnih papira. Predlog termina nije urađen; predlaže se samo redosled poziva.
 
 ## Krug 9: oprema
 

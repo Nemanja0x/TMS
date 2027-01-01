@@ -25,7 +25,7 @@ public class IntegrationModes
 
 public static class InfrastructureRegistration
 {
-    public static readonly string[] PortNames = { "PresetController", "TankGauging", "Erp", "FieldDevices", "Printer", "RailScale", "Webhook", "Email", "Excise" };
+    public static readonly string[] PortNames = { "PresetController", "TankGauging", "Erp", "FieldDevices", "Printer", "RailScale", "Webhook", "Email", "Excise", "Assistant" };
 
     public static IServiceCollection AddTmsInfrastructure(this IServiceCollection services, IConfiguration config)
     {
@@ -69,6 +69,8 @@ public static class InfrastructureRegistration
         Add<IWebhookSender, SimulatedWebhookSender, HttpWebhookSender>("Webhook");
         Add<IEmailSender, SimulatedEmailSender, SmtpEmailSender>("Email");
         services.Configure<PrintingOptions>(config.GetSection("Printing")); services.Configure<WebhookOptions>(config.GetSection("Webhooks")); services.Configure<EmailOptions>(config.GetSection("Email"));
+        Add<IAssistantModel, SimulatedAssistantModel, AnthropicAssistantModel>("Assistant");
+        services.Configure<AssistantOptions>(config.GetSection("Assistant")); services.AddSingleton<AssistantPump>(); Work<AssistantLoop>();
         services.AddSingleton<OutboundPump>();
         Work<OutboundLoop>();
         Add<IRailScale, SimulatedRailScale, OpcUaRailScale>("RailScale");

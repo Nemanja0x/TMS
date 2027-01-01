@@ -37,6 +37,11 @@ describe('meni', () => {
     expect(screen.getByText('Režim: simulacija')).toBeInTheDocument()
   })
 
+  it('pomoćnik se vidi samo uz pravo na njega', async () => {
+    const items = await menu({ simulation: false, permissions: ['assistant.use'] })
+    expect(items).toEqual([...ALWAYS.slice(0, 4), 'Pomoćnik', ...ALWAYS.slice(4)])
+  })
+
   it('u produkciji nema ni Toka vozila ni Simulatora', async () => {
     expect(await menu({ simulation: false })).toEqual(ALWAYS)
     expect(screen.getByText('Režim: produkcija')).toBeInTheDocument()

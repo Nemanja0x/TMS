@@ -79,6 +79,7 @@ Spisak ruta sa potrebnim pravima daje pokrenut servis: `GET /api/routes` (posle 
 - **Verzije zapisa.** Izmena (`PUT`) vraća verziju koju je klijent pročitao; ako je zapis u međuvremenu promenjen, odgovor je 409. Korisničke izmene ostavljaju trag u istoriji izmena.
 - **Dva skladišta.** `InMemoryStore` i `EfStore` (PostgreSQL) stoje iza `ITmsStore`. Svaka izmena skladišta ide u oba, a testovi tokova se izvršavaju nad oba. Novo polje entiteta znači i novu migraciju.
 - **ERP.** Operacija samo upiše poruku; pozadinska petlja je šalje posle potvrde transakcije i ponavlja dok ne uspe. Poruka može stići više puta, sa istom oznakom.
+- **Pomoćnik** (`Assistant*.cs`, `Proposals.cs`, `Attention.cs`). Model dobija samo alate koji čitaju; sve što bi upisao je `AiProposal`, a upis radi postojeći servis kada čovek prihvati. Poziv modela ide u pozadini, van `IOperationGate`, da spor odgovor ne zaustavi terminal. Svaki zadatak koji može, ima i put po pravilima (`ByRules`). Alat koji šalje komandu opremi se ne dodaje.
 - **Događaji sa opreme** (kartice, tablice, merni listići) ulaze kroz `FieldEventService` / `IFieldEvents`, isto u simulaciji i u produkciji.
 - **OPC UA.** Četiri priključka dele jednu vezu. Biblioteku dodiruje samo `OpcUa/Link.cs`. Signali su u `SignalCatalog`, a adrese u podešavanjima (`Integration:OpcUa`). Svuda se koristi brojač umesto impulsa (`CmdSeq`/`AckSeq`, `TicketSeq`/`TicketAck`), da se ništa ne izgubi ni ne ponovi posle prekida veze. Redosled razmene sa računarom protoka je pretpostavljen.
 
@@ -104,6 +105,7 @@ Zapisano 1. 1. 2027, grana `proizvod` (od `main`, posle pull requesta #17). Na n
 
 - Adapter za SAP nije napisan; format poruka prema SAP-u je privremen. Slanje webhook-om, e-poštom i na mrežni štampač je napisano, a provereno samo nad probnim prijemnicima.
 - OPC UA adapteri su provereni samo nad probnim serverom. Adrese signala i redosled razmene čekaju podatke sa terminala.
+- Pomoćnik je proveren po pravilima i nad lažnim servisom modela, ne sa pravim AI modelom.
 - Kiosk nije proveren na uređaju sa ekranom na dodir i pravim čitačem kartica.
 - Instalacija je proverena na Windows mašini GitHub-a, ne na serveru naručioca.
 
