@@ -215,6 +215,15 @@ Rad na kiosku (potreban Node.js 22): `npm run dev` u `src/Tms.Kiosk` (kiosk na h
 - **Portal** koristi isti program. Korisnik kome je upisana kompanija vidi samo portal i samo podatke te kompanije, bez obzira na ulogu: stanje i promet, porudžbine, utovare, dokumente, termine, vozila i vozače, kvote i obračune. Zahtev za utovar postaje porudžbina tek kada ga terminal prihvati.
 - **Aditiv kupca**: pri prijemu aditiva se upisuje vlasnik; aditiv kupca se troši samo za njegovu robu i ne naplaćuje mu se.
 
+## Dnevni bilans i merila
+
+- **Zaključivanje dana.** Pola sata posle ponoći (po satu terminala) servis za svaki rezervoar poredi izmereno sa prometom i čuva rezultat (`DailyBalance`). Posle zastoja nadoknađuje najviše 31 dan. Razlika preko dozvoljene ide u dnevnik i čeka da neko upiše uzrok; pregledan dan se više ne menja.
+- **Dozvoljena razlika** je stalan broj litara i procenat prometa. Važi najuže pravilo: za rezervoar, za robu, opšte. Bez pravila: 300 L i 0,2 %.
+- **Uzroci.** Razlika se deli na grešku merila, prijem, prepumpavanje, robu koja je prošla a nije proknjižena, očekivano isparenje i ostatak bez objašnjenja. Zbir uzroka je uvek jednak razlici.
+- **Obrazac kroz dane** traži se od sedmog dana: da li razlika raste sa prometom jednog merila, sa prijemom, sa temperaturom ili je svakog dana ista.
+- **Zapremina rezervoara.** Podrazumeva se da je merač već svodi na 15 °C. Ako je ne svodi, `Tms:TankVolumeObserved=true` uključuje približno svođenje, samo za bilans.
+- **Merila.** Baždarenje računa faktor iz probnih točenja i menja ga u servisu; u računar protoka ga upisuje ovlašćeno lice. Merilo može da zaustavi točenje kada mu rok prođe (`BlockWhenExpired`, podrazumevano isključeno).
+
 ## Kvalitet, kvote, termini i izveštaji
 
 - **Kvalitet robe.** Rezervoaru se može uključiti „Utovar tek kada je kvalitet robe odobren". Tada se iz njega ne toči dok uzorak nije odobren, ni posle prijema nove robe, ni posle isteka roka. Odbijena roba zaustavlja utovar i kada rezervoar odobrenje ne traži. Odobrenje van granica traži pravo premošćenja i razlog. Granice unosi korisnik; program ih ne propisuje.

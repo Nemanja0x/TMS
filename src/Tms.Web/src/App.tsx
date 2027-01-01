@@ -24,6 +24,8 @@ import { TerminalPage } from './pages/terminal/TerminalPage'
 import { BillingPage } from './pages/billing/BillingPage'
 import { OwnersPage } from './pages/owners/OwnersPage'
 import { RequestsPage } from './pages/requests/RequestsPage'
+import { BalancePage } from './pages/balance/BalancePage'
+import { MetersPage } from './pages/meters/MetersPage'
 import { PortalApp } from './portal/PortalApp'
 import { t } from './i18n'
 
@@ -65,6 +67,8 @@ export function App() {
             <Route path="vlasnici" element={<OwnersPage />} />
             <Route path="zahtevi" element={<RequestsPage />} />
             {can('billing.manage') && <Route path="obracun" element={<BillingPage />} />}
+            <Route path="bilans" element={<BalancePage />} />
+            <Route path="merila" element={<MetersPage />} />
             <Route path="kvalitet" element={<QualityPage />} />
             <Route path="kvote" element={<LiftingPage />} />
             <Route path="termini" element={<AppointmentsPage />} />

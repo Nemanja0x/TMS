@@ -402,6 +402,58 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                     b.ToTable("audit_entries", (string)null);
                 });
 
+            modelBuilder.Entity("Tms.Domain.BalanceRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("AllowanceL")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("allowance_l");
+
+                    b.Property<decimal>("AllowancePercent")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("allowance_percent");
+
+                    b.Property<decimal>("FillingLossPermille")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("filling_loss_permille");
+
+                    b.Property<int?>("MaterialId")
+                        .HasColumnType("integer")
+                        .HasColumnName("material_id");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<decimal>("StandingLossPermille")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("standing_loss_permille");
+
+                    b.Property<int?>("TankId")
+                        .HasColumnType("integer")
+                        .HasColumnName("tank_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_balance_rules");
+
+                    b.ToTable("balance_rules", (string)null);
+                });
+
             modelBuilder.Entity("Tms.Domain.Bay", b =>
                 {
                     b.Property<int>("Id")
@@ -567,6 +619,139 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         .HasDatabaseName("ix_credit_accounts_customer_id");
 
                     b.ToTable("credit_accounts", (string)null);
+                });
+
+            modelBuilder.Entity("Tms.Domain.DailyBalance", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Allowed")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("allowed");
+
+                    b.Property<decimal?>("BookDifference")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("book_difference");
+
+                    b.Property<decimal>("BookedL")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("booked_l");
+
+                    b.Property<decimal?>("ClosingL")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("closing_l");
+
+                    b.Property<decimal?>("ClosingTemperatureC")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("closing_temperature_c");
+
+                    b.Property<DateTime?>("ClosingUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closing_utc");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<decimal?>("Difference")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("difference");
+
+                    b.Property<decimal>("Dispatches")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("dispatches");
+
+                    b.Property<int>("MaterialId")
+                        .HasColumnType("integer")
+                        .HasColumnName("material_id");
+
+                    b.Property<decimal?>("OpeningL")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("opening_l");
+
+                    b.Property<decimal?>("OpeningTemperatureC")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("opening_temperature_c");
+
+                    b.Property<DateTime?>("OpeningUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opening_utc");
+
+                    b.Property<decimal>("Receipts")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("receipts");
+
+                    b.Property<decimal>("Returns")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("returns");
+
+                    b.Property<string>("ReviewCause")
+                        .HasColumnType("text")
+                        .HasColumnName("review_cause");
+
+                    b.Property<string>("ReviewNote")
+                        .HasColumnType("text")
+                        .HasColumnName("review_note");
+
+                    b.Property<string>("ReviewedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("reviewed_by");
+
+                    b.Property<DateTime?>("ReviewedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<int>("TankId")
+                        .HasColumnType("integer")
+                        .HasColumnName("tank_id");
+
+                    b.Property<decimal>("TransferIn")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("transfer_in");
+
+                    b.Property<decimal>("TransferOut")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("transfer_out");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_daily_balances");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_daily_balances_status");
+
+                    b.HasIndex("TankId", "Day")
+                        .IsUnique()
+                        .HasDatabaseName("ix_daily_balances_tank_id_day");
+
+                    b.ToTable("daily_balances", (string)null);
                 });
 
             modelBuilder.Entity("Tms.Domain.Document", b =>
@@ -950,6 +1135,86 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                     b.ToTable("materials", (string)null);
                 });
 
+            modelBuilder.Entity("Tms.Domain.Meter", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<decimal>("AllowedErrorPercent")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("allowed_error_percent");
+
+                    b.Property<decimal>("AllowedSpreadPercent")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("allowed_spread_percent");
+
+                    b.Property<decimal>("AppliedFactor")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("applied_factor");
+
+                    b.Property<int?>("ArmId")
+                        .HasColumnType("integer")
+                        .HasColumnName("arm_id");
+
+                    b.Property<bool>("BlockWhenExpired")
+                        .HasColumnType("boolean")
+                        .HasColumnName("block_when_expired");
+
+                    b.Property<int>("IntervalMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("interval_months");
+
+                    b.Property<decimal>("IntervalVolumeL")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("interval_volume_l");
+
+                    b.Property<string>("Manufacturer")
+                        .HasColumnType("text")
+                        .HasColumnName("manufacturer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<string>("SerialNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("serial_number");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<int>("WarnDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("warn_days");
+
+                    b.HasKey("Id")
+                        .HasName("pk_meters");
+
+                    b.HasIndex("ArmId")
+                        .HasDatabaseName("ix_meters_arm_id");
+
+                    b.ToTable("meters", (string)null);
+                });
+
             modelBuilder.Entity("Tms.Domain.MeterAuthorization", b =>
                 {
                     b.Property<int>("Id")
@@ -1018,6 +1283,101 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         .HasDatabaseName("ix_meter_authorizations_reference");
 
                     b.ToTable("meter_authorizations", (string)null);
+                });
+
+            modelBuilder.Entity("Tms.Domain.MeterCalibration", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at_utc");
+
+                    b.Property<string>("CertificateNumber")
+                        .HasColumnType("text")
+                        .HasColumnName("certificate_number");
+
+                    b.Property<decimal>("EffectL")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("effect_l");
+
+                    b.Property<decimal>("ErrorPercent")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("error_percent");
+
+                    b.Property<decimal>("FactorAfter")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("factor_after");
+
+                    b.Property<decimal>("FactorBefore")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("factor_before");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<int>("MeterId")
+                        .HasColumnType("integer")
+                        .HasColumnName("meter_id");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Operator")
+                        .HasColumnType("text")
+                        .HasColumnName("operator");
+
+                    b.Property<bool>("Passed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("passed");
+
+                    b.Property<string>("PerformedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("performed_by");
+
+                    b.Property<decimal>("Ratio")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("ratio");
+
+                    b.Property<decimal>("SpreadPercent")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("spread_percent");
+
+                    b.Property<DateOnly?>("ValidUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_until");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<decimal>("VolumeSinceL")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("volume_since_l");
+
+                    b.HasKey("Id")
+                        .HasName("pk_meter_calibrations");
+
+                    b.HasIndex("MeterId", "AtUtc")
+                        .HasDatabaseName("ix_meter_calibrations_meter_id_at_utc");
+
+                    b.ToTable("meter_calibrations", (string)null);
                 });
 
             modelBuilder.Entity("Tms.Domain.Order", b =>
@@ -3010,6 +3370,76 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         });
 
                     b.Navigation("Wagons");
+                });
+
+            modelBuilder.Entity("Tms.Domain.DailyBalance", b =>
+                {
+                    b.OwnsMany("Tms.Domain.LossPart", "Parts", b1 =>
+                        {
+                            b1.Property<int>("DailyBalanceId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<string>("Cause")
+                                .IsRequired();
+
+                            b1.Property<decimal>("Quantity")
+                                .HasPrecision(18, 3);
+
+                            b1.Property<string>("Reference");
+
+                            b1.HasKey("DailyBalanceId", "__synthesizedOrdinal");
+
+                            b1.ToTable("daily_balances");
+
+                            b1
+                                .ToJson("parts")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("DailyBalanceId")
+                                .HasConstraintName("fk_daily_balances_daily_balances_daily_balance_id");
+                        });
+
+                    b.Navigation("Parts");
+                });
+
+            modelBuilder.Entity("Tms.Domain.MeterCalibration", b =>
+                {
+                    b.OwnsMany("Tms.Domain.CalibrationRun", "Runs", b1 =>
+                        {
+                            b1.Property<int>("MeterCalibrationId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<decimal?>("FlowLpm")
+                                .HasPrecision(18, 3);
+
+                            b1.Property<decimal>("IndicatedL")
+                                .HasPrecision(18, 3);
+
+                            b1.Property<decimal>("ReferenceL")
+                                .HasPrecision(18, 3);
+
+                            b1.Property<decimal?>("TemperatureC")
+                                .HasPrecision(18, 3);
+
+                            b1.HasKey("MeterCalibrationId", "__synthesizedOrdinal");
+
+                            b1.ToTable("meter_calibrations");
+
+                            b1
+                                .ToJson("runs")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("MeterCalibrationId")
+                                .HasConstraintName("fk_meter_calibrations_meter_calibrations_meter_calibration_id");
+                        });
+
+                    b.Navigation("Runs");
                 });
 
             modelBuilder.Entity("Tms.Domain.OwnershipTransfer", b =>

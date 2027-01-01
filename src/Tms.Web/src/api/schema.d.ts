@@ -1999,6 +1999,569 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    day: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.BalanceDay"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/balance/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.DailyBalance"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/balance/trend/{tankId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    days?: number;
+                };
+                header?: never;
+                path: {
+                    tankId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.BalanceTrend"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/balance/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query: {
+                    day: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.BalanceDay"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/balance/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Api.ReviewRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.DailyBalance"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/balance/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.BalanceRule"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Domain.BalanceRule"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.BalanceRule"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/balance/rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Domain.BalanceRule"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.BalanceRule"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.MeterView"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Domain.Meter"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.Meter"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meters/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Domain.Meter"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.Meter"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meters/from-arms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["__f__AnonymousType0_1_System.Int32_"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meters/{id}/calibrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.MeterCalibration"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Application.CalibrationInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.MeterCalibration"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meters/{id}/calibrations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Api.RunsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.CalibrationPreview"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system": {
         parameters: {
             query?: never;
@@ -2021,7 +2584,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["__f__AnonymousType0_4_System.String_System.String_System.Collections.Generic.Dictionary_2_System.String_System.String__System.Boolean_"];
+                        "application/json": components["schemas"]["__f__AnonymousType1_4_System.String_System.String_System.Collections.Generic.Dictionary_2_System.String_System.String__System.Boolean_"];
                     };
                 };
             };
@@ -2091,7 +2654,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["__f__AnonymousType1_3_System.String_System.String_System.String_"][];
+                        "application/json": components["schemas"]["__f__AnonymousType2_3_System.String_System.String_System.String_"][];
                     };
                 };
             };
@@ -2126,7 +2689,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["__f__AnonymousType2_10_System.Collections.Generic.List_1_Tms.Domain.Company__System.Collections.Generic.List_1_Tms.Domain.Material__System.Collections.Generic.List_1_Tms.Domain.Product__System.Collections.Generic.List_1_Tms.Domain.Person__System.Collections.Generic.List_1_Tms.Domain.TransportUnit__System.Collections.Generic.List_1_Tms.Domain.Vehicle__System.Collections.Generic.List_1_Tms.Domain.Consist__System.Collections.Generic.List_1_Tms.Domain.Tank__System.Collections.Generic.List_1_Tms.Domain.Bay__System.Collections.Generic.List_1_Tms.Domain.Arm__"];
+                        "application/json": components["schemas"]["__f__AnonymousType3_10_System.Collections.Generic.List_1_Tms.Domain.Company__System.Collections.Generic.List_1_Tms.Domain.Material__System.Collections.Generic.List_1_Tms.Domain.Product__System.Collections.Generic.List_1_Tms.Domain.Person__System.Collections.Generic.List_1_Tms.Domain.TransportUnit__System.Collections.Generic.List_1_Tms.Domain.Vehicle__System.Collections.Generic.List_1_Tms.Domain.Consist__System.Collections.Generic.List_1_Tms.Domain.Tank__System.Collections.Generic.List_1_Tms.Domain.Bay__System.Collections.Generic.List_1_Tms.Domain.Arm__"];
                     };
                 };
             };
@@ -2233,7 +2796,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["__f__AnonymousType3_12_System.Int32_System.Int32_System.Boolean_System.Boolean_System.Boolean_System.Boolean_System.Boolean_System.Boolean_System.Int32_System.Int32_System.Int32_System.String_"];
+                        "application/json": components["schemas"]["__f__AnonymousType4_12_System.Int32_System.Int32_System.Boolean_System.Boolean_System.Boolean_System.Boolean_System.Boolean_System.Boolean_System.Int32_System.Int32_System.Int32_System.String_"];
                     };
                 };
             };
@@ -2417,7 +2980,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["__f__AnonymousType5_2_System.String_System.String_"][];
+                        "application/json": components["schemas"]["__f__AnonymousType6_2_System.String_System.String_"][];
                     };
                 };
             };
@@ -4298,7 +4861,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["__f__AnonymousType6_4_Tms.Domain.Shipment_System.String_System.String_System.String_"][];
+                        "application/json": components["schemas"]["__f__AnonymousType7_4_Tms.Domain.Shipment_System.String_System.String_System.String_"][];
                     };
                 };
             };
@@ -4358,7 +4921,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["__f__AnonymousType7_11_Tms.Domain.Shipment_System.String_System.String_System.String_System.Collections.Generic.List_1_Tms.Domain.Transaction__System.Collections.Generic.IEnumerable_1___f__AnonymousType8_5_System.Int32_Tms.Domain.DocumentType_System.String_System.DateTime_System.Boolean_____f__AnonymousType9_5_System.Decimal_System.Nullable_1_System.Decimal__System.Decimal_System.Decimal_Tms.Domain.Rules.Deviation__Tms.Domain.QueueEntry_System.Collections.Generic.List_1_Tms.Domain.ErpPosting__System.Nullable_1_System.Decimal__System.Collections.Generic.List_1_Tms.Domain.LogEntry__"];
+                        "application/json": components["schemas"]["__f__AnonymousType8_11_Tms.Domain.Shipment_System.String_System.String_System.String_System.Collections.Generic.List_1_Tms.Domain.Transaction__System.Collections.Generic.IEnumerable_1___f__AnonymousType9_5_System.Int32_Tms.Domain.DocumentType_System.String_System.DateTime_System.Boolean_____f__AnonymousType10_5_System.Decimal_System.Nullable_1_System.Decimal__System.Decimal_System.Decimal_Tms.Domain.Rules.Deviation__Tms.Domain.QueueEntry_System.Collections.Generic.List_1_Tms.Domain.ErpPosting__System.Nullable_1_System.Decimal__System.Collections.Generic.List_1_Tms.Domain.LogEntry__"];
                     };
                 };
             };
@@ -4710,7 +5273,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["__f__AnonymousType10_2_Tms.Domain.QueueSettings_System.Collections.Generic.IEnumerable_1___f__AnonymousType11_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType12_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String_____"];
+                        "application/json": components["schemas"]["__f__AnonymousType11_2_Tms.Domain.QueueSettings_System.Collections.Generic.IEnumerable_1___f__AnonymousType12_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType13_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String_____"];
                     };
                 };
             };
@@ -5010,7 +5573,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["__f__AnonymousType13_1_System.String_"];
+                        "application/json": components["schemas"]["__f__AnonymousType14_1_System.String_"];
                     };
                 };
             };
@@ -5049,7 +5612,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["__f__AnonymousType13_1_System.String_"];
+                        "application/json": components["schemas"]["__f__AnonymousType14_1_System.String_"];
                     };
                 };
             };
@@ -5195,7 +5758,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["__f__AnonymousType14_3_Tms.Domain.Arm_Tms.Application.ArmLiveStatus_Tms.Domain.MeterAuthorization_"][];
+                        "application/json": components["schemas"]["__f__AnonymousType15_3_Tms.Domain.Arm_Tms.Application.ArmLiveStatus_Tms.Domain.MeterAuthorization_"][];
                     };
                 };
             };
@@ -7582,7 +8145,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["__f__AnonymousType15_5_Tms.Infrastructure.Simulation.SimulationSettings_System.Collections.Generic.IEnumerable_1_Tms.Infrastructure.Simulation.DeviceEvent__System.Collections.Generic.IEnumerable_1_Tms.Infrastructure.Simulation.ErpMessage__System.Collections.Generic.IEnumerable_1___f__AnonymousType16_4_System.Int32_System.String_System.String_System.String___System.Collections.Generic.IEnumerable_1___f__AnonymousType17_5_System.Int32_System.String_System.String_System.Decimal_System.Decimal___"];
+                        "application/json": components["schemas"]["__f__AnonymousType16_5_Tms.Infrastructure.Simulation.SimulationSettings_System.Collections.Generic.IEnumerable_1_Tms.Infrastructure.Simulation.DeviceEvent__System.Collections.Generic.IEnumerable_1_Tms.Infrastructure.Simulation.ErpMessage__System.Collections.Generic.IEnumerable_1___f__AnonymousType17_4_System.Int32_System.String_System.String_System.String___System.Collections.Generic.IEnumerable_1___f__AnonymousType18_5_System.Int32_System.String_System.String_System.Decimal_System.Decimal___"];
                     };
                 };
             };
@@ -7923,6 +8486,13 @@ export interface components {
         "Tms.Api.ReasonRequest": {
             reason?: string | null;
         };
+        "Tms.Api.ReviewRequest": {
+            cause: components["schemas"]["Tms.Domain.LossCause"];
+            note?: string | null;
+        };
+        "Tms.Api.RunsRequest": {
+            runs: components["schemas"]["Tms.Domain.CalibrationRun"][];
+        };
         "Tms.Api.ServiceInfo": {
             service: components["schemas"]["Tms.Domain.ServiceKind"];
             name: string;
@@ -8006,6 +8576,36 @@ export interface components {
             loadedQuantity: number;
             running: boolean;
         };
+        "Tms.Application.BalanceDay": {
+            /** Format: date */
+            day: string;
+            closed: boolean;
+            tanks: components["schemas"]["Tms.Domain.DailyBalance"][];
+            materials: components["schemas"]["Tms.Application.MaterialBalance"][];
+        };
+        "Tms.Application.BalancePattern": {
+            kind: components["schemas"]["Tms.Application.PatternKind"];
+            /** Format: int32 */
+            meterId?: number | null;
+            meter?: string | null;
+            /** Format: double */
+            slope: number;
+            /** Format: double */
+            explained: number;
+        };
+        "Tms.Application.BalanceTrend": {
+            /** Format: int32 */
+            tankId: number;
+            tank: string;
+            days: components["schemas"]["Tms.Domain.DailyBalance"][];
+            /** Format: double */
+            total: number;
+            /** Format: int32 */
+            streak: number;
+            patterns: components["schemas"]["Tms.Application.BalancePattern"][];
+            /** Format: double */
+            litersPerDegree?: number | null;
+        };
         "Tms.Application.BookRequest": {
             /** Format: int32 */
             scheduleId: number;
@@ -8018,6 +8618,30 @@ export interface components {
             /** Format: int32 */
             shipmentId?: number | null;
             note?: string | null;
+        };
+        "Tms.Application.CalibrationInput": {
+            kind: components["schemas"]["Tms.Domain.CalibrationKind"];
+            /** Format: date-time */
+            atUtc: string;
+            runs: components["schemas"]["Tms.Domain.CalibrationRun"][];
+            /** Format: double */
+            factorAfter?: number | null;
+            /** Format: date */
+            validUntil?: string | null;
+            certificateNumber?: string | null;
+            performedBy?: string | null;
+            note?: string | null;
+        };
+        "Tms.Application.CalibrationPreview": {
+            /** Format: double */
+            ratio: number;
+            /** Format: double */
+            errorPercent: number;
+            /** Format: double */
+            spreadPercent: number;
+            withinLimits: boolean;
+            /** Format: double */
+            suggestedFactor: number;
         };
         /** @enum {string} */
         "Tms.Application.CardReader": "EntryBarrier" | "Island" | "DocumentDesk" | "ExitGate";
@@ -8147,6 +8771,43 @@ export interface components {
             reference?: string | null;
             note?: string | null;
         };
+        "Tms.Application.MaterialBalance": {
+            /** Format: int32 */
+            materialId: number;
+            material: string;
+            /** Format: double */
+            opening: number;
+            /** Format: double */
+            in: number;
+            /** Format: double */
+            out: number;
+            /** Format: double */
+            closing: number;
+            /** Format: double */
+            difference: number;
+            /** Format: double */
+            allowed: number;
+            exceeded: boolean;
+            /** Format: int32 */
+            unmeasured: number;
+        };
+        /** @enum {string} */
+        "Tms.Application.MeterState": "Valid" | "DueSoon" | "Expired" | "NeverCalibrated" | "Inactive";
+        "Tms.Application.MeterView": {
+            meter: components["schemas"]["Tms.Domain.Meter"];
+            arm?: string | null;
+            bay?: string | null;
+            state: components["schemas"]["Tms.Application.MeterState"];
+            last?: components["schemas"]["Tms.Domain.MeterCalibration"] | null;
+            /** Format: date */
+            dueDay?: string | null;
+            /** Format: int32 */
+            daysLeft?: number | null;
+            /** Format: double */
+            volumeSinceL: number;
+            /** Format: double */
+            volumeLeftL?: number | null;
+        };
         "Tms.Application.OwnerBalance": {
             /** Format: int32 */
             ownerId: number;
@@ -8211,6 +8872,8 @@ export interface components {
             reference?: string | null;
             note?: string | null;
         };
+        /** @enum {string} */
+        "Tms.Application.PatternKind": "Meter" | "Receipts" | "Time" | "Temperature";
         "Tms.Application.PortalBooking": {
             /** Format: int32 */
             scheduleId: number;
@@ -8763,6 +9426,27 @@ export interface components {
             action: components["schemas"]["Tms.Domain.AuditAction"];
             changes: components["schemas"]["Tms.Domain.AuditChange"][];
         };
+        "Tms.Domain.BalanceRule": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            /** Format: int32 */
+            tankId?: number | null;
+            /** Format: int32 */
+            materialId?: number | null;
+            /** Format: double */
+            allowanceL: number;
+            /** Format: double */
+            allowancePercent: number;
+            /** Format: double */
+            standingLossPermille: number;
+            /** Format: double */
+            fillingLossPermille: number;
+            note?: string | null;
+        };
+        /** @enum {string} */
+        "Tms.Domain.BalanceStatus": "Ok" | "Exceeded" | "Reviewed" | "NoMeasurement";
         "Tms.Domain.Bay": {
             /** Format: int32 */
             id: number;
@@ -8777,6 +9461,18 @@ export interface components {
         };
         /** @enum {string} */
         "Tms.Domain.BayKind": "TruckLoading" | "TruckUnloading" | "RailLoading" | "RailUnloading";
+        /** @enum {string} */
+        "Tms.Domain.CalibrationKind": "Proving" | "Verification";
+        "Tms.Domain.CalibrationRun": {
+            /** Format: double */
+            indicatedL: number;
+            /** Format: double */
+            referenceL: number;
+            /** Format: double */
+            flowLpm?: number | null;
+            /** Format: double */
+            temperatureC?: number | null;
+        };
         /** @enum {string} */
         "Tms.Domain.ClaimKind": "None" | "Theft" | "Supplier";
         "Tms.Domain.Company": {
@@ -8837,6 +9533,55 @@ export interface components {
             exposureAtUtc?: string | null;
             onHold: boolean;
             holdReason?: string | null;
+        };
+        "Tms.Domain.DailyBalance": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            /** Format: int32 */
+            tankId: number;
+            /** Format: int32 */
+            materialId: number;
+            /** Format: date */
+            day: string;
+            /** Format: date-time */
+            openingUtc?: string | null;
+            /** Format: date-time */
+            closingUtc?: string | null;
+            /** Format: double */
+            openingL?: number | null;
+            /** Format: double */
+            receipts: number;
+            /** Format: double */
+            returns: number;
+            /** Format: double */
+            transferIn: number;
+            /** Format: double */
+            dispatches: number;
+            /** Format: double */
+            transferOut: number;
+            /** Format: double */
+            closingL?: number | null;
+            /** Format: double */
+            difference?: number | null;
+            /** Format: double */
+            allowed: number;
+            /** Format: double */
+            bookedL: number;
+            /** Format: double */
+            bookDifference?: number | null;
+            /** Format: double */
+            openingTemperatureC?: number | null;
+            /** Format: double */
+            closingTemperatureC?: number | null;
+            parts: components["schemas"]["Tms.Domain.LossPart"][];
+            status: components["schemas"]["Tms.Domain.BalanceStatus"];
+            reviewCause?: components["schemas"]["Tms.Domain.LossCause"] | null;
+            reviewNote?: string | null;
+            reviewedBy?: string | null;
+            /** Format: date-time */
+            reviewedUtc?: string | null;
         };
         /** @enum {string} */
         "Tms.Domain.DocumentType": "LoadingPlan" | "DeliveryNote" | "AdditiveStatement" | "MarkingReport" | "ReceiptReport" | "ReturnReport" | "RailReport" | "AdditiveReceiptReport" | "QualityCertificate";
@@ -8925,6 +9670,14 @@ export interface components {
             shipmentId?: number | null;
         };
         /** @enum {string} */
+        "Tms.Domain.LossCause": "Meter" | "Receipt" | "Transfer" | "Unposted" | "Evaporation" | "Temperature" | "Unexplained";
+        "Tms.Domain.LossPart": {
+            cause: components["schemas"]["Tms.Domain.LossCause"];
+            /** Format: double */
+            quantity: number;
+            reference?: string | null;
+        };
+        /** @enum {string} */
         "Tms.Domain.MasterState": "Created" | "Valid" | "Cancelled" | "Deleted";
         "Tms.Domain.Material": {
             /** Format: int32 */
@@ -8947,6 +9700,32 @@ export interface components {
         "Tms.Domain.MaterialGroup": "Diesel" | "Gasoline" | "Additive" | "Biocomponent" | "Marker" | "JetFuel" | "HeatingOil";
         /** @enum {string} */
         "Tms.Domain.MaterialKind": "Liquid" | "Gas" | "Solid";
+        "Tms.Domain.Meter": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            name: string;
+            /** Format: int32 */
+            armId?: number | null;
+            manufacturer?: string | null;
+            serialNumber?: string | null;
+            /** Format: double */
+            appliedFactor: number;
+            /** Format: double */
+            allowedErrorPercent: number;
+            /** Format: double */
+            allowedSpreadPercent: number;
+            /** Format: int32 */
+            intervalMonths: number;
+            /** Format: double */
+            intervalVolumeL: number;
+            /** Format: int32 */
+            warnDays: number;
+            blockWhenExpired: boolean;
+            active: boolean;
+            note?: string | null;
+        };
         "Tms.Domain.MeterAuthorization": {
             /** Format: int32 */
             id: number;
@@ -8968,6 +9747,39 @@ export interface components {
             /** Format: date-time */
             startedUtc: string;
             open: boolean;
+        };
+        "Tms.Domain.MeterCalibration": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            /** Format: int32 */
+            meterId: number;
+            kind: components["schemas"]["Tms.Domain.CalibrationKind"];
+            /** Format: date-time */
+            atUtc: string;
+            runs: components["schemas"]["Tms.Domain.CalibrationRun"][];
+            /** Format: double */
+            factorBefore: number;
+            /** Format: double */
+            ratio: number;
+            /** Format: double */
+            errorPercent: number;
+            /** Format: double */
+            spreadPercent: number;
+            passed: boolean;
+            /** Format: double */
+            factorAfter: number;
+            /** Format: date */
+            validUntil?: string | null;
+            certificateNumber?: string | null;
+            performedBy?: string | null;
+            note?: string | null;
+            /** Format: double */
+            volumeSinceL: number;
+            /** Format: double */
+            effectL: number;
+            operator?: string | null;
         };
         /** @enum {string} */
         "Tms.Domain.NextCallSignal": "ShipmentLoaded" | "DocumentDeskCardRead" | "ExitGateCardRead";
@@ -9804,19 +10616,26 @@ export interface components {
             tankDeviationPercent: number;
             erpOnline: boolean;
         };
-        "__f__AnonymousType0_4_System.String_System.String_System.Collections.Generic.Dictionary_2_System.String_System.String__System.Boolean_": {
-            name?: string | null;
-            version?: string | null;
-            ports?: {
-                [key: string]: string | null;
-            } | null;
-            simulation: boolean;
+        "__f__AnonymousType0_1_System.Int32_": {
+            /** Format: int32 */
+            created: number;
         };
-        "__f__AnonymousType10_2_Tms.Domain.QueueSettings_System.Collections.Generic.IEnumerable_1___f__AnonymousType11_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType12_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String_____": {
+        "__f__AnonymousType10_5_System.Decimal_System.Nullable_1_System.Decimal__System.Decimal_System.Decimal_Tms.Domain.Rules.Deviation_": {
+            /** Format: double */
+            declaredL15: number;
+            /** Format: double */
+            declaredKg?: number | null;
+            /** Format: double */
+            allowedL15: number;
+            /** Format: double */
+            allowedPercent: number;
+            meter?: components["schemas"]["Tms.Domain.Rules.Deviation"] | null;
+        };
+        "__f__AnonymousType11_2_Tms.Domain.QueueSettings_System.Collections.Generic.IEnumerable_1___f__AnonymousType12_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType13_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String_____": {
             settings?: components["schemas"]["Tms.Domain.QueueSettings"] | null;
-            entries?: components["schemas"]["__f__AnonymousType11_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType12_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String___"][] | null;
+            entries?: components["schemas"]["__f__AnonymousType12_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType13_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String___"][] | null;
         };
-        "__f__AnonymousType11_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType12_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String___": {
+        "__f__AnonymousType12_7_Tms.Domain.QueueEntry_System.String_System.String_System.String_System.String_System.Int32_System.Collections.Generic.IEnumerable_1___f__AnonymousType13_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String___": {
             entry?: components["schemas"]["Tms.Domain.QueueEntry"] | null;
             shipmentNumber?: string | null;
             shipmentStatus?: string | null;
@@ -9824,9 +10643,9 @@ export interface components {
             bay?: string | null;
             /** Format: int32 */
             progress: number;
-            plan?: components["schemas"]["__f__AnonymousType12_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String_"][] | null;
+            plan?: components["schemas"]["__f__AnonymousType13_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String_"][] | null;
         };
-        "__f__AnonymousType12_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String_": {
+        "__f__AnonymousType13_7_System.Int32_System.Int32_System.Int32_System.String_System.Int32_System.Nullable_1_System.Decimal__System.String_": {
             /** Format: int32 */
             compartmentNo: number;
             /** Format: int32 */
@@ -9840,29 +10659,29 @@ export interface components {
             quantity?: number | null;
             status?: string | null;
         };
-        "__f__AnonymousType13_1_System.String_": {
+        "__f__AnonymousType14_1_System.String_": {
             message?: string | null;
         };
-        "__f__AnonymousType14_3_Tms.Domain.Arm_Tms.Application.ArmLiveStatus_Tms.Domain.MeterAuthorization_": {
+        "__f__AnonymousType15_3_Tms.Domain.Arm_Tms.Application.ArmLiveStatus_Tms.Domain.MeterAuthorization_": {
             arm?: components["schemas"]["Tms.Domain.Arm"] | null;
             live?: components["schemas"]["Tms.Application.ArmLiveStatus"] | null;
             authorization?: components["schemas"]["Tms.Domain.MeterAuthorization"] | null;
         };
-        "__f__AnonymousType15_5_Tms.Infrastructure.Simulation.SimulationSettings_System.Collections.Generic.IEnumerable_1_Tms.Infrastructure.Simulation.DeviceEvent__System.Collections.Generic.IEnumerable_1_Tms.Infrastructure.Simulation.ErpMessage__System.Collections.Generic.IEnumerable_1___f__AnonymousType16_4_System.Int32_System.String_System.String_System.String___System.Collections.Generic.IEnumerable_1___f__AnonymousType17_5_System.Int32_System.String_System.String_System.Decimal_System.Decimal___": {
+        "__f__AnonymousType16_5_Tms.Infrastructure.Simulation.SimulationSettings_System.Collections.Generic.IEnumerable_1_Tms.Infrastructure.Simulation.DeviceEvent__System.Collections.Generic.IEnumerable_1_Tms.Infrastructure.Simulation.ErpMessage__System.Collections.Generic.IEnumerable_1___f__AnonymousType17_4_System.Int32_System.String_System.String_System.String___System.Collections.Generic.IEnumerable_1___f__AnonymousType18_5_System.Int32_System.String_System.String_System.Decimal_System.Decimal___": {
             settings?: components["schemas"]["Tms.Infrastructure.Simulation.SimulationSettings"] | null;
             events?: components["schemas"]["Tms.Infrastructure.Simulation.DeviceEvent"][] | null;
             erpMessages?: components["schemas"]["Tms.Infrastructure.Simulation.ErpMessage"][] | null;
-            lights?: components["schemas"]["__f__AnonymousType16_4_System.Int32_System.String_System.String_System.String_"][] | null;
-            runs?: components["schemas"]["__f__AnonymousType17_5_System.Int32_System.String_System.String_System.Decimal_System.Decimal_"][] | null;
+            lights?: components["schemas"]["__f__AnonymousType17_4_System.Int32_System.String_System.String_System.String_"][] | null;
+            runs?: components["schemas"]["__f__AnonymousType18_5_System.Int32_System.String_System.String_System.Decimal_System.Decimal_"][] | null;
         };
-        "__f__AnonymousType16_4_System.Int32_System.String_System.String_System.String_": {
+        "__f__AnonymousType17_4_System.Int32_System.String_System.String_System.String_": {
             /** Format: int32 */
             bayId: number;
             bay?: string | null;
             entry?: string | null;
             exit?: string | null;
         };
-        "__f__AnonymousType17_5_System.Int32_System.String_System.String_System.Decimal_System.Decimal_": {
+        "__f__AnonymousType18_5_System.Int32_System.String_System.String_System.Decimal_System.Decimal_": {
             /** Format: int32 */
             armId: number;
             armName?: string | null;
@@ -9872,12 +10691,20 @@ export interface components {
             /** Format: double */
             loaded: number;
         };
-        "__f__AnonymousType1_3_System.String_System.String_System.String_": {
+        "__f__AnonymousType1_4_System.String_System.String_System.Collections.Generic.Dictionary_2_System.String_System.String__System.Boolean_": {
+            name?: string | null;
+            version?: string | null;
+            ports?: {
+                [key: string]: string | null;
+            } | null;
+            simulation: boolean;
+        };
+        "__f__AnonymousType2_3_System.String_System.String_System.String_": {
             method?: string | null;
             route?: string | null;
             permission?: string | null;
         };
-        "__f__AnonymousType2_10_System.Collections.Generic.List_1_Tms.Domain.Company__System.Collections.Generic.List_1_Tms.Domain.Material__System.Collections.Generic.List_1_Tms.Domain.Product__System.Collections.Generic.List_1_Tms.Domain.Person__System.Collections.Generic.List_1_Tms.Domain.TransportUnit__System.Collections.Generic.List_1_Tms.Domain.Vehicle__System.Collections.Generic.List_1_Tms.Domain.Consist__System.Collections.Generic.List_1_Tms.Domain.Tank__System.Collections.Generic.List_1_Tms.Domain.Bay__System.Collections.Generic.List_1_Tms.Domain.Arm__": {
+        "__f__AnonymousType3_10_System.Collections.Generic.List_1_Tms.Domain.Company__System.Collections.Generic.List_1_Tms.Domain.Material__System.Collections.Generic.List_1_Tms.Domain.Product__System.Collections.Generic.List_1_Tms.Domain.Person__System.Collections.Generic.List_1_Tms.Domain.TransportUnit__System.Collections.Generic.List_1_Tms.Domain.Vehicle__System.Collections.Generic.List_1_Tms.Domain.Consist__System.Collections.Generic.List_1_Tms.Domain.Tank__System.Collections.Generic.List_1_Tms.Domain.Bay__System.Collections.Generic.List_1_Tms.Domain.Arm__": {
             companies?: components["schemas"]["Tms.Domain.Company"][] | null;
             materials?: components["schemas"]["Tms.Domain.Material"][] | null;
             products?: components["schemas"]["Tms.Domain.Product"][] | null;
@@ -9889,7 +10716,7 @@ export interface components {
             bays?: components["schemas"]["Tms.Domain.Bay"][] | null;
             arms?: components["schemas"]["Tms.Domain.Arm"][] | null;
         };
-        "__f__AnonymousType3_12_System.Int32_System.Int32_System.Boolean_System.Boolean_System.Boolean_System.Boolean_System.Boolean_System.Boolean_System.Int32_System.Int32_System.Int32_System.String_": {
+        "__f__AnonymousType4_12_System.Int32_System.Int32_System.Boolean_System.Boolean_System.Boolean_System.Boolean_System.Boolean_System.Boolean_System.Int32_System.Int32_System.Int32_System.String_": {
             /** Format: int32 */
             minLength: number;
             /** Format: int32 */
@@ -9908,31 +10735,31 @@ export interface components {
             history: number;
             description?: string | null;
         };
-        "__f__AnonymousType5_2_System.String_System.String_": {
+        "__f__AnonymousType6_2_System.String_System.String_": {
             key?: string | null;
             description?: string | null;
         };
-        "__f__AnonymousType6_4_Tms.Domain.Shipment_System.String_System.String_System.String_": {
+        "__f__AnonymousType7_4_Tms.Domain.Shipment_System.String_System.String_System.String_": {
             shipment?: components["schemas"]["Tms.Domain.Shipment"] | null;
             registration?: string | null;
             driver?: string | null;
             carrier?: string | null;
         };
-        "__f__AnonymousType7_11_Tms.Domain.Shipment_System.String_System.String_System.String_System.Collections.Generic.List_1_Tms.Domain.Transaction__System.Collections.Generic.IEnumerable_1___f__AnonymousType8_5_System.Int32_Tms.Domain.DocumentType_System.String_System.DateTime_System.Boolean_____f__AnonymousType9_5_System.Decimal_System.Nullable_1_System.Decimal__System.Decimal_System.Decimal_Tms.Domain.Rules.Deviation__Tms.Domain.QueueEntry_System.Collections.Generic.List_1_Tms.Domain.ErpPosting__System.Nullable_1_System.Decimal__System.Collections.Generic.List_1_Tms.Domain.LogEntry__": {
+        "__f__AnonymousType8_11_Tms.Domain.Shipment_System.String_System.String_System.String_System.Collections.Generic.List_1_Tms.Domain.Transaction__System.Collections.Generic.IEnumerable_1___f__AnonymousType9_5_System.Int32_Tms.Domain.DocumentType_System.String_System.DateTime_System.Boolean_____f__AnonymousType10_5_System.Decimal_System.Nullable_1_System.Decimal__System.Decimal_System.Decimal_Tms.Domain.Rules.Deviation__Tms.Domain.QueueEntry_System.Collections.Generic.List_1_Tms.Domain.ErpPosting__System.Nullable_1_System.Decimal__System.Collections.Generic.List_1_Tms.Domain.LogEntry__": {
             shipment?: components["schemas"]["Tms.Domain.Shipment"] | null;
             registration?: string | null;
             driver?: string | null;
             carrier?: string | null;
             transactions?: components["schemas"]["Tms.Domain.Transaction"][] | null;
-            documents?: components["schemas"]["__f__AnonymousType8_5_System.Int32_Tms.Domain.DocumentType_System.String_System.DateTime_System.Boolean_"][] | null;
-            comparison?: components["schemas"]["__f__AnonymousType9_5_System.Decimal_System.Nullable_1_System.Decimal__System.Decimal_System.Decimal_Tms.Domain.Rules.Deviation_"] | null;
+            documents?: components["schemas"]["__f__AnonymousType9_5_System.Int32_Tms.Domain.DocumentType_System.String_System.DateTime_System.Boolean_"][] | null;
+            comparison?: components["schemas"]["__f__AnonymousType10_5_System.Decimal_System.Nullable_1_System.Decimal__System.Decimal_System.Decimal_Tms.Domain.Rules.Deviation_"] | null;
             queue?: components["schemas"]["Tms.Domain.QueueEntry"] | null;
             erp?: components["schemas"]["Tms.Domain.ErpPosting"][] | null;
             /** Format: double */
             controlQuantityL?: number | null;
             log?: components["schemas"]["Tms.Domain.LogEntry"][] | null;
         };
-        "__f__AnonymousType8_5_System.Int32_Tms.Domain.DocumentType_System.String_System.DateTime_System.Boolean_": {
+        "__f__AnonymousType9_5_System.Int32_Tms.Domain.DocumentType_System.String_System.DateTime_System.Boolean_": {
             /** Format: int32 */
             id: number;
             type: components["schemas"]["Tms.Domain.DocumentType"];
@@ -9940,17 +10767,6 @@ export interface components {
             /** Format: date-time */
             createdUtc: string;
             printed: boolean;
-        };
-        "__f__AnonymousType9_5_System.Decimal_System.Nullable_1_System.Decimal__System.Decimal_System.Decimal_Tms.Domain.Rules.Deviation_": {
-            /** Format: double */
-            declaredL15: number;
-            /** Format: double */
-            declaredKg?: number | null;
-            /** Format: double */
-            allowedL15: number;
-            /** Format: double */
-            allowedPercent: number;
-            meter?: components["schemas"]["Tms.Domain.Rules.Deviation"] | null;
         };
     };
     responses: never;

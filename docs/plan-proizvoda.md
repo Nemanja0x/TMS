@@ -29,11 +29,14 @@ Pravila koja važe za svaki krug:
 
 Ostaje za krug 4: slanje izdatog obračuna u ERP. Migracije iz krugova 1 i 2 nisu isprobane nad PostgreSQL bazom.
 
-## Krug 3: gubici i bilans
+## Krug 3: gubici i bilans (urađeno)
 
 - dnevni bilans po rezervoaru i robi, sa upozorenjem kada razlika pređe granicu
 - objašnjenje razlike: temperatura, merilo, prenos, neproknjiženo, isparenje
 - praćenje merila: faktori, baždarenja, upozorenje pre isteka
+- šta razlika prati kroz dane: promet nekog merila, prijem, temperaturu ili prosto vreme (curenje)
+
+Dnevni bilans je proveren samo nad izmišljenim podacima. Koeficijent širenja služi analizi, a ne obračunu robe.
 
 ## Krug 4: veze i obaveštenja
 

@@ -157,8 +157,8 @@ public static class SimulationBootstrap
             store.Add(new LogEntry { AtUtc = DateTime.UtcNow, Category = LogCategory.System, ShipmentId = shipment.Id, Message = $"Servis je ponovo pokrenut tokom točenja {auth.Reference}; odobrenje je zatvoreno bez mernog listića." });
         }
         if (!freshSeed) return;
-        // Dve namerne razlike između izmerenog i knjiženog stanja, da poravnanje ima šta da pokaže.
-        foreach (var (name, delta) in new[] { ("T1", -350m), ("T6", 120m) })
+        // Namerne razlike između izmerenog i knjiženog stanja, da poravnanje ima šta da pokaže.
+        foreach (var (name, delta) in new[] { ("T1", -350m), ("T2", -1190m), ("T6", 120m) })
             if (store.Set<Tank>().FirstOrDefault(t => t.Name == name) is { } t) plant.TankVolumes[t.Id] += delta;
     }
 }

@@ -89,6 +89,10 @@ public class TmsDbContext : DbContext
         Map<ServiceContract>("service_contracts", e => { e.OwnsMany(x => x.Prices, o => { o.ToJson(); o.OwnsMany(p => p.Tiers); }); e.HasIndex(x => x.CustomerId); });
         Map<ServiceStatement>("service_statements", e => { e.OwnsMany(x => x.Lines, o => o.ToJson()); e.OwnsMany(x => x.Details, o => o.ToJson()); e.HasIndex(x => new { x.CustomerId, x.PeriodFrom }); });
         Map<LoadRequest>("load_requests", e => { e.HasIndex(x => x.CompanyId); e.HasIndex(x => x.Status); });
+        Map<Meter>("meters", e => e.HasIndex(x => x.ArmId));
+        Map<MeterCalibration>("meter_calibrations", e => { e.OwnsMany(x => x.Runs, o => o.ToJson()); e.HasIndex(x => new { x.MeterId, x.AtUtc }); });
+        Map<BalanceRule>("balance_rules");
+        Map<DailyBalance>("daily_balances", e => { e.OwnsMany(x => x.Parts, o => o.ToJson()); e.HasIndex(x => new { x.TankId, x.Day }).IsUnique(); e.HasIndex(x => x.Status); });
         Map<Appointment>("appointments", e => { e.HasIndex(x => x.StartUtc); e.HasIndex(x => x.ShipmentId); });
     }
 

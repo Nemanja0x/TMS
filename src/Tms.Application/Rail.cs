@@ -19,10 +19,10 @@ public class RailService
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IPresetController _controller; private readonly ITankGauging _gauging;
     private readonly IRailScale _scale; private readonly ShipmentService _shipments; private readonly StockService _stock; private readonly DocumentService _documents; private readonly ErpOutbox _erp;
     private readonly OrderService _orders; private readonly ISimulationHooks _hooks; private readonly TmsOptions _options; private readonly TankHistoryService _history;
-    private readonly QualityService _quality; private readonly LiftingService _lifting; private readonly OwnershipService _ownership;
+    private readonly QualityService _quality; private readonly LiftingService _lifting; private readonly OwnershipService _ownership; private readonly MeterService _meters;
     public RailService(ITmsStore store, Journal journal, Directory dir, IPresetController controller, ITankGauging gauging, IRailScale scale, ShipmentService shipments, StockService stock,
-        DocumentService documents, ErpOutbox erp, OrderService orders, ISimulationHooks hooks, IOptions<TmsOptions> options, TankHistoryService history, QualityService quality, LiftingService lifting, OwnershipService ownership)
-    { _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _scale = scale; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _orders = orders; _hooks = hooks; _options = options.Value; _history = history; _quality = quality; _lifting = lifting; _ownership = ownership; }
+        DocumentService documents, ErpOutbox erp, OrderService orders, ISimulationHooks hooks, IOptions<TmsOptions> options, TankHistoryService history, QualityService quality, LiftingService lifting, OwnershipService ownership, MeterService meters)
+    { _meters = meters; _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _scale = scale; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _orders = orders; _hooks = hooks; _options = options.Value; _history = history; _quality = quality; _lifting = lifting; _ownership = ownership; }
 
     private static TankMeasurement M(TankReading r) => new() { AtUtc = r.AtUtc, LevelMm = r.LevelMm, TemperatureC = r.TemperatureC, Density15 = r.Density15, VolumeL = r.VolumeL };
     private Shipment Rail(int id)
@@ -121,6 +121,7 @@ public class RailService
         if (_store.Get<Bay>(arm.BayId).Kind != BayKind.RailLoading) throw new TmsException($"{arm.Name} nije utovarna ruka vagon pretakališta.");
         var product = _store.Get<Product>(seg.ProductId!.Value);
         if (arm.ProductId != product.Id || !arm.Active || !arm.RecipeActive || !arm.ControllerActive) throw TmsException.Conflict($"Ruka {arm.Name} trenutno ne može da toči {product.Name}.");
+        _meters.EnsureUsable(arm);
         if (_store.Set<MeterAuthorization>().Any(a => a.Open && a.ArmId == arm.Id)) throw TmsException.Conflict($"Merna grupa {arm.Name} je zauzeta; vagoni se toče jedan po jedan.");
         if (s.Status == ShipmentStatus.Created) _lifting.Ensure(s.Id);
         var shares = new List<TankShare>();
@@ -166,6 +167,7 @@ public class RailService
         var arm = _store.Get<Arm>(armId);
         if (_store.Get<Bay>(arm.BayId).Kind != BayKind.RailUnloading) throw new TmsException($"{arm.Name} nije merna grupa za istovar vagona.");
         if (arm.MaterialId is not null && arm.MaterialId != control.MaterialId) throw TmsException.Conflict($"Merna grupa {arm.Name} nije predviđena za ovu robu.");
+        _meters.EnsureUsable(arm);
         var open = _store.Set<MeterAuthorization>().Where(a => a.Open).ToList();
         if (open.Any(a => a.ArmId == arm.Id)) throw TmsException.Conflict($"Merna grupa {arm.Name} je zauzeta.");
         if (open.Any(a => a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id)) throw TmsException.Conflict($"U rezervoar {tank.Name} je već u toku drugi prijem.");

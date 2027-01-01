@@ -32,6 +32,8 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     label: t('Roba'),
     items: [
       { label: t('Zalihe i poravnanje'), to: '/zalihe' },
+      { label: t('Dnevni bilans'), to: '/bilans' },
+      { label: t('Merila'), to: '/merila' },
       { label: t('Roba po vlasniku'), to: '/vlasnici' },
       { label: t('Kvalitet robe'), to: '/kvalitet' },
       { label: t('Porudžbine'), to: '/porudzbine' },

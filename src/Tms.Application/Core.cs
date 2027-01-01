@@ -24,7 +24,8 @@ public static class StoreExtensions
 
 public static class Names
 {
-    public static string Of<T>() => typeof(T).Name switch
+    public static string Of<T>() => Of(typeof(T).Name);
+    public static string Of(string type) => type switch
     {
         nameof(Company) => "Kompanija", nameof(Material) => "Materijal", nameof(Product) => "Proizvod", nameof(Person) => "Osoba",
         nameof(TransportUnit) => "Transportna jedinica", nameof(Vehicle) => "Vozilo", nameof(Tank) => "Rezervoar", nameof(Bay) => "Ostrvo",
@@ -33,7 +34,8 @@ public static class Names
         nameof(QualitySpec) => "Zahtev kvaliteta", nameof(QualityTest) => "Ispitivanje", nameof(Attachment) => "Fajl", nameof(Quota) => "Kvota", nameof(CreditAccount) => "Kreditni račun",
         nameof(SlotSchedule) => "Raspored termina", nameof(Appointment) => "Termin", nameof(TerminalSettings) => "Podešavanja terminala",
         nameof(OwnershipTransfer) => "Prenos vlasništva", nameof(ServiceContract) => "Ugovor", nameof(ServiceStatement) => "Obračun", nameof(LoadRequest) => "Zahtev za utovar",
-        _ => typeof(T).Name
+        nameof(Meter) => "Merilo", nameof(MeterCalibration) => "Baždarenje", nameof(BalanceRule) => "Pravilo bilansa", nameof(DailyBalance) => "Dnevni bilans",
+        _ => type
     };
 }
 
@@ -80,7 +82,7 @@ public class Directory
     }
     private static string Normalize(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
     public string Name<T>(int? id) where T : Entity => _store.Find<T>(id) switch
-    {
+    { Meter m => m.Name,
         Company c => c.Name, Material m => m.Name, Product p => p.Name, Tank t => t.Name, Arm a => a.Name, Bay b => b.Name,
         Person p => p.FullName, null => "-", var e => $"#{e.Id}"
     };

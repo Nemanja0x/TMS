@@ -61,6 +61,21 @@ public static class DemoTerminal
             new() { Service = ServiceKind.Throughput, Price = 6.5m, Tiers = new() { new() { From = 500, Price = 5.8m } } }, new() { Service = ServiceKind.Receipt, Price = 2.2m }, new() { Service = ServiceKind.Storage, Price = 0.12m },
             new() { Service = ServiceKind.AdditiveDosing, Price = 0.9m }, new() { Service = ServiceKind.AdditiveSupply, Price = 4.5m }, new() { Service = ServiceKind.Waiting, Price = 45, Allowance = 2 }, new() { Service = ServiceKind.MonthlyFee, Price = 750 }
         } });
+        // Merila: sva imaju baždarenje, jednom rok uskoro ističe, a jednom je prošao.
+        var meters = sp.GetRequiredService<MeterService>(); meters.CreateFromArms();
+        foreach (var (m, i) in store.Set<Meter>().OrderBy(m => m.Id).ToList().Select((m, i) => (m, i)))
+            meters.Calibrate(m.Id, new CalibrationInput(CalibrationKind.Proving, now.AddDays(i switch { 0 => -345, 1 => -380, _ => -30 - i * 9 }), new[] { 0.9990m, 0.9993m, 0.9992m }.Select((x, n) => new CalibrationRun { IndicatedL = 2000, ReferenceL = Math.Round(2000 * (x + i % 5 * 0.0004m), 1), FlowLpm = 1800, TemperatureC = 16 + n }).ToList(),
+                null, null, $"{X("UB", "CAL")}-{2000 + i}", X("Ovlašćena laboratorija (primer)", "Approved laboratory (example)"), null));
+
+        // Rezervoar T2 miruje, a svakog dana ostane oko 85 L manje: bilans mora sam da primeti da gubitak ide sa vremenom, a ne sa prometom.
+        var balances = sp.GetRequiredService<BalanceService>(); var t2 = T("T2"); var today = DateOnly.FromDateTime(terminal.ToLocal(now)); var level = 900_000m;
+        balances.Save(new BalanceRule { TankId = t2.Id, AllowanceL = 60, Note = X("Rezervoar miruje, pa je granica uža.", "The tank is idle, so the limit is tighter.") });
+        for (var d = 14; d >= 0; d--)
+        {
+            store.Add(new TankSnapshot { TankId = t2.Id, AtUtc = terminal.ToUtc(today.AddDays(-d).ToDateTime(TimeOnly.MinValue)), LevelMm = Math.Round(level / t2.CapacityL * 12000m, 0), TemperatureC = 16m + d % 3 * 0.4m, Density15 = 835, VolumeL = level, BookedL = 900_000 });
+            level -= 85 + (d % 4 - 1.5m) * 8;
+        }
+        for (var d = 14; d >= 1; d--) balances.Close(today.AddDays(-d));
         store.Add(new LoadRequest { Number = "ZU-000001", CompanyId = C("2002").Id, ProductId = product["ED"].Id, Quantity = 24_000, WantedDay = DateOnly.FromDateTime(terminal.ToLocal(now)).AddDays(2), FromOwnStock = true, Reference = "PO-4471", DeliveryAddress = X("Industrijska zona bb", "7 Industrial Estate"), CreatedUtc = now, CreatedBy = X("Portal", "Portal") });
     }
 }

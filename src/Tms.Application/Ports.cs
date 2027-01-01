@@ -156,4 +156,6 @@ public class TmsOptions
     public int TankSnapshotIntervalMinutes { get; set; } = 15;
     /// <summary>Koliko dana se čuvaju periodična merenja rezervoara; 0 = trajno. Merenja uz operacije i ručna se ne brišu.</summary>
     public int TankSnapshotRetentionDays { get; set; } = 0;
+    /// <summary>Merač daje zapreminu na temperaturi robe, a ne na 15 °C; tada je dnevni bilans svodi sam, približno, samo za potrebe analize.</summary>
+    public bool TankVolumeObserved { get; set; } = false;
 }

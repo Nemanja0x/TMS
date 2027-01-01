@@ -11,10 +11,10 @@ public class LoadingService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IPresetController _controller;
     private readonly IFieldDevices _devices; private readonly QueueService _queue; private readonly ShipmentService _shipments; private readonly StockService _stock;
-    private readonly DocumentService _documents; private readonly TmsOptions _options; private readonly QualityService _quality; private readonly OwnershipService _ownership;
+    private readonly DocumentService _documents; private readonly TmsOptions _options; private readonly QualityService _quality; private readonly OwnershipService _ownership; private readonly MeterService _meters;
     public LoadingService(ITmsStore store, Journal journal, Directory dir, IPresetController controller, IFieldDevices devices, QueueService queue,
-        ShipmentService shipments, StockService stock, DocumentService documents, IOptions<TmsOptions> options, QualityService quality, OwnershipService ownership)
-    { _store = store; _journal = journal; _dir = dir; _controller = controller; _devices = devices; _queue = queue; _shipments = shipments; _stock = stock; _documents = documents; _options = options.Value; _quality = quality; _ownership = ownership; }
+        ShipmentService shipments, StockService stock, DocumentService documents, IOptions<TmsOptions> options, QualityService quality, OwnershipService ownership, MeterService meters)
+    { _meters = meters; _store = store; _journal = journal; _dir = dir; _controller = controller; _devices = devices; _queue = queue; _shipments = shipments; _stock = stock; _documents = documents; _options = options.Value; _quality = quality; _ownership = ownership; }
 
     /// <summary>Vozač na računaru protoka bira komoru; TMS proverava uslove i odobrava točenje.</summary>
     public async Task<MeterAuthorization> StartAsync(int bayId, int compartmentNo, int? shipmentId, CancellationToken ct = default)
@@ -34,6 +34,7 @@ public class LoadingService
         if (_store.Set<MeterAuthorization>().Any(a => a.Open && a.ArmId == arm.Id)) throw TmsException.Conflict($"Utakačka ruka {arm.Name} je zauzeta.");
         var product = _store.Get<Product>(seg.ProductId!.Value);
         if (arm.ProductId != product.Id || !arm.Active || !arm.RecipeActive || !arm.ControllerActive) throw TmsException.Conflict($"Utakačka ruka {arm.Name} trenutno ne može da toči {product.Name}.");
+        _meters.EnsureUsable(arm);
 
         // Dodela rezervoara je obavezna za svaku komponentu; roba u rezervoaru mora biti ista kao komponenta.
         var shares = new List<TankShare>();
@@ -146,10 +147,10 @@ public class ReceiptService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IPresetController _controller;
     private readonly ITankGauging _gauging; private readonly ShipmentService _shipments; private readonly StockService _stock; private readonly DocumentService _documents;
-    private readonly ErpOutbox _erp; private readonly QueueService _queue; private readonly OrderService _orders; private readonly TmsOptions _options; private readonly TankHistoryService _history;
+    private readonly ErpOutbox _erp; private readonly QueueService _queue; private readonly OrderService _orders; private readonly TmsOptions _options; private readonly TankHistoryService _history; private readonly MeterService _meters;
     public ReceiptService(ITmsStore store, Journal journal, Directory dir, IPresetController controller, ITankGauging gauging, ShipmentService shipments, StockService stock,
-        DocumentService documents, ErpOutbox erp, QueueService queue, OrderService orders, IOptions<TmsOptions> options, TankHistoryService history)
-    { _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _queue = queue; _orders = orders; _options = options.Value; _history = history; }
+        DocumentService documents, ErpOutbox erp, QueueService queue, OrderService orders, IOptions<TmsOptions> options, TankHistoryService history, MeterService meters)
+    { _meters = meters; _store = store; _journal = journal; _dir = dir; _controller = controller; _gauging = gauging; _shipments = shipments; _stock = stock; _documents = documents; _erp = erp; _queue = queue; _orders = orders; _options = options.Value; _history = history; }
 
     private static TankMeasurement ToMeasurement(TankReading r) => new() { AtUtc = r.AtUtc, LevelMm = r.LevelMm, TemperatureC = r.TemperatureC, Density15 = r.Density15, VolumeL = r.VolumeL };
 
@@ -170,6 +171,7 @@ public class ReceiptService
         var arm = _store.Get<Arm>(armId);
         if (_store.Get<Bay>(arm.BayId).Kind != BayKind.TruckUnloading) throw new TmsException($"{arm.Name} nije istovarno mesto.");
         if (arm.MaterialId is not null && arm.MaterialId != seg.MaterialId) throw TmsException.Conflict($"Istovarno mesto {arm.Name} nije predviđeno za ovu robu.");
+        _meters.EnsureUsable(arm);
         var open = _store.Set<MeterAuthorization>().Where(a => a.Open).ToList();
         if (open.Any(a => a.ArmId == arm.Id)) throw TmsException.Conflict($"Istovarno mesto {arm.Name} je zauzeto.");
         if (open.Any(a => a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id)) throw TmsException.Conflict($"U rezervoar {tank.Name} je već u toku drugi prijem.");
@@ -326,9 +328,9 @@ public class ReceiptService
 public class FieldEventService : IFieldEvents
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IFieldDevices _devices;
-    private readonly QueueService _queue; private readonly LoadingService _loading; private readonly ReceiptService _receipts; private readonly ShipmentService _shipments; private readonly DocumentService _documents; private readonly RailService _rail; private readonly ErpOutbox _erp; private readonly TankHistoryService _tankHistory; private readonly SignInLog _signIns;
-    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents, RailService rail, ErpOutbox erp, TankHistoryService tankHistory, SignInLog signIns)
-    { _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; _rail = rail; _erp = erp; _tankHistory = tankHistory; _signIns = signIns; }
+    private readonly QueueService _queue; private readonly LoadingService _loading; private readonly ReceiptService _receipts; private readonly ShipmentService _shipments; private readonly DocumentService _documents; private readonly RailService _rail; private readonly ErpOutbox _erp; private readonly TankHistoryService _tankHistory; private readonly SignInLog _signIns; private readonly BalanceService _balances;
+    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents, RailService rail, ErpOutbox erp, TankHistoryService tankHistory, SignInLog signIns, BalanceService balances)
+    { _balances = balances; _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; _rail = rail; _erp = erp; _tankHistory = tankHistory; _signIns = signIns; }
 
     public async Task OnMeterTicketAsync(MeterTicket ticket, CancellationToken ct = default)
     {
@@ -340,7 +342,7 @@ public class FieldEventService : IFieldEvents
         else await _receipts.CompleteAsync(auth, ticket, ct);
     }
 
-    public async Task OnTickAsync(CancellationToken ct = default) { await _queue.TickAsync(ct); await _erp.SendPendingAsync(ct); await _tankHistory.TickAsync(ct); _signIns.Tick(); }
+    public async Task OnTickAsync(CancellationToken ct = default) { await _queue.TickAsync(ct); await _erp.SendPendingAsync(ct); await _tankHistory.TickAsync(ct); _balances.Tick(); _signIns.Tick(); }
 
     /// <summary>LPR kamera na ulaznoj rampi očitala registraciju.</summary>
     public Task<string> OnPlateReadAsync(string registration, CancellationToken ct = default)

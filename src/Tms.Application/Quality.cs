@@ -159,6 +159,7 @@ public class AttachmentService
             case nameof(Tank): _store.Get<Tank>(entityId); break;
             case nameof(Sublot): _store.Get<Sublot>(entityId); break;
             case nameof(QualityTest): _store.Get<QualityTest>(entityId); break;
+            case nameof(MeterCalibration): _store.Get<MeterCalibration>(entityId); break;
             case nameof(Material): _store.Get<Material>(entityId); break;
             case nameof(Shipment): _store.Get<Shipment>(entityId); break;
             default: throw new TmsException("Uz ovu vrstu zapisa se ne prilažu fajlovi.");

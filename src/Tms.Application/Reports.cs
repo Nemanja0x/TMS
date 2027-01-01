@@ -32,6 +32,8 @@ public class ReportService
         new("adjustments", "Gubici i dobici", "Knjiženja poravnanja zaliha po rezervoaru.", true),
         new("stock", "Stanje zaliha", "Trenutno knjiženo stanje po vlasniku, materijalu i rezervoaru.", false),
         new("owners", "Promet po vlasniku", "Početno stanje, prijem, otprema, prenosi, poravnanja i završno stanje svakog vlasnika po materijalu.", true),
+        new("balance", "Dnevni bilans", "Zaključeni dani po rezervoaru: početno stanje, promet, završno stanje, razlika i dozvoljena razlika.", true),
+        new("calibrations", "Baždarenja merila", "Baždarenja u periodu: zatečena greška, faktori, količina od prethodnog baždarenja i uticaj greške na nju.", true),
         new("quotas", "Iskorišćenost kvota", "Utovareno, rezervisano i preostalo po kvoti u tekućem periodu.", false),
     };
 
@@ -46,7 +48,7 @@ public class ReportService
         {
             "loads" => Loads(from, to, f), "by-product" => ByProduct(from, to, f), "by-customer" => ByCustomer(from, to, f), "by-arm" => ByArm(from, to, f), "by-tank" => ByTank(from, to, f, false), "additives" => ByTank(from, to, f, true),
             "receipts" => Receipts(from, to), "planned" => Planned(f), "cancelled" => Cancelled(from, to), "turnaround" => Turnaround(from, to), "overrides" => Overrides(from, to), "adjustments" => Adjustments(from, to),
-            "stock" => Stock(), "owners" => Owners(from, to), _ => Quotas()
+            "stock" => Stock(), "owners" => Owners(from, to), "balance" => Balance(f), "calibrations" => Calibrations(from, to), _ => Quotas()
         };
         List<object?>? totals = null;
         if (rows.Count > 0 && columns.Any(c => c.Total))
@@ -197,6 +199,14 @@ public class ReportService
                 return new List<object?> { _dir.Name<Company>(g.Key.OwnerId), _dir.Name<Material>(g.Key.MaterialId), tank?.Name, g.Count(), R(booked, 3), tank?.CapacityL, tank is { CapacityL: > 0 } ? R(booked / tank.CapacityL * 100m) : null, (int)(now - g.Min(s => s.CreatedUtc)).TotalDays };
             }).OrderBy(r => r[0]).ThenBy(r => r[1]).ThenBy(r => r[2]).ToList());
     }
+
+    private (List<ReportColumn>, List<List<object?>>) Balance(ReportFilter f) => (new() { D("Dan"), T("Rezervoar"), T("Materijal"), N("Početno stanje L15", false), N("Ulaz L15"), N("Izlaz L15"), N("Završno stanje L15", false), N("Razlika L15"), N("Dozvoljeno L15", false), T("Status"), T("Napomena") },
+        _store.Set<DailyBalance>().Where(b => b.Day >= f.From && b.Day <= f.To).ToList().OrderBy(b => b.Day).ThenBy(b => b.TankId).Select(b => new List<object?> { b.Day.ToDateTime(TimeOnly.MinValue), _dir.Name<Tank>(b.TankId), _dir.Name<Material>(b.MaterialId),
+            b.OpeningL, b.Receipts + b.Returns + b.TransferIn, b.Dispatches + b.TransferOut, b.ClosingL, b.Difference, b.Allowed, b.Status switch { BalanceStatus.Ok => "U granicama", BalanceStatus.Exceeded => "Preko granice", BalanceStatus.Reviewed => "Pregledano", _ => "Nema merenja" }, b.ReviewNote }).ToList());
+
+    private (List<ReportColumn>, List<List<object?>>) Calibrations(DateTime from, DateTime to) => (new() { D("Vreme"), T("Merilo"), T("Uverenje"), T("Ishod"), N("Zatečena greška %", false), N("Rasipanje %", false), N("Faktor pre", false), N("Faktor posle", false), N("Količina od prethodnog L15"), N("Uticaj greške L15"), D("Važi do") },
+        _store.Set<MeterCalibration>().Where(c => c.AtUtc >= from && c.AtUtc < to).OrderBy(c => c.AtUtc).ToList().Select(c => new List<object?> { Local(c.AtUtc), _dir.Name<Meter>(c.MeterId), c.CertificateNumber, c.Passed ? "Ispravno" : "Neispravno", c.ErrorPercent, c.SpreadPercent, c.FactorBefore, c.FactorAfter,
+            R(c.VolumeSinceL), c.EffectL, c.ValidUntil?.ToDateTime(TimeOnly.MinValue) }).ToList());
 
     private (List<ReportColumn>, List<List<object?>>) Quotas() => (new() { T("Kupac"), T("Proizvod"), D("Od"), D("Do"), N("Kvota L15", false), N("Utovareno L15"), N("Rezervisano L15"), N("Preostalo L15", false), N("Iskorišćeno %", false) },
         _lifting.QuotaOverview().Where(u => u.Quota.Active).Select(u => new List<object?> { u.Customer, u.Product ?? "Svi proizvodi", Local(u.FromUtc), Local(u.ToUtc), u.Quota.QuantityL15, R(u.LoadedL15), R(u.ReservedL15), R(u.RemainingL15), R((u.LoadedL15 + u.ReservedL15) / u.Quota.QuantityL15 * 100m) }).ToList());
