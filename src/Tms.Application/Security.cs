@@ -12,7 +12,7 @@ public static class Permissions
     public const string MasterEdit = "master.edit", OrdersEdit = "orders.edit", ShipmentsEdit = "shipments.edit", ShipmentsStatus = "shipments.status",
         ManualTransaction = "transactions.manual", QueueManage = "queue.manage", LoadingOperate = "loading.operate", ReceiptsOperate = "receipts.operate",
         Override = "override", StockManage = "stock.manage", Devices = "devices", Kiosk = "kiosk", Erp = "erp", UsersManage = "users.manage", Simulator = "simulator",
-        QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage", BillingManage = "billing.manage", NotificationsManage = "notifications.manage", BulkOperate = "bulk.operate", ComplianceManage = "compliance.manage", NodeManage = "node.manage", CenterNode = "center.node", Assistant = "assistant.use";
+        QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage", BillingManage = "billing.manage", NotificationsManage = "notifications.manage", BulkOperate = "bulk.operate", EquipmentManage = "equipment.manage", ComplianceManage = "compliance.manage", NodeManage = "node.manage", CenterNode = "center.node", Assistant = "assistant.use";
 
     public static readonly IReadOnlyList<(string Key, string Description)> All = new[]
     {
@@ -27,6 +27,7 @@ public static class Permissions
         (BillingManage, "Ugovori, cene usluga i obračuni"),
         (NotificationsManage, "Obaveštenja, štampači i neuspela slanja"),
         (BulkOperate, "Pristan i cevovod: najave, pretovar, kontrolna lista i vreme stajanja"),
+        (EquipmentManage, "Uređaji: veza, opis signala i puštanje u rad"),
         (ComplianceManage, "Propisi: akciza, poreklo biogoriva, dozvole i obuke"),
         (NodeManage, "Rad bez prekida: predaja posla rezervnom serveru"), (CenterNode, "Terminal: javljanje centru (samo za ključ terminala)"),
         (Assistant, "AI pomoćnik: pitanja, čitanje papira, predlozi i primopredaja smene")

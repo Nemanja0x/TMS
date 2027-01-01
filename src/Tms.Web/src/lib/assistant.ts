@@ -16,6 +16,7 @@ export const PROPOSAL: Record<AiProposal['kind'], string> = {
   BlockUnit: t('Blokada vozila'),
   QueueOrder: t('Redosled poziva'),
   LossReview: t('Pregled razlike'),
+  DevicePoints: t('Opis signala uređaja'),
 }
 export const DECISION: Record<AiProposal['status'], [string, Tone]> = { Open: [t('čeka odluku'), 'warn'], Accepted: [t('prihvaćen'), 'ok'], Rejected: [t('odbijen'), 'bad'], Expired: [t('istekao'), ''] }
 export const READING: [AiKind, string][] = [

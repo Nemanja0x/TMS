@@ -33,6 +33,7 @@ import { ExcisePage } from './pages/compliance/ExcisePage'
 import { AssistantPage } from './pages/assistant/AssistantPage'
 import { ContinuityPage } from './pages/continuity/ContinuityPage'
 import { MarinePage } from './pages/marine/MarinePage'
+import { DevicesPage } from './pages/devices/DevicesPage'
 import { MetersPage } from './pages/meters/MetersPage'
 import { NotificationsPage } from './pages/notifications/NotificationsPage'
 import { ImportPage } from './pages/import/ImportPage'
@@ -78,6 +79,7 @@ export function App() {
             <Route path="zahtevi" element={<RequestsPage />} />
             {can('billing.manage') && <Route path="obracun" element={<BillingPage />} />}
             <Route path="bilans" element={<BalancePage />} />
+            <Route path="uredjaji" element={<DevicesPage />} />
             <Route path="merila" element={<MetersPage />} />
             <Route path="pristan" element={<MarinePage />} />
             <Route path="cevovod" element={<PipelinePage />} />

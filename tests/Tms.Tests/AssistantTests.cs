@@ -64,7 +64,7 @@ public class AssistantTests
         var t = await Run(w, new(AiKind.Question, "Gde je Marko Petrović?")); DoesNotContain(m.Asked.Single().Tools, x => x.Name == "kredit"); DoesNotContain("Petrović", m.Asked[0].Text); True(m.Results[0].Error); False(m.Results[1].Error); DoesNotContain("Petrović", m.Results[1].Text); Contains($"Osoba-{person.Id}", m.Results[1].Text);
         Equal("Vozač je Marko Petrović.", t.Answer);
         // Spisak upita je namerno zaključan ovde: svaki nov upit neko mora svesno da doda, i to samo za čitanje.
-        Equal(new[] { "dnevnik", "dozvole", "izvestaj", "kredit", "merila", "nalozi", "paznja", "porudzbine", "red_cekanja", "rezervoari", "termini" }, w.Get<AssistantTools>().For(Permissions.All.Select(p => p.Key).ToList()).Select(x => x.Name).OrderBy(x => x, StringComparer.Ordinal));
+        Equal(new[] { "dnevnik", "dozvole", "izvestaj", "kredit", "merila", "nalozi", "paznja", "porudzbine", "red_cekanja", "rezervoari", "termini", "uredjaji" }, w.Get<AssistantTools>().For(Permissions.All.Select(p => p.Key).ToList()).Select(x => x.Name).OrderBy(x => x, StringComparer.Ordinal));
     }
 
     [Fact(DisplayName = "pomoćnik: svaki upit radi i bez podataka i sa njima, a pogrešan unos vraća objašnjenje")]

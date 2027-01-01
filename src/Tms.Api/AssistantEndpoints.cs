@@ -43,7 +43,7 @@ public static class AssistantEndpoints
         x.MapGet("/tasks", (AiKind? kind, int? take, AssistantService a, ITmsStore s, HttpContext ctx) => a.Tasks(kind, take ?? 30).Select(t => View(t, ctx, s, false)).ToList()).Need(Permissions.Assistant);
         x.MapGet("/tasks/{id:int}", (int id, AssistantService a, ITmsStore s, HttpContext ctx) => View(a.Task(id), ctx, s, true)).Need(Permissions.Assistant);
         x.MapPost("/tasks", (AiTaskInput r, AssistantService a, ITmsStore s, HttpContext ctx) => View(a.Create(r, Lang(ctx)), ctx, s, true)).Need(Permissions.Assistant);
-        x.MapPost("/files", async (AiKind kind, string fileName, HttpRequest request, AssistantService a, ITmsStore s, CancellationToken ct) => View(a.Create(new AiTaskInput(kind, null), Lang(request.HttpContext), fileName, await Body(request, ct)), request.HttpContext, s, true)).Accepts<byte[]>("application/octet-stream").Need(Permissions.Assistant);
+        x.MapPost("/files", async (AiKind kind, string fileName, int? subjectId, HttpRequest request, AssistantService a, ITmsStore s, CancellationToken ct) => View(a.Create(new AiTaskInput(kind, null, SubjectId: subjectId), Lang(request.HttpContext), fileName, await Body(request, ct)), request.HttpContext, s, true)).Accepts<byte[]>("application/octet-stream").Need(Permissions.Assistant);
         x.MapGet("/tasks/{id:int}/file", (int id, AssistantService a, HttpContext ctx) => Content(a.File(id), ctx)).Need(Permissions.Assistant);
 
         x.MapGet("/proposals", (AiProposalStatus? status, int? taskId, int? take, ProposalService p, ITmsStore s, HttpContext ctx) => p.List(status, taskId, take ?? 100).Select(y => Proposal(y, ctx, s, p)).ToList()).Need(Permissions.Assistant);

@@ -29,7 +29,7 @@ Priključci se prebacuju jedan po jedan (`Integration` u `appsettings.Production
 
 Razuman redosled za puštanje u rad: prvo `TankGauging` (samo čitanje, ništa se ne pokreće), pa `RailScale`, pa `FieldDevices`, na kraju `PresetController`.
 
-Bez adrese servera (`EndpointUrl`) servis se ne pokreće i u dnevniku piše zašto. Server koji nije dostupan **ne** sprečava pokretanje: servis radi, a veza se uspostavlja kada se server pojavi.
+Bez adrese servera (`EndpointUrl`) servis se ne pokreće i u dnevniku piše zašto, osim ako na strani Uređaji postoji bar jedan uređaj povezan neposredno (`docs/oprema.md`). Server koji nije dostupan **ne** sprečava pokretanje: servis radi, a veza se uspostavlja kada se server pojavi.
 
 ## Podešavanja (`Integration:OpcUa`)
 

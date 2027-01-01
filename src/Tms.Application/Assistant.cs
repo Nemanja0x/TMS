@@ -37,9 +37,9 @@ public sealed class NameMask
 public class AssistantService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly IOperatorContext _op; private readonly Directory _dir; private readonly TerminalService _terminal; private readonly AssistantTools _tools; private readonly AttentionService _attention;
-    private readonly ReadingMapper _map; private readonly RuleReader _rules; private readonly IAssistantModel _model; private readonly AssistantOptions _options; private readonly AssistantSignal _signal; private readonly BalanceService _balance; private readonly OutboundService _outbound;
-    public AssistantService(ITmsStore store, Journal journal, IOperatorContext op, Directory dir, TerminalService terminal, AssistantTools tools, AttentionService attention, ReadingMapper map, RuleReader rules, IAssistantModel model, IOptions<AssistantOptions> options, AssistantSignal signal, BalanceService balance, OutboundService outbound)
-    { _store = store; _journal = journal; _op = op; _dir = dir; _terminal = terminal; _tools = tools; _attention = attention; _map = map; _rules = rules; _model = model; _options = options.Value; _signal = signal; _balance = balance; _outbound = outbound; }
+    private readonly ReadingMapper _map; private readonly RuleReader _rules; private readonly IAssistantModel _model; private readonly AssistantOptions _options; private readonly AssistantSignal _signal; private readonly BalanceService _balance; private readonly OutboundService _outbound; private readonly EquipmentService _equipment;
+    public AssistantService(ITmsStore store, Journal journal, IOperatorContext op, Directory dir, TerminalService terminal, AssistantTools tools, AttentionService attention, ReadingMapper map, RuleReader rules, IAssistantModel model, IOptions<AssistantOptions> options, AssistantSignal signal, BalanceService balance, OutboundService outbound, EquipmentService equipment)
+    { _store = store; _journal = journal; _op = op; _dir = dir; _terminal = terminal; _tools = tools; _attention = attention; _map = map; _rules = rules; _model = model; _options = options.Value; _signal = signal; _balance = balance; _outbound = outbound; _equipment = equipment; }
 
     public static readonly JsonSerializerOptions Json = OutboundService.Json;
     public const int MaxText = 20_000;
@@ -54,13 +54,14 @@ public class AssistantService
     // ---------- Zadaci ----------
     public AiTask Create(AiTaskInput input, string language, string? fileName = null, byte[]? file = null)
     {
-        var text = (input.Text ?? "").Trim(); var reading = input.Kind is AiKind.Order or AiKind.PaperTicket or AiKind.Certificate or AiKind.Credential or AiKind.Event;
+        var text = (input.Text ?? "").Trim(); var reading = input.Kind is AiKind.Order or AiKind.PaperTicket or AiKind.Certificate or AiKind.Credential or AiKind.Event or AiKind.Registers;
         if (text.Length > MaxText) throw new TmsException($"Tekst može imati najviše {MaxText} znakova.");
         if (input.Kind == AiKind.Daily) throw new TmsException("Dnevni pregled priprema sam servis.");
         if (text.Length == 0 && file is null && (reading || input.Kind is AiKind.Question or AiKind.Reply)) throw new TmsException(reading ? "Dodajte fajl ili nalepite tekst." : "Upišite pitanje.");
         if (file is not null && !reading) throw new TmsException("Fajl se dodaje samo kada treba pročitati papir.");
         if (input.Kind == AiKind.Reply) _store.Get<Company>(input.CompanyId ?? throw new TmsException("Izaberite firmu kojoj se odgovara."));
         if (input.Kind == AiKind.Loss) _store.Get<DailyBalance>(input.SubjectId ?? throw new TmsException("Izaberite dan iz bilansa."));
+        if (input.Kind == AiKind.Registers) { if (!_op.Has(Permissions.EquipmentManage)) throw new TmsException("Nemate pravo na ovu radnju.", 403); _equipment.Describe(input.SubjectId ?? throw new TmsException("Izaberite uređaj.")); }
         if (input.ParentId is { } parent && !Mine(_store.Get<AiTask>(parent))) throw TmsException.NotFound("Pitanje");
         DateTime? from = input.FromUtc, to = input.ToUtc;
         if (input.Kind == AiKind.Shift) { to ??= _journal.Now; from ??= to.Value.AddHours(-8); if (from >= to || to - from > TimeSpan.FromHours(48)) throw new TmsException("Smena može trajati najviše 48 sati."); }
@@ -127,11 +128,11 @@ public class AssistantService
                 rules = Base + Data + "Napiši odgovor firmi na njenu poruku, ljubazno i kratko, u ime terminala. Obećaj samo ono što piše u podacima; za ostalo reci da će se neko javiti. Ne pominji druge firme ni unutrašnje pojedinosti rada terminala. Piši na jeziku na kom je poruka. Ne koristi Markdown."; text = when + $"Firma: {company.Name}\n{Join(sources)}\n\nPoruka firme i napomene zaposlenog:\n{t.Text}"; break;
             default:
                 rules = Base + Data + "Prepiši tražena polja tačno kako pišu. Ne preračunavaj jedinice i ne ispravljaj nazive. Kada podatka nema, ostavi prazan tekst ili nulu; nikad ne pogađaj. Nejasna mesta opiši u polju unclear. " + Language(t);
-                text = when + Ask(t.Kind) + (t.Text.Length > 0 ? "\n\nTekst:\n" + t.Text : ""); schema = ReadingSchemas.For(t.Kind); break;
+                text = when + Ask(t.Kind) + (t.Kind == AiKind.Registers ? "\n\n" + _equipment.Describe(t.SubjectId!.Value) : "") + (t.Text.Length > 0 ? "\n\nTekst:\n" + t.Text : ""); schema = ReadingSchemas.For(t.Kind); break;
         }
         return new AiWork(t.Id, t.Kind, new ModelAsk(rules, mask.Hide(text), file is null ? null : new ModelFile(file.ContentType, file.Data), tools, schema), mask, t.Permissions.ToList(), sources);
     }
-    private static string Ask(AiKind kind) => kind switch { AiKind.Order => "Pročitaj porudžbine iz dokumenta ili poruke. Svaka roba je posebna porudžbina.", AiKind.PaperTicket => "Pročitaj papirni listić o utovaru autocisterne.", AiKind.Certificate => "Pročitaj izveštaj laboratorije.", AiKind.Credential => "Pročitaj dozvole, potvrde o obuci ili preglede.", _ => "Zaposleni opisuje šta se desilo na terminalu. Izdvoji zapise za dnevnik." };
+    private static string Ask(AiKind kind) => kind switch { AiKind.Order => "Pročitaj porudžbine iz dokumenta ili poruke. Svaka roba je posebna porudžbina.", AiKind.PaperTicket => "Pročitaj papirni listić o utovaru autocisterne.", AiKind.Certificate => "Pročitaj izveštaj laboratorije.", AiKind.Registers => "Iz uputstva uređaja nađi Modbus registar za svaki traženi signal. Uzmi trenutnu izmerenu vrednost, a ne granicu, podešavanje ili zbir. Adresu prepiši kako piše; ne oduzimaj jedinicu.", AiKind.Credential => "Pročitaj dozvole, potvrde o obuci ili preglede.", _ => "Zaposleni opisuje šta se desilo na terminalu. Izdvoji zapise za dnevnik." };
     private static string Join(IEnumerable<ToolAnswer> facts) => string.Join("\n\n", facts.Select(f => f.ToText()));
 
     /// <summary>Odgovor na jedan upit modela, sa pravima onoga ko je pitao.</summary>
@@ -167,7 +168,7 @@ public class AssistantService
         switch (t.Kind)
         {
             case AiKind.Order: return _map.Orders(Read<ReadOrders>()); case AiKind.PaperTicket: return _map.Ticket(Read<ReadTicket>()); case AiKind.Certificate: return _map.Certificate(Read<ReadCertificate>());
-            case AiKind.Credential: return _map.Credentials(Read<ReadCredentials>()); case AiKind.Event: return _map.Event(Read<ReadEvent>());
+            case AiKind.Credential: return _map.Credentials(Read<ReadCredentials>()); case AiKind.Event: return _map.Event(Read<ReadEvent>()); case AiKind.Registers: return new() { _equipment.Draft(t.SubjectId!.Value, Read<ReadRegisters>()) };
             default:
                 var loss = Read<ReadLoss>(); t.Answer = loss.Explanation; var b = _store.Get<DailyBalance>(t.SubjectId!.Value); var odd = NumberCheck.Missing(loss.Explanation, LossFacts(b).Select(f => f.ToText()));
                 if (odd.Count > 0) t.Warnings.Add($"Brojevi kojih nema u podacima: {string.Join("; ", odd.Take(10))}. Proverite ih pre upotrebe.");
@@ -211,6 +212,7 @@ public class AssistantService
                 case AiKind.Reply: throw new TmsException(unavailable ?? error ?? "AI model nije dostupan.");
                 default:
                     if (t.FileId is not null) throw new TmsException($"{unavailable ?? error} Fajl može da pročita samo AI model; bez njega nalepite tekst.");
+                    if (t.Kind == AiKind.Registers) { var found2 = _equipment.ReadTable(t.SubjectId!.Value, t.Text); if (found2 is not null) Propose(t, new() { found2 }, true); else t.Answer = "U tekstu nije nađen nijedan red sa nazivom signala i adresom."; break; }
                     Propose(t, _rules.Read(t.Kind, t.Text, _map), true); break;
             }
             Done(t);

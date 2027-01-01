@@ -4,6 +4,8 @@ namespace Tms.Application;
 
 public record Slot(int ScheduleId, string Schedule, DateTime StartUtc, DateTime EndUtc, int Capacity, int Booked, bool Open);
 public record AppointmentView(int Id, string Number, DateTime StartUtc, DateTime EndUtc, AppointmentStatus Status, int CarrierId, string Carrier, int? VehicleId, string? Registration, int? ShipmentId, string? ShipmentNumber, DateTime? ArrivedUtc, string? Note);
+/// <param name="Reason">Zašto baš taj termin.</param>
+public record SlotSuggestion(int ShipmentId, string ShipmentNumber, string Registration, string Carrier, int CarrierId, int? VehicleId, int ScheduleId, DateTime StartUtc, DateTime EndUtc, int Booked, int Capacity, string Reason, string? Problem);
 public record BookRequest(int ScheduleId, DateTime StartUtc, int CarrierId, int? VehicleId, int? ShipmentId, string? Note);
 
 /// <summary>Zakazivanje termina: prevoznik bira slobodan termin, vozilo se u čekaonici prijavljuje u svoje vreme.</summary>
@@ -76,6 +78,33 @@ public class AppointmentService
         _audit.Created(ap);
         _journal.Write(LogCategory.Operator, $"Zakazan termin {ap.Number} za prevoznika {carrier.Name}.", r.ShipmentId);
         return ap;
+    }
+    /// <summary>
+    /// Predlog termina za naloge koji ga nemaju: najbliži planiranom vremenu sa naloga, a bez njega najslobodniji termin prvog dana kada ga ima.
+    /// Samo predlaže; zakazuje čovek, kroz iste provere. Predlozi se međusobno ne sudaraju.
+    /// </summary>
+    public List<SlotSuggestion> Suggest(Func<Shipment, string?> problem, int take = 20)
+    {
+        var now = _journal.Now; var upcoming = Upcoming(); var has = upcoming.Where(a => a.ShipmentId is not null).Select(a => a.ShipmentId!.Value).ToHashSet(); var days = new Dictionary<DateOnly, List<Slot>>(); var extra = new Dictionary<(int, DateTime), int>(); var result = new List<SlotSuggestion>();
+        var inQueue = _store.Set<QueueEntry>().Where(q => q.Status != QueueStatus.Completed && q.Status != QueueStatus.Removed && q.Status != QueueStatus.TimedOut).Select(q => q.ShipmentId).ToList().ToHashSet(); var held = upcoming.Where(a => a.VehicleId is not null).Select(a => (Vehicle: a.VehicleId!.Value, a.StartUtc, a.EndUtc)).ToList();
+        List<Slot> Day(DateOnly d) => days.TryGetValue(d, out var s) ? s : days[d] = Slots(d);
+        var open = _store.Set<Shipment>().Where(s => (s.Type == ShipmentType.TruckLoading || s.Type == ShipmentType.TruckReceipt) && s.Status == ShipmentStatus.Created && s.CarrierId != null).OrderByDescending(s => s.Id).Take(500).ToList();
+        foreach (var s in open.Where(s => !has.Contains(s.Id) && !inQueue.Contains(s.Id) && (s.ValidTo is null || s.ValidTo > now)).OrderBy(s => s.PlannedStart ?? s.ValidTo ?? DateTime.MaxValue).ThenBy(s => s.Id))
+        {
+            if (result.Count >= take) break;
+            var from = new[] { now, s.ValidFrom ?? now }.Max(); var until = new[] { s.ValidTo ?? now.AddDays(7), now.AddDays(14) }.Min(); var planned = s.PlannedStart is { } p && p > now ? p : (DateTime?)null; (Slot Slot, int Booked)? best = null;
+            bool Fits(Slot x) => x.Open && x.StartUtc >= from && x.EndUtc <= until && x.Booked + extra.GetValueOrDefault((x.ScheduleId, x.StartUtc)) < x.Capacity && (s.VehicleId is not { } v || !held.Any(h => h.Vehicle == v && h.StartUtc < x.EndUtc && h.EndUtc > x.StartUtc));
+            var first = DateOnly.FromDateTime(_terminal.ToLocal(planned ?? from));
+            for (var i = 0; i < 14 && best is null; i++)
+            {
+                var fits = Day(first.AddDays(i)).Where(Fits).Select(x => (Slot: x, Booked: x.Booked + extra.GetValueOrDefault((x.ScheduleId, x.StartUtc)))).ToList(); if (fits.Count == 0) continue;
+                best = planned is { } at && i == 0 ? fits.MinBy(x => Math.Abs((x.Slot.StartUtc - at).TotalMinutes)) : fits.OrderBy(x => (double)x.Booked / x.Slot.Capacity).ThenBy(x => x.Slot.StartUtc).First();
+            }
+            if (best is not { } b) continue;
+            extra[(b.Slot.ScheduleId, b.Slot.StartUtc)] = extra.GetValueOrDefault((b.Slot.ScheduleId, b.Slot.StartUtc)) + 1; if (s.VehicleId is { } vehicle) held.Add((vehicle, b.Slot.StartUtc, b.Slot.EndUtc));
+            result.Add(new(s.Id, s.Number, _dir.Registration(s), _dir.Name<Company>(s.CarrierId), s.CarrierId!.Value, s.VehicleId, b.Slot.ScheduleId, b.Slot.StartUtc, b.Slot.EndUtc, b.Booked, b.Slot.Capacity, planned is null ? "Najslobodniji termin prvog dana kada ga ima." : "Najbliži planiranom vremenu sa naloga.", problem(s)));
+        }
+        return result;
     }
     public Appointment Cancel(int id)
     {

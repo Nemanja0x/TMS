@@ -14,16 +14,16 @@ public record QueueStep(int EntryId, int QueueNumber, string Vehicle, int WasPos
 public class ProposalService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly IOperatorContext _op; private readonly Directory _dir; private readonly OrderService _orders; private readonly ContinuityService _continuity; private readonly QualityService _quality;
-    private readonly CredentialService _credentials; private readonly MasterDataService _master; private readonly QueueService _queue; private readonly BalanceService _balance; private readonly AttachmentService _attachments;
-    public ProposalService(ITmsStore store, Journal journal, IOperatorContext op, Directory dir, OrderService orders, ContinuityService continuity, QualityService quality, CredentialService credentials, MasterDataService master, QueueService queue, BalanceService balance, AttachmentService attachments)
-    { _store = store; _journal = journal; _op = op; _dir = dir; _orders = orders; _continuity = continuity; _quality = quality; _credentials = credentials; _master = master; _queue = queue; _balance = balance; _attachments = attachments; }
+    private readonly CredentialService _credentials; private readonly MasterDataService _master; private readonly QueueService _queue; private readonly BalanceService _balance; private readonly AttachmentService _attachments; private readonly EquipmentService _equipment;
+    public ProposalService(ITmsStore store, Journal journal, IOperatorContext op, Directory dir, OrderService orders, ContinuityService continuity, QualityService quality, CredentialService credentials, MasterDataService master, QueueService queue, BalanceService balance, AttachmentService attachments, EquipmentService equipment)
+    { _store = store; _journal = journal; _op = op; _dir = dir; _orders = orders; _continuity = continuity; _quality = quality; _credentials = credentials; _master = master; _queue = queue; _balance = balance; _attachments = attachments; _equipment = equipment; }
 
     /// <summary>Pravo koje traži ista radnja na svom ekranu.</summary>
     public static string[] Needs(AiProposalKind kind) => kind switch
     {
         AiProposalKind.Order => new[] { Permissions.OrdersEdit }, AiProposalKind.LateEntry => new[] { Permissions.ManualTransaction }, AiProposalKind.QualityTest => new[] { Permissions.QualityManage },
         AiProposalKind.Credential => new[] { Permissions.ComplianceManage, Permissions.MasterEdit }, AiProposalKind.BlockUnit => new[] { Permissions.MasterEdit }, AiProposalKind.QueueOrder => new[] { Permissions.QueueManage },
-        AiProposalKind.LossReview => new[] { Permissions.StockManage }, _ => new[] { Permissions.Assistant }
+        AiProposalKind.LossReview => new[] { Permissions.StockManage }, AiProposalKind.DevicePoints => new[] { Permissions.EquipmentManage }, _ => new[] { Permissions.Assistant }
     };
     public bool May(AiProposalKind kind) => Needs(kind).Any(_op.Has);
     private bool Visible(AiProposal p) => May(p.Kind) && p.Kind != AiProposalKind.Note || _store.Find<AiTask>(p.TaskId) is { } t && t.UserId == _op.UserId && t.RequestedBy == _journal.Operator;
@@ -63,6 +63,7 @@ public class ProposalService
             case AiProposalKind.Note: var n = Read<NotePayload>(); Guard.Required(n.Text, "Tekst"); if (n.Text.Length > 2000) throw new TmsException("Zapis može imati najviše 2000 znakova."); _journal.Write(LogCategory.Operator, n.Text.Trim()); return (null, null, Text(n));
             case AiProposalKind.BlockUnit: var b = Read<BlockPayload>(); Guard.Required(b.Reason, "Razlog"); _master.SetBlocked(b.UnitId, true, b.Reason.Trim()); return (nameof(TransportUnit), b.UnitId, Text(b));
             case AiProposalKind.QueueOrder: var order2 = Read<QueuePayload>(); await _queue.ReorderAsync(order2.EntryIds, ct); return (null, null, Text(order2));
+            case AiProposalKind.DevicePoints: var d = Read<PointsPayload>(); return (nameof(Equipment), _equipment.ApplyPoints(d), Text(d));
             default: var l = Read<LossPayload>(); _balance.Review(l.BalanceId, l.Cause, l.Note); return (nameof(DailyBalance), l.BalanceId, Text(l));
         }
     }

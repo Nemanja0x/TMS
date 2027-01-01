@@ -38,6 +38,7 @@ public static class Words
         LossCause.Meter => "Greška merila", LossCause.Receipt => "Nastalo pri prijemu", LossCause.Transfer => "Nastalo pri prepumpavanju", LossCause.Unposted => "Još nije proknjiženo", LossCause.Evaporation => "Očekivano isparenje", LossCause.Temperature => "Temperatura", LossCause.Unexplained => "Bez objašnjenja",
         PatternKind.Meter => "Promet merila", PatternKind.Receipts => "Prijemi", PatternKind.Time => "Vreme, i bez prometa", PatternKind.Temperature => "Temperatura",
         LogCategory.Operator => "Operater", LogCategory.Workflow => "Tok rada", LogCategory.Queue => "Red čekanja", LogCategory.Stock => "Zalihe", LogCategory.Erp => "ERP", LogCategory.Device => "Oprema", LogCategory.Override => "Premošćenje", LogCategory.System => "Sistem",
+        EquipmentTarget.Tank => "Rezervoar", EquipmentTarget.Scale => "Vaga", EquipmentTarget.Arm => "Ruka", EquipmentTarget.Bay => "Ostrvo", EquipmentTarget.Gate => "Rampa",
         _ => value.ToString()
     };
 }
@@ -49,9 +50,9 @@ public static class Words
 public class AssistantTools
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly TerminalService _terminal; private readonly StockService _stock; private readonly QualityService _quality; private readonly ReportService _reports;
-    private readonly QueueService _queue; private readonly AppointmentService _appointments; private readonly CredentialService _credentials; private readonly MeterService _meters; private readonly LiftingService _lifting; private readonly AttentionService _attention;
-    public AssistantTools(ITmsStore store, Journal journal, Directory dir, TerminalService terminal, StockService stock, QualityService quality, ReportService reports, QueueService queue, AppointmentService appointments, CredentialService credentials, MeterService meters, LiftingService lifting, AttentionService attention)
-    { _store = store; _journal = journal; _dir = dir; _terminal = terminal; _stock = stock; _quality = quality; _reports = reports; _queue = queue; _appointments = appointments; _credentials = credentials; _meters = meters; _lifting = lifting; _attention = attention; }
+    private readonly QueueService _queue; private readonly AppointmentService _appointments; private readonly CredentialService _credentials; private readonly MeterService _meters; private readonly LiftingService _lifting; private readonly AttentionService _attention; private readonly EquipmentService _equipment;
+    public AssistantTools(ITmsStore store, Journal journal, Directory dir, TerminalService terminal, StockService stock, QualityService quality, ReportService reports, QueueService queue, AppointmentService appointments, CredentialService credentials, MeterService meters, LiftingService lifting, AttentionService attention, EquipmentService equipment)
+    { _store = store; _journal = journal; _dir = dir; _terminal = terminal; _stock = stock; _quality = quality; _reports = reports; _queue = queue; _appointments = appointments; _credentials = credentials; _meters = meters; _lifting = lifting; _attention = attention; _equipment = equipment; }
 
     private sealed record Tool(string Name, string Description, (string Name, string Type, string Text, bool Required)[] Fields, Func<JsonElement, ToolAnswer> Run, string? Permission = null);
     private List<Tool> All => new()
@@ -65,6 +66,7 @@ public class AssistantTools
         new("izvestaj", "Izveštaj za period. Oznake: " + string.Join("; ", ReportService.All.Select(r => $"{r.Id} = {r.Title}: {r.Description}")), new[] { ("oznaka", "string", "Oznaka izveštaja iz opisa", true), ("od", "string", "Prvi dan, YYYY-MM-DD", true), ("do", "string", "Poslednji dan, YYYY-MM-DD", true), ("kupac", "string", "Naziv kupca, ako treba samo on", false), ("proizvod", "string", "Naziv proizvoda, ako treba samo on", false) }, Report),
         new("dozvole", "Dozvole, obuke i pregledi vozača, vozila i prevoznika kojima je rok istekao, uskoro ističe ili nedostaju.", Array.Empty<(string, string, string, bool)>(), _ => Credentials()),
         new("merila", "Merila protoka: poslednje baždarenje, greška, rok, količina od baždarenja.", Array.Empty<(string, string, string, bool)>(), _ => Meters()),
+        new("uredjaji", "Uređaji povezani sa servisom (merači nivoa, vage, računari protoka, rampe): da li se javljaju, koja je greška, od kada i da li su potvrđeni.", Array.Empty<(string, string, string, bool)>(), _ => Devices()),
         new("dnevnik", "Dnevnik događaja i radnji operatera, najnoviji prvi, najviše 100.", new[] { ("trazi", "string", "Deo teksta", false), ("od", "string", "Od dana, YYYY-MM-DD", false), ("do", "string", "Do dana, YYYY-MM-DD", false) }, Log),
         new("kredit", "Kreditni limiti kupaca: limit, dug, rezervisano, raspoloživo, obustava.", Array.Empty<(string, string, string, bool)>(), _ => Credit(), Permissions.CreditManage)
     };
@@ -96,6 +98,8 @@ public class AssistantTools
     {
         var v = _stock.Booked(t.Id); return R(t.Name, _dir.Name<Material>(t.MaterialId), N(Math.Round(v)), N(t.CapacityL), N(Math.Round(Math.Max(0, t.CapacityL - v))), t.CapacityL > 0 ? $"{v / t.CapacityL * 100m:0}" : "", t.InService ? "da" : "ne", _quality.TankState(t).CanLoad ? "da" : "ne");
     }).ToList());
+    public ToolAnswer Devices() => new("Uređaji", "/uredjaji", new() { "Uređaj", "Meri ili pokreće", "Stanje", "Greška", "Od", "Potvrđen" }, _equipment.Overview().Select(d => R(d.Equipment.Name, d.TargetName is { Length: > 0 } name ? name : Words.Of(d.Equipment.Target),
+        !d.Equipment.Active ? "isključen" : !d.Live ? "priključak radi u simulaciji" : d.State is null ? "nije učitan" : d.State.Online ? "na vezi" : "ne javlja se", d.State?.Error, T(d.State?.SinceUtc), d.Equipment.VerifiedUtc is null ? "ne" : "da")).ToList());
     public ToolAnswer Queue() => new("Red čekanja", "/red", new() { "Broj", "Vozilo", "Nalog", "Stanje", "Ostrvo", "Čeka min", "Razlog" }, _queue.Open().Select(e =>
     {
         var s = _store.Find<Shipment>(e.ShipmentId); return R(e.QueueNumber.ToString(CultureInfo.InvariantCulture), s is null ? "" : _dir.Registration(s), s?.Number, Words.Of(e.Status), e.BayId is null ? "" : _dir.Name<Bay>(e.BayId), $"{(_journal.Now - e.EnteredUtc).TotalMinutes:0}", e.WaitingReason);
@@ -170,6 +174,7 @@ public class AssistantTools
         if (Any("kredit", "dug ", "credit", " owe")) return Run("kredit", empty, permissions);
         if (Any("paznj", "hitno", "problem", "attention", "urgent")) return Attention();
         if (Any("dozvol", "istic", "istek", "obuk", "expir", "permit", "licen")) return Credentials();
+        if (Any("uredjaj", "uređaj", "sond", " vaga", " vagu", " vage ", "opreme", "device", "gauge", "scale")) return Devices();
         if (Any("meril", "bazdar", "meter", "calibrat")) return Meters();
         if (Any("gubi", "razlik", "bilans", "loss", "differen", "balance")) return Report("balance", from, to);
         if (Any("prijem", "primlj", "istovar", "receipt", "received")) return Report("receipts", from, to);

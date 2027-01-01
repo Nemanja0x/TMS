@@ -109,7 +109,7 @@ public static class SignalCatalog
 /// <summary>Podešavanja OPC UA veze i mape signala (odeljak Integration:OpcUa).</summary>
 public class OpcUaOptions
 {
-    /// <summary>Adresa servera automatike, npr. opc.tcp://pcs7-server:4840. Obavezna čim je neki priključak na automatiku u produkciji.</summary>
+    /// <summary>Adresa servera automatike, npr. opc.tcp://pcs7-server:4840. Prazno samo kada su svi uređaji povezani neposredno.</summary>
     public string EndpointUrl { get; set; } = "";
     /// <summary>"None" (bez zaštite, samo za probu u zatvorenoj mreži) ili "Basic256Sha256" (potpis i šifrovanje).</summary>
     public string SecurityPolicy { get; set; } = "None";
@@ -156,20 +156,22 @@ public readonly record struct DeviceRef(string Kind, string Name)
 /// <summary>Prevodi logički signal uređaja u adresu čvora na serveru automatike.</summary>
 public class SignalMap
 {
-    private readonly OpcUaOptions _options;
-    public SignalMap(OpcUaOptions options) => _options = options;
+    private readonly OpcUaOptions _options; private readonly Devices.DeviceHub? _devices;
+    public SignalMap(OpcUaOptions options, Devices.DeviceHub? devices = null) { _options = options; _devices = devices; }
 
     public string NodeId(DeviceRef device, string signal)
     {
         var key = $"{device.Kind}.{signal}";
         if (!SignalCatalog.ByKey.ContainsKey(key)) throw new ArgumentException($"Signal {key} nije u spisku signala.");
+        if (_devices?.NodeId(device, signal) is { } direct) return direct;
         if (_options.Overrides.TryGetValue($"{device.Kind}/{device.Name}/{signal}", out var exact) && exact.Length > 0) return exact;
         var tag = _options.Tags.TryGetValue($"{device.Kind}/{device.Name}", out var mapped) && mapped.Length > 0 ? mapped : device.Name;
         if (_options.Nodes.TryGetValue(key, out var template) && template.Length > 0) return template.Replace("{tag}", tag);
         return tag.Length == 0 ? $"ns=2;s={device.Kind}.{signal}" : $"ns=2;s={device.Kind}.{tag}.{signal}";
     }
 
-    public decimal Scale(DeviceRef device, string signal) =>
+    /// <summary>Uređaj povezan neposredno već daje vrednosti u jedinicama servisa.</summary>
+    public decimal Scale(DeviceRef device, string signal) => _devices?.NodeId(device, signal) is not null ? 1m :
         _options.Scales.TryGetValue($"{device.Kind}.{signal}", out var factor) && factor != 0 ? factor : 1m;
 
     /// <summary>Sve adrese jednog uređaja: za pretplatu i za spisak koji se šalje inženjerima automatike.</summary>

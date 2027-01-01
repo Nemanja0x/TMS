@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Button, NativeSelect, TextInput } from '@mantine/core'
 import { Link } from 'react-router'
 import { api } from '../../api/client'
-import type { AiProposal, CredentialType, Lookups, LossCause, ShipmentRow } from '../../api/types'
+import type { AiProposal, CredentialType, DeviceSignal, EquipmentPoint, EquipmentView, Lookups, LossCause, ShipmentRow } from '../../api/types'
 import { ActionButton } from '../../components/ActionButton'
 import { FieldForm, type Field, type Option } from '../../components/FieldForm'
 import { Pill } from '../../components/Pill'
@@ -15,6 +15,7 @@ import { dt } from '../../lib/format'
 import { nm, ofType, useLookups } from '../../lib/lookups'
 import { ask, Cancelled } from '../../lib/prompts'
 import { useRun } from '../../lib/useRun'
+import { PointsEditor } from '../devices/PointsEditor'
 
 type Payload = AiProposal['payload']
 type FormProps = { payload: Payload; onSubmit: (payload: Payload) => Promise<void> }
@@ -127,6 +128,22 @@ function CredentialForm({ payload, onSubmit }: FormProps) {
   )
 }
 
+function PointsForm({ payload, onSubmit }: FormProps) {
+  const [points, setPoints] = useState(payload.points as EquipmentPoint[])
+  const devices = useQuery({ queryKey: ['equipment'], queryFn: () => api<EquipmentView[]>('GET', '/equipment') })
+  const device = devices.data?.find((d) => d.equipment.id === payload.equipmentId)?.equipment
+  const signals = useQuery({ queryKey: ['equipment', 'signals', device?.target, device?.protocol], enabled: !!device, queryFn: () => api<DeviceSignal[]>('GET', `/equipment/signals?target=${device?.target}&protocol=${device?.protocol}`) })
+  if (devices.data && !device) return <p className="notice-line">{t('Uređaj više ne postoji.')}</p>
+  if (!signals.data) return null
+  return (
+    <>
+      <PointsEditor points={points} signals={signals.data} onChange={setPoints} />
+      <div className="row pad"><ActionButton primary onClick={() => onSubmit({ ...payload, points })}>{ACCEPT}</ActionButton></div>
+      <p className="muted">{t('Prihvatanjem se upisuju adrese. Uređaj se koristi tek kada se očitavanje potvrdi prema pokazivaču.')}</p>
+    </>
+  )
+}
+
 function Form({ kind, payload, onSubmit }: FormProps & { kind: AiProposal['kind'] }) {
   const L = useLookups()
   const simple = (fields: Field[], fix: (v: Payload) => Payload = (v) => v) => <FieldForm initial={payload} fields={fields} submitLabel={ACCEPT} onSubmit={(v) => onSubmit(fix(v))} />
@@ -145,12 +162,14 @@ function Form({ kind, payload, onSubmit }: FormProps & { kind: AiProposal['kind'
       return simple([{ k: 'unitId', label: t('Vozilo *'), type: 'select', options: () => L.transportUnits.map((u) => [u.id, u.registrationNumber ?? `#${u.id}`]) }, { k: 'reason', label: t('Razlog blokade'), wide: true }], (v) => ({ ...v, unitId: v.unitId ?? 0 }))
     case 'LossReview':
       return simple([{ k: 'cause', label: t('Uzrok razlike'), type: 'select', raw: true, required: true, options: () => (Object.keys(CAUSE) as LossCause[]).map((c) => [c, CAUSE[c]]) }, { k: 'note', label: t('Šta je provereno'), wide: true }])
+    case 'DevicePoints':
+      return <PointsForm payload={payload} onSubmit={onSubmit} />
     case 'QueueOrder':
       return <Button variant="filled" onClick={() => void onSubmit(payload)}>{t('Primeni redosled')}</Button>
   }
 }
 
-const RESULT: Record<string, (id: number) => string> = { Order: () => '/porudzbine', Shipment: (id) => `/nalozi/${id}`, QualityTest: () => '/kvalitet', Credential: () => '/dozvole', TransportUnit: () => '/maticni', DailyBalance: () => '/bilans' }
+const RESULT: Record<string, (id: number) => string> = { Order: () => '/porudzbine', Shipment: (id) => `/nalozi/${id}`, QualityTest: () => '/kvalitet', Credential: () => '/dozvole', TransportUnit: () => '/maticni', DailyBalance: () => '/bilans', Equipment: () => '/uredjaji' }
 
 /** Jedan predlog: šta je pročitano, šta nije sigurno i forma u kojoj se sve može ispraviti pre upisa. */
 export function ProposalCard({ proposal: p }: { proposal: AiProposal }) {

@@ -21,7 +21,9 @@ public readonly record struct SignalValue(object? Value, uint Status, DateTime S
 {
     /// <summary>Kvalitet "dobar". Neizvesna vrednost se ne računa u dobre: po njoj se ne knjiži i ne odobrava.</summary>
     public bool Good => (Status & 0xC0000000) == 0;
-    public string StatusText => OpcUaStatus.Describe(Status);
+    /// <summary>Objašnjenje uređaja koji je povezan neposredno, rečima.</summary>
+    public string? Note { get; init; }
+    public string StatusText => Note?.TrimEnd('.') ?? OpcUaStatus.Describe(Status);
 }
 
 public record LinkStatus(LinkState State, string Endpoint, DateTime? SinceUtc, string? LastError);

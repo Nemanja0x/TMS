@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Button, Modal, TextInput } from '@mantine/core'
 import { useNavigate, useSearchParams } from 'react-router'
 import { api } from '../../api/client'
-import type { AppointmentView, ShipmentRow, Slot, SlotSchedule } from '../../api/types'
+import type { AppointmentView, ShipmentRow, Slot, SlotSchedule, SlotSuggestion } from '../../api/types'
 import { useAuth } from '../../auth/context'
 import { ActionButton } from '../../components/ActionButton'
 import { DataTable } from '../../components/DataTable'
@@ -102,6 +102,7 @@ function Appointments({ zone, required }: { zone?: string | null; required: bool
           </div>
         </div>
       ))}
+      {canBook && <Suggestions zone={zone} />}
       <div className="card">
         <h2>{t('Zakazano')}</h2>
         <DataTable<AppointmentView>
@@ -158,6 +159,29 @@ function Appointments({ zone, required }: { zone?: string | null; required: bool
       {booking && <BookModal slot={booking} zone={zone} onClose={() => setBooking(null)} />}
       {editing && <ScheduleModal schedule={editing} onClose={() => setEditing(null)} />}
     </>
+  )
+}
+
+/** Nalozi bez termina i termin koji se za svaki predlaže; zakazuje se klikom, kroz iste provere kao i ručno. */
+function Suggestions({ zone }: { zone?: string | null }) {
+  const run = useRun()
+  const list = useQuery({ queryKey: ['appointments', 'suggestions'], queryFn: () => api<SlotSuggestion[]>('GET', '/appointments/suggestions') })
+  if (!list.data?.length) return null
+  const book = (s: SlotSuggestion) => api('POST', '/appointments', { scheduleId: s.scheduleId, startUtc: s.startUtc, carrierId: s.carrierId, vehicleId: s.vehicleId, shipmentId: s.shipmentId, note: null })
+  return (
+    <div className="card">
+      <h2>{t('Nalozi bez termina')}</h2>
+      <DataTable<SlotSuggestion>
+        rows={list.data}
+        rowKey={(s) => s.shipmentId}
+        columns={[
+          { title: t('Nalog'), render: (s) => <>{s.shipmentNumber}<span className="sub">{[s.registration, s.carrier].filter(Boolean).join(' · ')}</span></> },
+          { title: t('Predlog termina'), render: (s) => <>{terminalDateTime(s.startUtc, zone)}<span className="sub">{t('{booked} od {capacity}', { booked: s.booked, capacity: s.capacity })}</span></> },
+          { title: t('Zašto'), render: (s) => <>{s.reason}{s.problem && <span className="sub"><Pill tone="warn">{t('proverite')}</Pill> {s.problem}</span>}</> },
+          { title: '', render: (s) => <ActionButton small onClick={() => run(() => book(s), t('Termin je zakazan.'))}>{t('Zakaži')}</ActionButton> },
+        ]}
+      />
+    </div>
   )
 }
 

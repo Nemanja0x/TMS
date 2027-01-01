@@ -37,7 +37,7 @@ Svaka tačka na kojoj servis dodiruje spoljni svet je interfejs (port) u `src/Tm
 | Port | Šta predstavlja | Simulacija | Produkcija |
 |---|---|---|---|
 | `IPresetController` | računari protoka na rukama | `SimulatedPresetController` | `OpcUaPresetController` – napisan, **proveren samo nad probnim serverom** |
-| `ITankGauging` | merenje nivoa (TIS/TGS) | `SimulatedTankGauging` | `OpcUaTankGauging` – isto |
+| `ITankGauging` | merenje nivoa (TIS/TGS) | `SimulatedTankGauging` | `OpcUaTankGauging` – isto; i neposredno povezani uređaji (`docs/oprema.md`) |
 | `IErpGateway` | knjiženje u SAP | `SimulatedErpGateway` | `SapErpGateway` – **nije napisan** |
 | `IFieldDevices` | rampe, semafori, čitači, kamera | `SimulatedFieldDevices` | `OpcUaFieldDevices` – napisan, **proveren samo nad probnim serverom** |
 | `IDocumentPrinter` | štampa | `SimulatedDocumentPrinter` | `NetworkDocumentPrinter` – **nije napisan** |
@@ -48,6 +48,8 @@ Model za pomoćnika (`IAssistantModel`) se bira isto tako (`Integration:Assistan
 Skladište (`ITmsStore`) se bira nezavisno od režima integracije, podešavanjem `Persistence:Provider`: `Memory` (`InMemoryStore`) ili `Postgres` (`EfStore`).
 
 Adapteri koji nisu napisani su mesta za priključenje: poziv vraća jasnu grešku (HTTP 501), a ne lažni uspeh. Događaji sa opreme (kartice, LPR, merni listići) ulaze kroz `FieldEventService` / `IFieldEvents`, isto u oba režima.
+
+**Uređaji bez sistema automatike.** Računar protoka (AccuLoad III), vage (MT-SICS, Toledo), konzole nivoa (Veeder-Root) i bilo koji Modbus TCP uređaj mogu da se povežu i neposredno, na ekranu `/uredjaji`. Opis i proba bez opreme su u `docs/oprema.md`. Provereno samo nad simulatorima.
 
 **Sistem automatike (OPC UA).** Četiri priključka (računari protoka, rezervoari, uređaji na terenu, vaga) dele jednu OPC UA vezu, koja se otvara čim je bar jedan od njih u produkciji (`Integration:OpcUa:EndpointUrl`). Veza se sama vraća posle prekida, merni listić se potvrđuje automatici tek kada je proknjižen, a kada veze nema ili automatika ne osvežava podatke, servis ne odobrava i ne meri, i to pokaže operateru u gornjoj traci. Adrese signala se zadaju u podešavanjima, pa spisak adresa sa terminala znači popunjavanje mape, ne nov razvoj. Redosled razmene sa računarom protoka je pretpostavljen i nije proveren nad automatikom terminala. Sve je opisano u `docs/opc-ua.md`, zajedno sa spiskom signala za inženjere automatike.
 

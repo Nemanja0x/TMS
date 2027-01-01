@@ -16,9 +16,9 @@ public record AttentionItem(AttentionLevel Level, string Code, string Text, stri
 public class AttentionService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly TerminalService _terminal; private readonly StockService _stock; private readonly QualityService _quality;
-    private readonly MeterService _meters; private readonly CredentialService _credentials; private readonly ExciseService _excise; private readonly QueueService _queue; private readonly BalanceService _balance;
-    public AttentionService(ITmsStore store, Journal journal, Directory dir, TerminalService terminal, StockService stock, QualityService quality, MeterService meters, CredentialService credentials, ExciseService excise, QueueService queue, BalanceService balance)
-    { _store = store; _journal = journal; _dir = dir; _terminal = terminal; _stock = stock; _quality = quality; _meters = meters; _credentials = credentials; _excise = excise; _queue = queue; _balance = balance; }
+    private readonly MeterService _meters; private readonly CredentialService _credentials; private readonly ExciseService _excise; private readonly QueueService _queue; private readonly BalanceService _balance; private readonly EquipmentService _equipment;
+    public AttentionService(ITmsStore store, Journal journal, Directory dir, TerminalService terminal, StockService stock, QualityService quality, MeterService meters, CredentialService credentials, ExciseService excise, QueueService queue, BalanceService balance, EquipmentService equipment)
+    { _store = store; _journal = journal; _dir = dir; _terminal = terminal; _stock = stock; _quality = quality; _meters = meters; _credentials = credentials; _excise = excise; _queue = queue; _balance = balance; _equipment = equipment; }
 
     public const int LongWaitMinutes = 60, LongAtBayMinutes = 120, RequestHours = 4;
     private static string N(decimal v) => v.ToString("#,0", CultureInfo.InvariantCulture);
@@ -81,6 +81,11 @@ public class AttentionService
         foreach (var d in _excise.Overdue(DateOnly.FromDateTime(_terminal.ToLocal(now)).AddDays(1)).Take(5)) Add(AttentionLevel.Today, "excise", $"Akcizni dokument {d.Number}: bliži se rok za izveštaj o prijemu", "Unesite izveštaj o prijemu.", "/akciza");
 
         // ----- Veze sa drugim sistemima -----
+        foreach (var d in _equipment.Overview().Where(d => d.Equipment.Active && d.Live))
+        {
+            if (d.Equipment.VerifiedUtc is null) Add(AttentionLevel.Today, "device-unverified", $"Uređaj {d.Equipment.Name} nije potvrđen i ne koristi se.", "Uporedite očitavanje sa pokazivačem na uređaju.", "/uredjaji");
+            if (d.State is { Online: false, Error: { } error, SinceUtc: { } since } && since < now.AddMinutes(-1)) Add(AttentionLevel.Now, "device-offline", $"Uređaj {d.Equipment.Name} se ne javlja. {error}", "Proverite napajanje i mrežu uređaja; do tada radite po papiru.", "/uredjaji");
+        }
         var erp = _store.Set<ErpPosting>().Count(p => p.Status == ErpPostingStatus.Failed); if (erp > 0) Add(AttentionLevel.Today, "erp", $"Poruke koje ERP nije primio: {erp}.", "Proverite grešku i pošaljite ih ponovo.", "/dnevnik");
         var mail = _store.Set<OutboundMessage>().Count(m => m.Status == OutboundStatus.GivenUp); if (mail > 0) Add(AttentionLevel.Today, "outbound", $"Obaveštenja koja nisu poslata: {mail}.", "Proverite adresu i pošaljite ih ponovo.", "/obavestenja");
         var proposals = _store.Set<AiProposal>().Count(p => p.Status == AiProposalStatus.Open); if (proposals > 0) Add(AttentionLevel.Soon, "proposals", $"Predlozi pomoćnika koji čekaju odluku: {proposals}.", "Prihvatite ih ili odbijte.", "/pomocnik");

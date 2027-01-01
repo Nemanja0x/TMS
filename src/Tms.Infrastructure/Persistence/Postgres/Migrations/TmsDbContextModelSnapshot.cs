@@ -1846,6 +1846,94 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                     b.ToTable("documents", (string)null);
                 });
 
+            modelBuilder.Entity("Tms.Domain.Equipment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("host");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<int>("PollMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("poll_ms");
+
+                    b.Property<int>("Port")
+                        .HasColumnType("integer")
+                        .HasColumnName("port");
+
+                    b.Property<string>("Protocol")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("protocol");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("target");
+
+                    b.Property<int?>("TargetId")
+                        .HasColumnType("integer")
+                        .HasColumnName("target_id");
+
+                    b.Property<int>("TimeoutMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("timeout_ms");
+
+                    b.Property<int>("UnitId")
+                        .HasColumnType("integer")
+                        .HasColumnName("unit_id");
+
+                    b.Property<string>("Units")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("units");
+
+                    b.Property<string>("VerifiedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("verified_by");
+
+                    b.Property<string>("VerifiedNote")
+                        .HasColumnType("text")
+                        .HasColumnName("verified_note");
+
+                    b.Property<DateTime?>("VerifiedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("verified_utc");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_equipment");
+
+                    b.HasIndex("Target", "TargetId")
+                        .HasDatabaseName("ix_equipment_target_target_id");
+
+                    b.ToTable("equipment", (string)null);
+                });
+
             modelBuilder.Entity("Tms.Domain.ErpPosting", b =>
                 {
                     b.Property<int>("Id")
@@ -5491,6 +5579,57 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         });
 
                     b.Navigation("Parts");
+                });
+
+            modelBuilder.Entity("Tms.Domain.Equipment", b =>
+                {
+                    b.OwnsMany("Tms.Domain.EquipmentPoint", "Points", b1 =>
+                        {
+                            b1.Property<int>("EquipmentId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<int>("Address");
+
+                            b1.Property<string>("Area")
+                                .IsRequired();
+
+                            b1.Property<int?>("Bit");
+
+                            b1.Property<int>("Length");
+
+                            b1.Property<int?>("Match");
+
+                            b1.Property<decimal>("Offset")
+                                .HasPrecision(18, 3);
+
+                            b1.Property<string>("Order")
+                                .IsRequired();
+
+                            b1.Property<decimal>("Scale")
+                                .HasPrecision(18, 3);
+
+                            b1.Property<string>("Signal")
+                                .IsRequired();
+
+                            b1.Property<string>("Type")
+                                .IsRequired();
+
+                            b1.HasKey("EquipmentId", "__synthesizedOrdinal");
+
+                            b1.ToTable("equipment");
+
+                            b1
+                                .ToJson("points")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("EquipmentId")
+                                .HasConstraintName("fk_equipment_equipment_equipment_id");
+                        });
+
+                    b.Navigation("Points");
                 });
 
             modelBuilder.Entity("Tms.Domain.MeterCalibration", b =>

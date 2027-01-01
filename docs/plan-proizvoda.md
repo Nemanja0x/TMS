@@ -88,9 +88,14 @@ Pravilo za ceo krug: pomoćnik čita, objašnjava i predlaže; upisuje se samo o
 - primopredaja smene, dnevni pregled (na ekranu i mejlom) i odgovor firmi samo iz njenih podataka
 - tačnost: koliko je predloga prihvaćeno bez izmene, ispravljeno i odbijeno
 
-Bez ključa za model sve osim slika, PDF-a i odgovora firmi radi po pravilima, i to piše uz svaki rezultat. Provereno u simulaciji i nad lažnim servisom modela. Nije provereno: pravi AI model, pa ni tačnost čitanja stvarnih papira. Predlog termina nije urađen; predlaže se samo redosled poziva.
+Bez ključa za model sve osim slika, PDF-a i odgovora firmi radi po pravilima, i to piše uz svaki rezultat. Provereno u simulaciji i nad lažnim servisom modela. Nije provereno: pravi AI model, pa ni tačnost čitanja stvarnih papira. Predlog termina je urađen u krugu 9.
 
-## Krug 9: oprema
+## Krug 9: oprema (urađeno, bez stvarne opreme)
 
-- biblioteka drajvera za računare protoka, merače nivoa, vage i štampače, svaki sa simulatorom
-- proba u prostoru sa stvarnom opremom; do tada je oprema označena kao neisprobana
+- uređaji se povezuju i neposredno, bez sistema automatike ili zajedno sa njim: Modbus TCP, AccuLoad III, vage MT-SICS i Toledo, konzole nivoa Veeder-Root; svaki protokol ima simulator
+- pomoć pri povezivanju: tabela registara se čita iz uputstva, a očitavanje kaže šta je verovatno pogrešno i nudi ispravku
+- uređaj se ne koristi dok čovek ne potvrdi da se očitavanje slaže sa pokazivačem; izmena veze poništava potvrdu
+- uređaji koji se ne javljaju ili nisu potvrđeni su u spisku „Traži pažnju“, a pomoćnik ume da odgovori koji su
+- predlog termina za naloge koji ga nemaju (ostatak kruga 8)
+
+Provereno nad simulatorima, uključujući ceo utovar autocisterne preko simuliranog AccuLoad uređaja bez OPC UA servera. Nije provereno: nijedan stvaran uređaj i čitanje uputstva pravim AI modelom. Istovar preko AccuLoad drajvera nije podržan, a štampači su ostali kakvi su bili. Proba sa stvarnom opremom u prostoru je i dalje pred nama; opis je u `docs/oprema.md`.

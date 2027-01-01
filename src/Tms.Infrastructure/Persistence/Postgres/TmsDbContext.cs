@@ -104,6 +104,7 @@ public class TmsDbContext : DbContext
         Map<ExciseDocument>("excise_documents", e => { e.HasIndex(x => x.ShipmentId); e.HasIndex(x => x.Status); }); Map<ExciseRate>("excise_rates", e => e.HasIndex(x => new { x.ProductId, x.ValidFrom }));
         Map<BioLot>("bio_lots", e => e.HasIndex(x => x.Number)); Map<BioClaim>("bio_claims", e => e.OwnsMany(x => x.Parts, o => o.ToJson()));
         Map<AiTask>("ai_tasks", e => { e.OwnsMany(x => x.Sources, o => o.ToJson()); e.HasIndex(x => x.Status); e.HasIndex(x => new { x.UserId, x.Kind }); e.HasIndex(x => x.CreatedUtc); });
+        Map<Equipment>("equipment", e => { e.OwnsMany(x => x.Points, o => o.ToJson()); e.HasIndex(x => new { x.Target, x.TargetId }); });
         Map<AiFile>("ai_files"); Map<AiProposal>("ai_proposals", e => { e.HasIndex(x => x.Status); e.HasIndex(x => x.TaskId); }); Map<ShiftHandover>("shift_handovers");
         Map<Berth>("berths"); Map<Vessel>("vessels", e => e.HasIndex(x => x.RegistrationNumber));
         Map<VesselCall>("vessel_calls", e => { e.OwnsMany(x => x.Cargo, o => o.ToJson()); e.OwnsMany(x => x.Checklist, o => o.ToJson()); e.OwnsMany(x => x.Stoppages, o => o.ToJson()); e.HasIndex(x => x.Status); e.HasIndex(x => x.VesselId); });

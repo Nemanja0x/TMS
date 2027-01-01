@@ -49,6 +49,7 @@ npm run gen:api  # samo u src/Tms.Web, uz pokrenut servis: tipovi iz opisa API-j
 
 Ostalo:
 
+- Probni uređaji (Modbus, AccuLoad, vage, Veeder-Root): `dotnet run --project tools/Tms.PlantEmulator -- --devices`; opis je u `docs/oprema.md`.
 - Probni OPC UA server: `dotnet run --project tools/Tms.PlantEmulator -- --port 4840`. Kako se servis usmerava na njega piše u `docs/opc-ua.md`, „Proba bez opreme".
 - Nova migracija posle izmene entiteta: `dotnet ef migrations add <Naziv> --project src/Tms.Infrastructure --startup-project src/Tms.Api --output-dir Persistence/Postgres/Migrations`.
 - Paket za Windows: `./scripts/Publish-Tms.ps1 -Output publish` (PowerShell). Provera instalacije: `scripts/Test-TmsService.ps1`.
@@ -67,7 +68,7 @@ Pre pull requesta pokreni: `dotnet build`, `dotnet test` (po mogućstvu i nad Po
 | `src/Tms.Kiosk` | kiosk za vozače: posebna aplikacija, bez Mantine-a; uputstvo u `src/Tms.Kiosk/README.md` |
 | `tools/Tms.PlantEmulator` | probni OPC UA server; nije deo paketa servisa |
 | `tests/Tms.Tests` | xUnit: pravila, celi tokovi nad oba skladišta, kiosk, OPC UA nad probnim serverom |
-| `docs/` | `opc-ua.md`, `postavljanje-windows.md`, `poredjenje-sa-procedurama.md` |
+| `docs/` | `opc-ua.md`, `oprema.md`, `postavljanje-windows.md`, `poredjenje-sa-procedurama.md` |
 
 Spisak ruta sa potrebnim pravima daje pokrenut servis: `GET /api/routes` (posle prijave), a opis API-ja `/swagger`.
 
@@ -97,7 +98,7 @@ Spisak ruta sa potrebnim pravima daje pokrenut servis: `GET /api/routes` (posle 
 
 ## Stanje
 
-Zapisano 1. 1. 2027, grana `proizvod` (od `main`, posle pull requesta #17). Na njoj se servis širi u proizvod za bilo koji terminal, po krugovima iz `docs/plan-proizvoda.md`; šta je urađeno piše uz svaki krug.
+Zapisano 1. 1. 2027. Krugovi 1–7 su u `main`; krugovi 8 i 9 su na grani `krug-9-oprema`. Servis se širi u proizvod za bilo koji terminal, po krugovima iz `docs/plan-proizvoda.md`; šta je urađeno piše uz svaki krug.
 
 **Urađeno.** Tokovi autocisterni i železnice, zalihe, red čekanja, korisnici i prava, istorija izmena, PostgreSQL, ekrani operatera u dve teme, kiosk za vozače (prijava: kartica, nalog, PIN, redni broj), OPC UA veza sa četiri adaptera i probni server. Pregled po poglavljima je u `README.md`, „Šta je pokriveno".
 
@@ -105,6 +106,7 @@ Zapisano 1. 1. 2027, grana `proizvod` (od `main`, posle pull requesta #17). Na n
 
 - Adapter za SAP nije napisan; format poruka prema SAP-u je privremen. Slanje webhook-om, e-poštom i na mrežni štampač je napisano, a provereno samo nad probnim prijemnicima.
 - OPC UA adapteri su provereni samo nad probnim serverom. Adrese signala i redosled razmene čekaju podatke sa terminala.
+- Uređaji povezani neposredno (`docs/oprema.md`) su provereni samo nad simulatorima.
 - Pomoćnik je proveren po pravilima i nad lažnim servisom modela, ne sa pravim AI modelom.
 - Kiosk nije proveren na uređaju sa ekranom na dodir i pravim čitačem kartica.
 - Instalacija je proverena na Windows mašini GitHub-a, ne na serveru naručioca.
