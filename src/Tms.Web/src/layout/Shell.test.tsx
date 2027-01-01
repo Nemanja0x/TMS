@@ -29,12 +29,17 @@ async function menu(mode: Partial<Mode>) {
   }
   return items
 }
-const ALWAYS = ['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Raspored vagona', 'Pristan', 'Cevovod', 'Monitor za vozače', 'Zalihe i poravnanje', 'Dnevni bilans', 'Merila', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Dozvole i obuke', 'Akciza', 'Poreklo biogoriva', 'Master podaci', 'Dnevnik', 'Istorija izmena', 'Rad bez prekida']
+const ALWAYS = ['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Raspored vagona', 'Pristan', 'Cevovod', 'Monitor za vozače', 'Zalihe i poravnanje', 'Dnevni bilans', 'Merila', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Dozvole i obuke', 'Akciza', 'Poreklo biogoriva', 'Master podaci', 'Uređaji', 'Dnevnik', 'Istorija izmena', 'Rad bez prekida']
 
 describe('meni', () => {
   it('u simulaciji ima i probne alate', async () => {
-    expect(await menu({ simulation: true })).toEqual(['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Tok vozila', 'Raspored vagona', 'Pristan', 'Cevovod', 'Monitor za vozače', 'Zalihe i poravnanje', 'Dnevni bilans', 'Merila', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Dozvole i obuke', 'Akciza', 'Poreklo biogoriva', 'Master podaci', 'Simulator', 'Dnevnik', 'Istorija izmena', 'Rad bez prekida'])
+    expect(await menu({ simulation: true })).toEqual(['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Tok vozila', 'Raspored vagona', 'Pristan', 'Cevovod', 'Monitor za vozače', 'Zalihe i poravnanje', 'Dnevni bilans', 'Merila', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Dozvole i obuke', 'Akciza', 'Poreklo biogoriva', 'Master podaci', 'Uređaji', 'Simulator', 'Dnevnik', 'Istorija izmena', 'Rad bez prekida'])
     expect(screen.getByText('Režim: simulacija')).toBeInTheDocument()
+  })
+
+  it('pomoćnik se vidi samo uz pravo na njega', async () => {
+    const items = await menu({ simulation: false, permissions: ['assistant.use'] })
+    expect(items).toEqual([...ALWAYS.slice(0, 4), 'Pomoćnik', ...ALWAYS.slice(4)])
   })
 
   it('u produkciji nema ni Toka vozila ni Simulatora', async () => {

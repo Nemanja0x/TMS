@@ -2,6 +2,8 @@
 //
 //   dotnet run --project tools/Tms.PlantEmulator -- --port 4840
 //
+//   dotnet run --project tools/Tms.PlantEmulator -- --devices      (uređaji koji se povezuju neposredno, docs/oprema.md)
+//
 // Uređaji (ruke, rezervoari, ostrva) su isti kao u demo podacima servisa; drugi raspored se zadaje fajlom (--layout raspored.json).
 // Servis se na njega usmerava podešavanjima Integration:OpcUa:EndpointUrl i prebacivanjem priključaka u produkciju (docs/opc-ua.md).
 using System.Globalization;
@@ -23,6 +25,16 @@ if (args.Contains("--signals"))
     Console.WriteLine("| Signal | Tip | Smer | Značenje |\n|---|---|---|---|");
     foreach (var s in SignalCatalog.All) Console.WriteLine($"| `{s.Key}` | {s.Type} | {(s.FromTms ? "servis upisuje" : "servis čita")} | {s.Description} |");
     return;
+}
+
+if (args.Contains("--devices"))
+{
+    // Uređaji koji se povezuju neposredno (docs/oprema.md), svaki na svom portu i samo na ovom računaru.
+    var first = int.TryParse(Option("--port"), out var f) ? f : 5020; using var gauge = new EmulatedModbus(); gauge.Float(gauge.Holding, 100, 8450.5f); gauge.Float(gauge.Holding, 102, 17.25f); gauge.Float(gauge.Holding, 110, 2_345_678f);
+    using var preset = new EmulatedAccuLoad(); using var asked = new EmulatedScale(false); using var sending = new EmulatedScale(true); using var tls = new EmulatedVeederRoot(); tls.Tanks[1] = new(1_000_000, 5000, 20.5f); tls.Tanks[2] = new(750_000, 3900, 19.5f);
+    gauge.Start(first); preset.Start(first + 1); asked.Start(first + 2); sending.Start(first + 3); tls.Start(first + 4);
+    Console.WriteLine($"Probni uređaji na 127.0.0.1:\n  {first}  merač nivoa, Modbus TCP: nivo Holding 100, temperatura 102, zapremina 110 (Float32, ABCD)\n  {first + 1}  računar protoka AccuLoad III, ruka 1\n  {first + 2}  vaga MT-SICS, 40120 kg\n  {first + 3}  vaga Toledo continuous, 40120 kg\n  {first + 4}  konzola Veeder-Root TLS, rezervoari 1 i 2\nCtrl+C za kraj.");
+    await Task.Delay(Timeout.Infinite); return;
 }
 
 var port = int.TryParse(Option("--port"), out var p) ? p : 4840;

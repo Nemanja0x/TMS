@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Tms.Application;
 using Tms.Domain;
+using Tms.Infrastructure.Devices;
 
 namespace Tms.Infrastructure.OpcUa;
 
@@ -49,7 +50,7 @@ public sealed class OpcUaPlant : IHostedService
     public static readonly string[] AutomationPorts = { "PresetController", "TankGauging", "FieldDevices", "RailScale" };
 
     private readonly IOpcUaLink _link; private readonly SignalMap _map; private readonly OpcUaOptions _options; private readonly IntegrationModes _modes;
-    private readonly FieldOperations _operations; private readonly ILogger<OpcUaPlant> _log;
+    private readonly FieldOperations _operations; private readonly DeviceHub _devices; private readonly ILogger<OpcUaPlant> _log;
     private readonly Channel<Func<Task>> _work = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
     private readonly CancellationTokenSource _stop = new();
     private readonly ConcurrentDictionary<int, SemaphoreSlim> _commandLocks = new();
@@ -65,8 +66,8 @@ public sealed class OpcUaPlant : IHostedService
     /// <summary>Na koliko se ponavlja preuzimanje listića koji nisu potvrđeni.</summary>
     public TimeSpan RetryInterval { get; set; } = TimeSpan.FromSeconds(5);
 
-    public OpcUaPlant(IOpcUaLink link, SignalMap map, OpcUaOptions options, IntegrationModes modes, FieldOperations operations, ILogger<OpcUaPlant> log)
-    { _link = link; _map = map; _options = options; _modes = modes; _operations = operations; _log = log; }
+    public OpcUaPlant(IOpcUaLink link, SignalMap map, OpcUaOptions options, IntegrationModes modes, FieldOperations operations, DeviceHub devices, ILogger<OpcUaPlant> log)
+    { _devices = devices; _link = link; _map = map; _options = options; _modes = modes; _operations = operations; _log = log; }
 
     private bool Production(string port) => _modes.Ports.TryGetValue(port, out var mode) && mode == IntegrationMode.Production;
     public IReadOnlyList<ArmDevice> Arms => _arms;
@@ -86,6 +87,7 @@ public sealed class OpcUaPlant : IHostedService
     {
         _link.Changed += OnChanged;
         _link.StateChanged += OnState;
+        _devices.LinkChanged += OnDevice;
         await RefreshAsync(cancellationToken);
         _worker = Task.Run(WorkAsync);
         _sweeper = Task.Run(SweepAsync);
@@ -105,8 +107,9 @@ public sealed class OpcUaPlant : IHostedService
 
     private void Refresh(ITmsStore store)
     {
+        LoadDevices(store);
         var watch = new List<string>(); var triggers = new Dictionary<string, Action<SignalValue>>(StringComparer.Ordinal);
-        if (_options.HeartbeatTimeoutSeconds > 0) watch.Add(_heartbeatNode = _map.NodeId(Plant, "Heartbeat"));
+        if (_options.HeartbeatTimeoutSeconds > 0 && HasAutomation) watch.Add(_heartbeatNode = _map.NodeId(Plant, "Heartbeat"));
         var arms = store.Set<Arm>().OrderBy(a => a.Id).ToList().Select(a => new ArmDevice(a.Id, a.Name, new DeviceRef(DeviceKind.Arm, a.Name))).ToList();
         if (Production("PresetController"))
             foreach (var arm in arms)
@@ -133,11 +136,27 @@ public sealed class OpcUaPlant : IHostedService
         _link.Watch(watch);
     }
 
+    private bool HasAutomation => _link is not PlantLink link || link.HasAutomation;
+    /// <summary>Uređaji povezani neposredno, samo za priključke koji rade sa stvarnom opremom.</summary>
+    private void LoadDevices(ITmsStore store)
+    {
+        var all = store.Set<Equipment>().OrderBy(e => e.Id).ToList();
+        if (all.Count == 0 && !HasAutomation) throw new InvalidOperationException("Priključci na automatiku su u produkciji, a nije zadat ni Integration:OpcUa:EndpointUrl ni jedan uređaj na strani Uređaji.");
+        var open = store.Set<MeterAuthorization>().Where(a => a.Open).ToList();
+        _devices.Load(all.Where(e => e.Active && Production(EquipmentService.PortOf(e.Target))).Select(e => (e, EquipmentService.TargetName(store, e))).Where(x => x.Item2 is not null).Select(x =>
+        {
+            var authorization = x.e.Target == EquipmentTarget.Arm ? open.FirstOrDefault(a => a.ArmId == x.e.TargetId) : null;
+            var density = x.e.Target == EquipmentTarget.Tank ? store.Find<Material>(store.Find<Tank>(x.e.TargetId)?.MaterialId)?.Density15 : null;
+            return (x.e, new DeviceContext(x.Item2!, density, authorization?.Reference, authorization?.StartedUtc));
+        }).ToList());
+    }
+
     // ---------- Pristup signalima za adaptere ----------
     public SignalValue? Cached(DeviceRef device, string signal) => _link.Cached(_map.NodeId(device, signal));
 
     public async Task<IReadOnlyList<SignalValue>> ReadAsync(DeviceRef device, CancellationToken ct, params string[] signals)
     {
+        if (_devices.Blocked(device) is { } blocked) throw Unavailable(blocked);
         try { return await _link.ReadAsync(signals.Select(s => _map.NodeId(device, s)).ToList(), ct); }
         catch (OpcUaLinkException ex) { throw Unavailable(ex.Message); }
     }
@@ -145,6 +164,7 @@ public sealed class OpcUaPlant : IHostedService
     public async Task WriteAsync(DeviceRef device, CancellationToken ct, params (string Signal, object Value)[] values)
     {
         var writes = values.Select(v => new KeyValuePair<string, object>(_map.NodeId(device, v.Signal), Scaled(device, v.Signal, v.Value))).ToList();
+        if (_devices.Blocked(device) is { } blocked) throw Unavailable(blocked);
         try { await _link.WriteAsync(writes, ct); }
         catch (OpcUaLinkException ex) { throw Unavailable(ex.Message); }
     }
@@ -185,7 +205,12 @@ public sealed class OpcUaPlant : IHostedService
         return age > _options.HeartbeatTimeoutSeconds ? $"Automatika ne osvežava podatke već {age} s (brojač Plant.Heartbeat stoji)." : null;
     }
 
-    public void EnsureAlive() { if (Problem() is { } problem) throw Unavailable(problem); }
+    /// <summary>
+    /// Isto pitanje za jedan uređaj. Uređaj povezan neposredno ne zavisi od veze sa automatikom; da li se javlja pokazuje samo čitanje.
+    /// </summary>
+    public string? Problem(DeviceRef device) => _devices.Has(device) ? _devices.Blocked(device) : HasAutomation ? Problem() : "Uređaj nije opisan na strani Uređaji, a sistem automatike nije podešen.";
+    private bool Ready(DeviceRef device) => _devices.Has(device) ? _devices.Ready(device) : HasAutomation && _link.Status.State == LinkState.Connected;
+    public void EnsureAlive(DeviceRef device) { if (Problem(device) is { } problem) throw Unavailable(problem); }
 
     // ---------- Komande računaru protoka ----------
     /// <summary>
@@ -252,6 +277,12 @@ public sealed class OpcUaPlant : IHostedService
         _noted = true;
     }
 
+    private void OnDevice(DeviceRef device, string name, bool online, string? error)
+    {
+        if (!online) foreach (var node in _readerSeq.Keys.Where(n => n.StartsWith(DeviceHub.Prefix, StringComparison.Ordinal))) if (_map.NodeId(device, "CardSeq") == node) _readerSeq.TryRemove(node, out _);
+        Enqueue(() => NoteAsync(online ? $"Uređaj {name} je na vezi." : $"Uređaj {name} se ne javlja. {error}".Trim()));
+    }
+
     private void OnReaderSeq(string node, SignalValue value, Func<Task> read)
     {
         if (!value.Good) return;
@@ -282,11 +313,11 @@ public sealed class OpcUaPlant : IHostedService
             while (!_stop.IsCancellationRequested)
             {
                 await Task.Delay(RetryInterval, _stop.Token);
-                if (++round % 12 == 0) try { await RefreshAsync(_stop.Token); } catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogError(ex, "Uređaji iz master podataka nisu učitani"); }
+                if (++round % 12 == 0 | _devices.TakeDirty()) try { await RefreshAsync(_stop.Token); } catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogError(ex, "Uređaji iz master podataka nisu učitani"); }
                 // Servis koji se posle pokretanja nije povezao to jednom upiše u dnevnik operatera, sa razlogom.
                 if (round == 2 && !_connectedOnce && !_noted) { _noted = true; var error = _link.Status.LastError; Enqueue(() => NoteAsync($"Veza sa sistemom automatike nije uspostavljena. {error}".Trim())); }
-                if (!Production("PresetController") || _link.Status.State != LinkState.Connected) continue;
-                foreach (var arm in _arms)
+                if (!Production("PresetController")) continue;
+                foreach (var arm in _arms.Where(a => Ready(a.Device)))
                     if (Cached(arm.Device, "TicketSeq") is { Good: true } seq && Unsigned(seq) != 0 && Unsigned(seq) != Unsigned(Cached(arm.Device, "TicketAck") ?? default))
                     { var captured = arm; Enqueue(() => TicketAsync(captured)); }
             }
@@ -303,7 +334,7 @@ public sealed class OpcUaPlant : IHostedService
     /// <summary>Preuzima merni listić sa ruke, predaje ga servisu i tek posle uspešnog knjiženja potvrđuje automatici.</summary>
     private async Task TicketAsync(ArmDevice arm)
     {
-        if (_link.Status.State != LinkState.Connected) return;
+        if (!Ready(arm.Device)) return;
         // Redni broj se čita i na početku i na kraju: ako se između promenio, automatika upravo upisuje nov listić.
         var v = await ReadAsync(arm.Device, _stop.Token, "TicketSeq", "TicketAck", "TicketReference", "TicketGross", "TicketNet", "TicketMass", "TicketDensity", "TicketTemperature",
             "TicketStarted", "TicketEnded", "TicketCompleted", "TicketValid", "TicketFault", "TicketSeq");

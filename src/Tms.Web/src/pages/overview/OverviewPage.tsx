@@ -5,6 +5,7 @@ import { api } from '../../api/client'
 import type { ArmState, Bay, QueueRow, QueueView, SimulatorView } from '../../api/types'
 import { useAuth } from '../../auth/context'
 import { ActionButton } from '../../components/ActionButton'
+import { AttentionList } from '../../components/AttentionList'
 import { PageState } from '../../components/PageState'
 import { Pill, StatusPill } from '../../components/Pill'
 import { t } from '../../i18n'
@@ -175,6 +176,10 @@ export function OverviewPage() {
           </div>
         </div>
         <div className="side">
+          <section className="card" aria-labelledby="paznja">
+            <h2 id="paznja">{t('Traži pažnju')}</h2>
+            <AttentionList limit={4} />
+          </section>
           <section className="card" aria-labelledby="cekaju">
             <h2 id="cekaju">{t('Čekaju na poziv ({count})', { count: waiting.length })}</h2>
             {waiting.length > 0 ? (

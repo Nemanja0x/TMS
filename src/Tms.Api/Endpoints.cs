@@ -136,7 +136,7 @@ public static class Endpoints
         api.MapProductEndpoints();
         api.MapOwnerEndpoints();
         api.MapBalanceEndpoints();
-        api.MapOutboundEndpoints(); api.MapBulkEndpoints(); api.MapComplianceEndpoints(); api.MapContinuityEndpoints();
+        api.MapOutboundEndpoints(); api.MapBulkEndpoints(); api.MapComplianceEndpoints(); api.MapContinuityEndpoints(); api.MapAssistantEndpoints(); api.MapEquipmentEndpoints();
 
         // ---------- Sistem ----------
         api.MapGet("/system", (UserService users) => new

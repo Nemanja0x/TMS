@@ -14,8 +14,10 @@ import { t } from '../../i18n'
 import { PageHeader } from '../../layout/PageHeader'
 import { LIVE } from '../../lib/live'
 import { nm, useLookups } from '../../lib/lookups'
+import { useAuth } from '../../auth/context'
 import { ask, Cancelled } from '../../lib/prompts'
 import { useRefreshLookups, useRun } from '../../lib/useRun'
+import { QueueAdvice } from './QueueAdvice'
 import { ShipmentDetailModal } from '../shipments/ShipmentDetail'
 
 const SETTINGS: Field[] = [
@@ -43,6 +45,7 @@ export function QueuePage() {
   const L = useLookups()
   const run = useRun()
   const refreshLookups = useRefreshLookups()
+  const { can } = useAuth()
   const queue = useQuery({ queryKey: ['queue'], queryFn: () => api<QueueView>('GET', '/queue'), ...LIVE })
   const [openShipment, setOpenShipment] = useState<number | null>(null)
   // Menja se kada čuvanje podešavanja odbije servis jer ih je neko u međuvremenu izmenio; forma tada kreće od novih vrednosti.
@@ -192,6 +195,7 @@ export function QueuePage() {
       <div className="card">
         <DataTable columns={columns} rows={entries} rowKey={(e) => e.entry.id} />
       </div>
+      {waiting.length > 1 && can('queue.manage') && <QueueAdvice />}
       <div className="card">
         <h2>{t('Podešavanja')}</h2>
         <FieldForm key={settingsRound} fields={SETTINGS} initial={settings} onSubmit={saveSettings} />

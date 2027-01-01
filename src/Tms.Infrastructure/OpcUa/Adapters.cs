@@ -16,8 +16,8 @@ public class OpcUaPresetController : IPresetController
 
     public async Task AuthorizeAsync(LoadAuthorization a, CancellationToken ct = default)
     {
-        _plant.EnsureAlive();
         var arm = new OpcUaPlant.ArmDevice(a.ArmId, a.ArmName, new DeviceRef(DeviceKind.Arm, a.ArmName));
+        _plant.EnsureAlive(arm.Device);
         var now = await _plant.ReadAsync(arm.Device, ct, "Connected", "State");
         if (!now[0].Good || !Convert.ToBoolean(now[0].Value, CultureInfo.InvariantCulture)) throw OpcUaPlant.Unavailable($"Računar protoka {a.ArmName} nije na vezi sa automatikom.");
         if (!now[1].Good) throw OpcUaPlant.Unavailable($"Stanje računara protoka {a.ArmName} nije poznato ({now[1].StatusText}).");
@@ -37,8 +37,8 @@ public class OpcUaPresetController : IPresetController
 
     public async Task AbortAsync(int armId, string reason, CancellationToken ct = default)
     {
-        _plant.EnsureAlive();
         var arm = _plant.Arms.FirstOrDefault(x => x.Id == armId) ?? throw new TmsException("Ruka nije poznata sistemu automatike.", 404);
+        _plant.EnsureAlive(arm.Device);
         var result = await _plant.CommandAsync(arm, ArmCommand.Abort, ct);
         if (result == ArmCommand.NothingToAbort) throw new TmsException("Na toj ruci nema točenja u toku.", 409);
         if (result != ArmCommand.Accepted) throw new TmsException($"Računar protoka {arm.Name} je odbio prekid (šifra {result}).", 409);
@@ -75,8 +75,8 @@ public class OpcUaTankGauging : ITankGauging
 
     public async Task<TankReading> ReadAsync(Tank tank, CancellationToken ct = default)
     {
-        if (_plant.Problem() is { } problem) throw OpcUaPlant.Unavailable($"Merenje rezervoara {tank.Name} nije dostupno. {problem}");
         var device = new DeviceRef(DeviceKind.Tank, tank.Name);
+        if (_plant.Problem(device) is { } problem) throw OpcUaPlant.Unavailable($"Merenje rezervoara {tank.Name} nije dostupno. {problem}");
         // Čita se sa servera u trenutku poziva, ne iz praćenih vrednosti: merenje označava događaj (početak ili kraj operacije).
         var v = await _plant.ReadAsync(device, ct, Signals);
         for (var i = 0; i < Signals.Length; i++)
@@ -114,7 +114,7 @@ public class OpcUaRailScale : IRailScale
 
     public async Task<decimal> ReadAsync(TransportUnit wagon, CancellationToken ct = default)
     {
-        if (_plant.Problem() is { } problem) throw OpcUaPlant.Unavailable($"Vaga nije dostupna. {problem} Masa se može uneti ručno.");
+        if (_plant.Problem(OpcUaPlant.Scale) is { } problem) throw OpcUaPlant.Unavailable($"Vaga nije dostupna. {problem} Masa se može uneti ručno.");
         var v = await _plant.ReadAsync(OpcUaPlant.Scale, ct, "Weight", "Stable");
         if (!v[0].Good || !v[1].Good) throw OpcUaPlant.Unavailable($"Vaga nije dostupna ({(v[0].Good ? v[1] : v[0]).StatusText}). Masa se može uneti ručno.");
         if (!Convert.ToBoolean(v[1].Value, CultureInfo.InvariantCulture)) throw new TmsException("Vaga nije mirna; sačekajte da se očitavanje smiri pa ponovite.", 409);

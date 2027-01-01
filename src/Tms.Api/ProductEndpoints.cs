@@ -76,6 +76,8 @@ public static class ProductEndpoints
         api.MapGet("/appointments/slots", (DateOnly day, AppointmentService a) => a.Slots(day));
         api.MapGet("/appointments", (DateOnly day, int? days, AppointmentService a, TerminalService t) =>
             a.List(t.ToUtc(day.ToDateTime(TimeOnly.MinValue)), t.ToUtc(day.AddDays(Math.Clamp(days ?? 1, 1, 62)).ToDateTime(TimeOnly.MinValue))));
+        api.MapGet("/appointments/suggestions", (AppointmentService a, CredentialService c, HttpContext ctx) => a.Suggest(s => c.Problems(s).FirstOrDefault())
+            .Select(x => x with { Reason = MessageCatalog.Translate(x.Reason, ctx.Request.Headers.AcceptLanguage.ToString()), Problem = x.Problem is null ? null : MessageCatalog.Translate(x.Problem, ctx.Request.Headers.AcceptLanguage.ToString()) }).ToList()).Need(Permissions.AppointmentsManage);
         api.MapPost("/appointments", (BookRequest r, AppointmentService a) => a.Book(r)).Need(Permissions.AppointmentsManage);
         api.MapPost("/appointments/{id:int}/cancel", (int id, AppointmentService a) => a.Cancel(id)).Need(Permissions.AppointmentsManage);
 

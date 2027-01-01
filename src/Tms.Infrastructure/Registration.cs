@@ -8,6 +8,7 @@ using Tms.Domain;
 using Microsoft.EntityFrameworkCore;
 using Tms.Infrastructure.Persistence;
 using Tms.Infrastructure.Persistence.Postgres;
+using Tms.Infrastructure.Devices;
 using Tms.Infrastructure.OpcUa;
 using Tms.Infrastructure.Production;
 using Tms.Infrastructure.Simulation;
@@ -17,15 +18,16 @@ namespace Tms.Infrastructure;
 public enum IntegrationMode { Simulation, Production }
 
 /// <summary>Koji port radi u kom režimu. Podrazumevani režim važi za sve, a svaki port se može posebno prebaciti.</summary>
-public class IntegrationModes
+public class IntegrationModes : IPortModes
 {
+    public bool Live(string port) => Ports.TryGetValue(port, out var mode) && mode == IntegrationMode.Production;
     public Dictionary<string, IntegrationMode> Ports { get; } = new();
     public bool AnySimulated => Ports.Values.Any(m => m == IntegrationMode.Simulation);
 }
 
 public static class InfrastructureRegistration
 {
-    public static readonly string[] PortNames = { "PresetController", "TankGauging", "Erp", "FieldDevices", "Printer", "RailScale", "Webhook", "Email", "Excise" };
+    public static readonly string[] PortNames = { "PresetController", "TankGauging", "Erp", "FieldDevices", "Printer", "RailScale", "Webhook", "Email", "Excise", "Assistant" };
 
     public static IServiceCollection AddTmsInfrastructure(this IServiceCollection services, IConfiguration config)
     {
@@ -57,7 +59,8 @@ public static class InfrastructureRegistration
         var modes = new IntegrationModes();
         foreach (var port in PortNames)
             modes.Ports[port] = config[$"Integration:{port}"] is { Length: > 0 } v ? Enum.Parse<IntegrationMode>(v, true) : defaultMode;
-        services.AddSingleton(modes);
+        services.AddSingleton(modes).AddSingleton<IPortModes>(modes);
+        services.AddSingleton<DeviceHub>().AddSingleton<IDeviceGateway>(sp => sp.GetRequiredService<DeviceHub>());
         services.AddSingleton<SimulatedPlant>();
 
         Add<IPresetController, SimulatedPresetController, OpcUaPresetController>("PresetController");
@@ -69,6 +72,8 @@ public static class InfrastructureRegistration
         Add<IWebhookSender, SimulatedWebhookSender, HttpWebhookSender>("Webhook");
         Add<IEmailSender, SimulatedEmailSender, SmtpEmailSender>("Email");
         services.Configure<PrintingOptions>(config.GetSection("Printing")); services.Configure<WebhookOptions>(config.GetSection("Webhooks")); services.Configure<EmailOptions>(config.GetSection("Email"));
+        Add<IAssistantModel, SimulatedAssistantModel, AnthropicAssistantModel>("Assistant");
+        services.Configure<AssistantOptions>(config.GetSection("Assistant")); services.AddSingleton<AssistantPump>(); Work<AssistantLoop>();
         services.AddSingleton<OutboundPump>();
         Work<OutboundLoop>();
         Add<IRailScale, SimulatedRailScale, OpcUaRailScale>("RailScale");
@@ -79,7 +84,7 @@ public static class InfrastructureRegistration
             var opcUa = config.GetSection("Integration:OpcUa").Get<OpcUaOptions>() ?? new OpcUaOptions();
             services.AddSingleton(opcUa);
             services.AddSingleton<SignalMap>();
-            services.TryAddSingleton<IOpcUaLink, WorkstationOpcUaLink>();
+            services.TryAddSingleton<IOpcUaLink>(sp => new PlantLink(opcUa.EndpointUrl.Trim().Length == 0 ? null : ActivatorUtilities.CreateInstance<WorkstationOpcUaLink>(sp), sp.GetRequiredService<DeviceHub>()));
             services.AddSingleton<FieldOperations>();
             services.AddSingleton<OpcUaPlant>();
             services.AddSingleton(new ActiveWork(typeof(OpcUaPlant)));
