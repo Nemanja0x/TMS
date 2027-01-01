@@ -17,7 +17,7 @@ public class DocumentService
     private TerminalSettings? _settings;
     private string Language => (_settings ??= _terminal.Current()).DocumentLanguage;
     /// <summary>Tekst dokumenta na jeziku terminala.</summary>
-    private string L(string text) => Localization.MessageCatalog.Translate(text, Language);
+    public string L(string text) => Localization.MessageCatalog.Translate(text, Language);
     private string EL(string text) => E(L(text));
 
     private static string E(object? v) => WebUtility.HtmlEncode(v?.ToString() ?? "");
@@ -35,7 +35,7 @@ public class DocumentService
         sb.Append("</table>").Append(tableHtml).Append($"<p class=\"foot\">{EL("Izrađeno")}: {D(_journal.Now)}</p></article>");
         return _store.Add(new Document { Type = type, ShipmentId = s.Id, SegmentNumber = segment, Title = L(title), Html = sb.ToString(), CreatedUtc = _journal.Now });
     }
-    private string Table(string[] head, IEnumerable<string[]> rows)
+    public string Table(string[] head, IEnumerable<string[]> rows)
     {
         var sb = new StringBuilder("<table class=\"grid\"><tr>");
         foreach (var h in head) sb.Append($"<th>{EL(h)}</th>");

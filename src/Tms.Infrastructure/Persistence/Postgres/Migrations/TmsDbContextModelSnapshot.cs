@@ -843,6 +843,283 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                     b.ToTable("bulk_movements", (string)null);
                 });
 
+            modelBuilder.Entity("Tms.Domain.CenterInbox", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at_utc");
+
+                    b.Property<bool>("Ok")
+                        .HasColumnType("boolean")
+                        .HasColumnName("ok");
+
+                    b.Property<string>("OrderKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("order_key");
+
+                    b.Property<bool>("Reported")
+                        .HasColumnType("boolean")
+                        .HasColumnName("reported");
+
+                    b.Property<string>("Result")
+                        .HasColumnType("text")
+                        .HasColumnName("result");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_center_inbox");
+
+                    b.HasIndex("OrderKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_center_inbox_order_key");
+
+                    b.ToTable("center_inbox", (string)null);
+                });
+
+            modelBuilder.Entity("Tms.Domain.CenterLoad", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CompletedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_utc");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("direction");
+
+                    b.Property<string>("ExternalId")
+                        .HasColumnType("text")
+                        .HasColumnName("external_id");
+
+                    b.Property<string>("Goods")
+                        .HasColumnType("text")
+                        .HasColumnName("goods");
+
+                    b.Property<decimal>("MassKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("mass_kg");
+
+                    b.Property<string>("MessageKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("message_key");
+
+                    b.Property<string>("Partner")
+                        .HasColumnType("text")
+                        .HasColumnName("partner");
+
+                    b.Property<decimal>("QuantityL15")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("quantity_l15");
+
+                    b.Property<string>("Shipment")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("shipment");
+
+                    b.Property<string>("Site")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("site");
+
+                    b.Property<string>("Vehicle")
+                        .HasColumnType("text")
+                        .HasColumnName("vehicle");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_center_loads");
+
+                    b.HasIndex("CompletedUtc")
+                        .HasDatabaseName("ix_center_loads_completed_utc");
+
+                    b.HasIndex("Site", "MessageKey")
+                        .HasDatabaseName("ix_center_loads_site_message_key");
+
+                    b.ToTable("center_loads", (string)null);
+                });
+
+            modelBuilder.Entity("Tms.Domain.CenterMessage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("payload");
+
+                    b.Property<DateTime?>("SentUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_utc");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_center_messages");
+
+                    b.HasIndex("SentUtc")
+                        .HasDatabaseName("ix_center_messages_sent_utc");
+
+                    b.ToTable("center_messages", (string)null);
+                });
+
+            modelBuilder.Entity("Tms.Domain.CenterOrder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("AnsweredUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("answered_utc");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_utc");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("payload");
+
+                    b.Property<string>("Result")
+                        .HasColumnType("text")
+                        .HasColumnName("result");
+
+                    b.Property<string>("ShipmentNumber")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("shipment_number");
+
+                    b.Property<string>("Site")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("site");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_center_orders");
+
+                    b.HasIndex("Site", "Status")
+                        .HasDatabaseName("ix_center_orders_site_status");
+
+                    b.ToTable("center_orders", (string)null);
+                });
+
+            modelBuilder.Entity("Tms.Domain.CenterSite", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code");
+
+                    b.Property<int>("InQueue")
+                        .HasColumnType("integer")
+                        .HasColumnName("in_queue");
+
+                    b.Property<DateTime?>("LastSeenUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_utc");
+
+                    b.Property<decimal>("LoadedTodayL15")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("loaded_today_l15");
+
+                    b.Property<int>("LoadsToday")
+                        .HasColumnType("integer")
+                        .HasColumnName("loads_today");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<int>("OpenShipments")
+                        .HasColumnType("integer")
+                        .HasColumnName("open_shipments");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_center_sites");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_center_sites_code");
+
+                    b.ToTable("center_sites", (string)null);
+                });
+
             modelBuilder.Entity("Tms.Domain.ChecklistTemplate", b =>
                 {
                     b.Property<int>("Id")
@@ -1519,6 +1796,73 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                         .HasDatabaseName("ix_excise_rates_product_id_valid_from");
 
                     b.ToTable("excise_rates", (string)null);
+                });
+
+            modelBuilder.Entity("Tms.Domain.LateEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("EndedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_utc");
+
+                    b.Property<string>("EnteredBy")
+                        .HasColumnType("text")
+                        .HasColumnName("entered_by");
+
+                    b.Property<DateTime>("EnteredUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("entered_utc");
+
+                    b.PrimitiveCollection<List<string>>("Findings")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("findings");
+
+                    b.Property<string>("PaperNumber")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("paper_number");
+
+                    b.Property<decimal>("QuantityL15")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("quantity_l15");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("ShipmentId")
+                        .HasColumnType("integer")
+                        .HasColumnName("shipment_id");
+
+                    b.Property<DateTime>("StartedUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_utc");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_late_entries");
+
+                    b.HasIndex("PaperNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_late_entries_paper_number");
+
+                    b.HasIndex("ShipmentId")
+                        .HasDatabaseName("ix_late_entries_shipment_id");
+
+                    b.ToTable("late_entries", (string)null);
                 });
 
             modelBuilder.Entity("Tms.Domain.LiftingWaiver", b =>
@@ -4644,6 +4988,42 @@ namespace Tms.Infrastructure.Persistence.Postgres.Migrations
                     b.Navigation("End");
 
                     b.Navigation("Start");
+                });
+
+            modelBuilder.Entity("Tms.Domain.CenterSite", b =>
+                {
+                    b.OwnsMany("Tms.Domain.CenterTank", "Tanks", b1 =>
+                        {
+                            b1.Property<int>("CenterSiteId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<decimal>("CapacityL")
+                                .HasPrecision(18, 3);
+
+                            b1.Property<string>("Material");
+
+                            b1.Property<string>("Name")
+                                .IsRequired();
+
+                            b1.Property<decimal>("VolumeL")
+                                .HasPrecision(18, 3);
+
+                            b1.HasKey("CenterSiteId", "__synthesizedOrdinal");
+
+                            b1.ToTable("center_sites");
+
+                            b1
+                                .ToJson("tanks")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("CenterSiteId")
+                                .HasConstraintName("fk_center_sites_center_sites_center_site_id");
+                        });
+
+                    b.Navigation("Tanks");
                 });
 
             modelBuilder.Entity("Tms.Domain.ChecklistTemplate", b =>

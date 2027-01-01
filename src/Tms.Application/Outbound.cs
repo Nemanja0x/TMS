@@ -28,8 +28,9 @@ public class OutboundService
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() }, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly TerminalService _terminal; private readonly Audit _audit; private readonly OutboundClock _clock;
-    public OutboundService(ITmsStore store, Journal journal, Directory dir, TerminalService terminal, Audit audit, OutboundClock clock)
-    { _store = store; _journal = journal; _dir = dir; _terminal = terminal; _audit = audit; _clock = clock; }
+    private readonly CenterOutbox _center;
+    public OutboundService(ITmsStore store, Journal journal, Directory dir, TerminalService terminal, Audit audit, OutboundClock clock, CenterOutbox center)
+    { _center = center; _store = store; _journal = journal; _dir = dir; _terminal = terminal; _audit = audit; _clock = clock; }
 
     // ----- Podešavanje -----
     public List<NotificationRule> Rules() => _store.Set<NotificationRule>().OrderBy(r => r.Id).ToList();
@@ -195,6 +196,7 @@ public class OutboundService
     /// <summary>Kupac dobija samo svoje stavke i dokumente; prevoznik ceo nalog, bez imena kupaca.</summary>
     public void Shipment(NotificationKind kind, Shipment s)
     {
+        if (kind == NotificationKind.ShipmentCompleted) _center.Completed(s);
         var number = s.Number; var registration = _dir.Registration(s);
         Notify(kind, companyId =>
         {

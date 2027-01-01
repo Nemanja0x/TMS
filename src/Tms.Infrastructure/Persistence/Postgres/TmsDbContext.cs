@@ -95,6 +95,10 @@ public class TmsDbContext : DbContext
         Map<MeterCalibration>("meter_calibrations", e => { e.OwnsMany(x => x.Runs, o => o.ToJson()); e.HasIndex(x => new { x.MeterId, x.AtUtc }); });
         Map<BalanceRule>("balance_rules");
         Map<DailyBalance>("daily_balances", e => { e.OwnsMany(x => x.Parts, o => o.ToJson()); e.HasIndex(x => new { x.TankId, x.Day }).IsUnique(); e.HasIndex(x => x.Status); });
+        Map<LateEntry>("late_entries", e => { e.HasIndex(x => x.PaperNumber).IsUnique(); e.HasIndex(x => x.ShipmentId); });
+        Map<CenterMessage>("center_messages", e => e.HasIndex(x => x.SentUtc)); Map<CenterInbox>("center_inbox", e => e.HasIndex(x => x.OrderKey).IsUnique());
+        Map<CenterSite>("center_sites", e => { e.OwnsMany(x => x.Tanks, o => o.ToJson()); e.HasIndex(x => x.Code).IsUnique(); });
+        Map<CenterLoad>("center_loads", e => { e.HasIndex(x => new { x.Site, x.MessageKey }); e.HasIndex(x => x.CompletedUtc); }); Map<CenterOrder>("center_orders", e => e.HasIndex(x => new { x.Site, x.Status }));
         Map<CredentialType>("credential_types"); Map<Credential>("credentials", e => e.HasIndex(x => new { x.TypeId, x.SubjectId }));
         Map<TruckCheck>("truck_checks", e => { e.OwnsMany(x => x.Items, o => o.ToJson()); e.HasIndex(x => x.ShipmentId); });
         Map<ExciseDocument>("excise_documents", e => { e.HasIndex(x => x.ShipmentId); e.HasIndex(x => x.Status); }); Map<ExciseRate>("excise_rates", e => e.HasIndex(x => new { x.ProductId, x.ValidFrom }));

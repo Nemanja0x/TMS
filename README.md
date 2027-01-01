@@ -204,7 +204,7 @@ Rad na kiosku (potreban Node.js 22): `npm run dev` u `src/Tms.Kiosk` (kiosk na h
 - Web ekrani su provereni u pregledaču Chrome, na širini 1280 i 1600, u režimu simulacije; ne i u drugim pregledačima, na malim ekranima ni u režimu produkcije.
 - Železnica: prijem železničkih naloga iz ERP-a, slanje rasporeda vagona po mestima u sistem automatike, prijava operatera karticom na terminalu kod vage. ARC kod.
 - Automatski e-mail, prijava operatera karticom (5.5), spisak prava iz originala (slika 3-98 nije čitljiva, pa su prava definisana po radnjama).
-- Visoka dostupnost. Migracije `ProductRound1` i `ProductRound2` nisu isprobane nad PostgreSQL-om.
+- Rezervni server nije isproban na dva prava servera. Migracije `ProductRound1` do `ProductRound7` nisu isprobane nad PostgreSQL-om.
 - Pregled izmena receptura unazad postoji kao istorija izmena proizvoda, bez posebnog ekrana.
 - Skenirane „Procedure rada" su pročitane prepoznavanjem teksta i upoređene sa poglavljem 3.7; nalazi su u `docs/poredjenje-sa-procedurama.md`. Nije svaka strana pregledana ručno.
 
@@ -254,6 +254,15 @@ U simulaciji se ništa ne šalje van servisa. Pravi štampač, server za poštu 
 - **Poreklo biogoriva** (`/biogorivo`): udeo biogoriva se upisuje na materijalu. Potvrda kupcu ne može biti veća od isporučenog ni od primljenih potvrda istog vlasnika; troše se najstarije. Ušteda emisije se računa prema 94 g CO2eq/MJ.
 - **Pravo**: `compliance.manage`.
 
+## Rad bez prekida
+
+Ekran `/neprekidnost`, postavljanje u `docs/postavljanje-windows.md`, odeljak „Rezervni server".
+
+- **Rezervni server** (`Availability`): oba servera imaju istu bazu i različit `Name`. Radi onaj koji drži zakup (`LeaseSeconds`, podrazumevano 15 s); drugi na svaki zahtev odgovara sa 503 i oznakom `STANDBY`, a `/health` vraća 200 samo na serveru koji radi. Server koji ne uspe da produži zakup sam staje pre njegovog isteka, a baza odbija transakcije iz prethodne smene, pa dva servera ne mogu da knjiže u isto vreme.
+- **Rad po papiru**: spisak otvorenih naloga se štampa sa ekrana ili ga servis upisuje u `Availability:OutageFolder` na `OutageMinutes`. Naknadni unos knjiži utovar u vreme sa listića i zatvara komore sa unetom količinom. Ne proverava da li se smelo točiti, jer je roba otišla; nalazi ostaju uz unos. Važi za utovar kamiona.
+- **Centar** (`Center`): isti program postavljen kao centar prima promet i stanje terminala. Terminal se javlja ključem sa pravom `center.node`, čiji je naziv oznaka terminala; taj ključ ne vidi ništa drugo. Nalog se šalje sa `POST /api/center/orders/{terminal}`, u obliku naloga iz ERP-a.
+- **Sastavni delovi**: `scripts/New-Sbom.ps1` pravi spisak paketa sa licencama; objava ga stavlja u paket i prekida se ako naiđe na GPL. Bezbednost je opisana u `docs/bezbednost.md`.
+
 ## Kvalitet, kvote, termini i izveštaji
 
 - **Kvalitet robe.** Rezervoaru se može uključiti „Utovar tek kada je kvalitet robe odobren". Tada se iz njega ne toči dok uzorak nije odobren, ni posle prijema nove robe, ni posle isteka roka. Odbijena roba zaustavlja utovar i kada rezervoar odobrenje ne traži. Odobrenje van granica traži pravo premošćenja i razlog. Granice unosi korisnik; program ih ne propisuje.
@@ -291,6 +300,6 @@ Poznata ograničenja:
 - Poruka u ERP može stići više puta (nikada nijednom); primalac mora da odbaci duplikat po oznaci poruke.
 - Odobrenje se šalje računaru protoka pre potvrde transakcije. Ako potvrda ne uspe, na uređaju ostaje odobrenje bez zapisa u bazi. Merni listić za takvo točenje se ne knjiži, samo se upisuje u dnevnik („merni listić bez otvorenog odobrenja"), a količinu operater unosi ručnom transakcijom. Obrnut slučaj (servis ugašen tokom točenja) se pri pokretanju prepoznaje i odobrenje se zatvara.
 - Odgovor klijentu se piše pre potvrde transakcije, pa se greška pri samoj potvrdi vidi u dnevniku servisa, ne u odgovoru.
-- Operacije se i dalje izvršavaju jedna po jedna, pa sme da radi samo jedan primerak servisa nad istom bazom. Verzija zapisa sprečava da drugi proces neprimetno prepiše red, ali ne čini rad sa dva primerka podržanim.
+- Operacije se i dalje izvršavaju jedna po jedna, pa u svakom trenutku sme da radi samo jedan primerak servisa nad istom bazom; drugi sme da postoji samo kao rezervni (`Availability:Standby`). Verzija zapisa sprečava da drugi proces neprimetno prepiše red, ali ne čini rad sa dva primerka podržanim.
 
 **Memorija** (za isprobavanje i testove). Izmene važe odmah i ne vraćaju se unazad ako operacija pukne na pola. Snimak u fajl se uključuje podešavanjem `Persistence:SnapshotFile`.

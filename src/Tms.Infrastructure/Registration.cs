@@ -69,7 +69,8 @@ public static class InfrastructureRegistration
         Add<IWebhookSender, SimulatedWebhookSender, HttpWebhookSender>("Webhook");
         Add<IEmailSender, SimulatedEmailSender, SmtpEmailSender>("Email");
         services.Configure<PrintingOptions>(config.GetSection("Printing")); services.Configure<WebhookOptions>(config.GetSection("Webhooks")); services.Configure<EmailOptions>(config.GetSection("Email"));
-        services.AddSingleton<OutboundPump>().AddHostedService<OutboundLoop>();
+        services.AddSingleton<OutboundPump>();
+        Work<OutboundLoop>();
         Add<IRailScale, SimulatedRailScale, OpcUaRailScale>("RailScale");
         if (modes.Ports["RailScale"] == IntegrationMode.Simulation) services.AddSingleton<ISimulationHooks, SimulatedArrivals>(); else services.AddSingleton<ISimulationHooks, NoSimulationHooks>();
         // Priključci na sistem automatike dele jednu OPC UA vezu. Ona se pravi samo ako je bar jedan od njih u produkciji.
@@ -81,10 +82,23 @@ public static class InfrastructureRegistration
             services.TryAddSingleton<IOpcUaLink, WorkstationOpcUaLink>();
             services.AddSingleton<FieldOperations>();
             services.AddSingleton<OpcUaPlant>();
-            services.AddHostedService(sp => sp.GetRequiredService<OpcUaPlant>());
+            services.AddSingleton(new ActiveWork(typeof(OpcUaPlant)));
         }
-        services.AddHostedService<FieldLoopService>();
+        Work<FieldLoopService>();
+        // Rad bez prekida: uloga servera, veza sa centrom i spisak za rad bez sistema.
+        services.Configure<AvailabilityOptions>(config.GetSection("Availability")); services.Configure<CenterOptions>(config.GetSection("Center"));
+        if (config.GetValue("Availability:Standby", false))
+        {
+            if (!string.Equals(config["Persistence:Provider"], "Postgres", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Rezervni server (Availability:Standby) traži PostgreSQL.");
+            services.TryAddSingleton<INodeLease>(new PostgresNodeLease(config.GetConnectionString("Tms")!));
+        }
+        services.TryAddSingleton<INodeExit, ProcessExit>(); services.AddSingleton<NodeHost>().AddHostedService(sp => sp.GetRequiredService<NodeHost>());
+        services.TryAddSingleton<ICenterClient, HttpCenterClient>(); services.AddSingleton<CenterPump>();
+        if (!string.IsNullOrWhiteSpace(config["Center:Url"])) Work<CenterLoop>();
+        services.AddSingleton<OutageLoop>(); if (!string.IsNullOrWhiteSpace(config["Availability:OutageFolder"])) services.AddSingleton(new ActiveWork(typeof(OutageLoop)));
         return services;
+
+        void Work<T>() where T : class, IHostedService { services.AddSingleton<T>(); services.AddSingleton(new ActiveWork(typeof(T))); }
 
         void Add<TPort, TSim, TProd>(string port) where TPort : class where TSim : class, TPort where TProd : class, TPort
         {

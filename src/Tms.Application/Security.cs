@@ -12,7 +12,7 @@ public static class Permissions
     public const string MasterEdit = "master.edit", OrdersEdit = "orders.edit", ShipmentsEdit = "shipments.edit", ShipmentsStatus = "shipments.status",
         ManualTransaction = "transactions.manual", QueueManage = "queue.manage", LoadingOperate = "loading.operate", ReceiptsOperate = "receipts.operate",
         Override = "override", StockManage = "stock.manage", Devices = "devices", Kiosk = "kiosk", Erp = "erp", UsersManage = "users.manage", Simulator = "simulator",
-        QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage", BillingManage = "billing.manage", NotificationsManage = "notifications.manage", BulkOperate = "bulk.operate", ComplianceManage = "compliance.manage";
+        QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage", BillingManage = "billing.manage", NotificationsManage = "notifications.manage", BulkOperate = "bulk.operate", ComplianceManage = "compliance.manage", NodeManage = "node.manage", CenterNode = "center.node";
 
     public static readonly IReadOnlyList<(string Key, string Description)> All = new[]
     {
@@ -27,14 +27,15 @@ public static class Permissions
         (BillingManage, "Ugovori, cene usluga i obračuni"),
         (NotificationsManage, "Obaveštenja, štampači i neuspela slanja"),
         (BulkOperate, "Pristan i cevovod: najave, pretovar, kontrolna lista i vreme stajanja"),
-        (ComplianceManage, "Propisi: akciza, poreklo biogoriva, dozvole i obuke")
+        (ComplianceManage, "Propisi: akciza, poreklo biogoriva, dozvole i obuke"),
+        (NodeManage, "Rad bez prekida: predaja posla rezervnom serveru"), (CenterNode, "Terminal: javljanje centru (samo za ključ terminala)")
     };
     public static bool Exists(string key) => All.Any(p => p.Key == key);
     /// <summary>
     /// Uska prava: ključ uređaja koji ima samo njih (kiosk stoji u čekaonici, pred vozačima) vidi isključivo rute koje to pravo
     /// izričito traže. Čitanja otvorena svakom prijavljenom korisniku (nalozi, matični podaci, dnevnik) mu nisu dostupna.
     /// </summary>
-    public static bool IsNarrow(string key) => key == Kiosk;
+    public static bool IsNarrow(string key) => key is Kiosk or CenterNode;
 }
 
 /// <summary>Heš lozinke: PBKDF2-SHA256 sa nasumičnom solju. Format: pbkdf2$iteracije$so$heš (Base64).</summary>

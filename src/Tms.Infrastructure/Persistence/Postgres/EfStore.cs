@@ -17,7 +17,8 @@ public class EfStore : ITmsStore
 {
     private readonly TmsDbContext _db;
     private IDbContextTransaction? _transaction;
-    public EfStore(TmsDbContext db) => _db = db;
+    private readonly NodeState? _node;
+    public EfStore(TmsDbContext db, NodeState? node = null) { _db = db; _node = node; }
 
     /// <summary>
     /// Šalje bazi sve nezapisane izmene (bez izmena nema obraćanja bazi). Verzije izmenjenih zapisa uvećava TmsDbContext.
@@ -85,7 +86,17 @@ public class EfStore : ITmsStore
         catch (DbUpdateConcurrencyException) { throw Overwritten(); }
     }
 
-    public async Task BeginAsync(CancellationToken ct = default) => _transaction ??= await _db.Database.BeginTransactionAsync(ct);
+    public async Task BeginAsync(CancellationToken ct = default)
+    {
+        if (_transaction is not null) return;
+        _transaction = await _db.Database.BeginTransactionAsync(ct);
+        // U paru servera: operacija važi samo u smeni u kojoj je počela. Zaključan broj smene zadržava preuzimanje dok se ona ne završi.
+        if (_node is { Epoch: > 0 and var epoch } && (await _db.Database.SqlQueryRaw<long>("SELECT epoch AS \"Value\" FROM tms_node_epoch WHERE id = 1 FOR SHARE").ToListAsync(ct)).SingleOrDefault() != epoch)
+        {
+            await _transaction.RollbackAsync(ct); await _transaction.DisposeAsync(); _transaction = null;
+            throw NodeState.Refused();
+        }
+    }
 
     public async Task CommitAsync(CancellationToken ct = default)
     {
@@ -112,6 +123,8 @@ public class EfBootstrap : IStoreBootstrap
     {
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<TmsDbContext>();
+        // Stariji program nad bazom koju je noviji već izmenio bi je mogao pokvariti.
+        var known = db.Database.GetMigrations().ToHashSet(); if ((await db.Database.GetAppliedMigrationsAsync(ct)).FirstOrDefault(m => !known.Contains(m)) is { } newer) throw new InvalidOperationException($"Baza je novija od programa (migracija {newer}). Postavite istu verziju programa na oba servera.");
         if (_config.GetValue("Persistence:AutoMigrate", true))
         {
             var pending = (await db.Database.GetPendingMigrationsAsync(ct)).ToList();

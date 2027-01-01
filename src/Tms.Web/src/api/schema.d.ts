@@ -4024,6 +4024,165 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/node": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.NodeStatus"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/node/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/late-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.LateEntry"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Application.LateInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.LateEntry"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/outage-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/system": {
         parameters: {
             query?: never;
@@ -11348,6 +11507,194 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/center/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.CenterStatus"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/center/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Application.CenterRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Application.CenterReply"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/center/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Api.CenterOverview"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/center/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    from: string;
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Api.CenterSummary"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/center/orders/{site}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    site: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Tms.Application.ErpLoadingOrder"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Tms.Domain.CenterOrder"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sim": {
         parameters: {
             query?: never;
@@ -11541,6 +11888,21 @@ export interface components {
             tagSerial: string;
             /** Format: int32 */
             bayId?: number | null;
+        };
+        "Tms.Api.CenterOverview": {
+            sites: components["schemas"]["Tms.Domain.CenterSite"][];
+            orders: components["schemas"]["Tms.Domain.CenterOrder"][];
+        };
+        "Tms.Api.CenterSummary": {
+            site: string;
+            goods?: string | null;
+            direction: components["schemas"]["Tms.Domain.TransactionDirection"];
+            /** Format: int32 */
+            lines: number;
+            /** Format: double */
+            quantityL15: number;
+            /** Format: double */
+            massKg: number;
         };
         "Tms.Api.CheckInRequest": {
             tagSerial: string;
@@ -12043,6 +12405,73 @@ export interface components {
             /** Format: double */
             remainingL15: number;
         };
+        "Tms.Application.CenterAnswer": {
+            orderKey: string;
+            ok: boolean;
+            result?: string | null;
+        };
+        "Tms.Application.CenterDelivery": {
+            key: string;
+            order: components["schemas"]["Tms.Application.ErpLoadingOrder"];
+        };
+        "Tms.Application.CenterLine": {
+            shipment: string;
+            externalId?: string | null;
+            direction: components["schemas"]["Tms.Domain.TransactionDirection"];
+            vehicle?: string | null;
+            partner?: string | null;
+            goods?: string | null;
+            /** Format: double */
+            quantityL15: number;
+            /** Format: double */
+            massKg: number;
+            /** Format: date-time */
+            completedUtc: string;
+        };
+        "Tms.Application.CenterLoadMessage": {
+            key: string;
+            lines: components["schemas"]["Tms.Application.CenterLine"][];
+        };
+        "Tms.Application.CenterReply": {
+            accepted: string[];
+            answered: string[];
+            orders: components["schemas"]["Tms.Application.CenterDelivery"][];
+        };
+        "Tms.Application.CenterRequest": {
+            state: components["schemas"]["Tms.Application.CenterState"];
+            loads: components["schemas"]["Tms.Application.CenterLoadMessage"][];
+            answers: components["schemas"]["Tms.Application.CenterAnswer"][];
+        };
+        "Tms.Application.CenterState": {
+            name: string;
+            /** Format: int32 */
+            openShipments: number;
+            /** Format: int32 */
+            inQueue: number;
+            /** Format: int32 */
+            loadsToday: number;
+            /** Format: double */
+            loadedTodayL15: number;
+            tanks: components["schemas"]["Tms.Application.CenterTankState"][];
+        };
+        "Tms.Application.CenterStatus": {
+            enabled: boolean;
+            url: string;
+            /** Format: date-time */
+            lastOkUtc?: string | null;
+            lastError?: string | null;
+            /** Format: int32 */
+            waiting: number;
+            orders: components["schemas"]["Tms.Domain.CenterInbox"][];
+        };
+        "Tms.Application.CenterTankState": {
+            name: string;
+            material?: string | null;
+            /** Format: double */
+            volumeL: number;
+            /** Format: double */
+            capacityL: number;
+        };
         "Tms.Application.CheckAnswerInput": {
             answer: components["schemas"]["Tms.Domain.CheckAnswer"];
             note?: string | null;
@@ -12261,6 +12690,33 @@ export interface components {
             segments: components["schemas"]["Tms.Application.KioskSegment"][];
             problems: string[];
         };
+        "Tms.Application.LateInput": {
+            /** Format: int32 */
+            shipmentId: number;
+            paperNumber: string;
+            reason: string;
+            /** Format: date-time */
+            started: string;
+            /** Format: date-time */
+            ended: string;
+            lines: components["schemas"]["Tms.Application.LateLine"][];
+        };
+        "Tms.Application.LateLine": {
+            /** Format: int32 */
+            segmentNumber: number;
+            /** Format: int32 */
+            armId: number;
+            /** Format: double */
+            netVolumeL15: number;
+            /** Format: double */
+            grossVolumeL?: number | null;
+            /** Format: double */
+            massKg?: number | null;
+            /** Format: double */
+            densityKgM3: number;
+            /** Format: double */
+            temperatureC: number;
+        };
         "Tms.Application.LiftingCheck": {
             /** Format: int32 */
             shipmentId: number;
@@ -12324,6 +12780,42 @@ export interface components {
             volumeSinceL: number;
             /** Format: double */
             volumeLeftL?: number | null;
+        };
+        "Tms.Application.NodeInfo": {
+            holder?: string | null;
+            /** Format: int64 */
+            epoch: number;
+            /** Format: date-time */
+            renewedUtc?: string | null;
+            /** Format: date-time */
+            nowUtc: string;
+            peers: components["schemas"]["Tms.Application.NodePeer"][];
+            switches: components["schemas"]["Tms.Application.NodeSwitch"][];
+        };
+        "Tms.Application.NodePeer": {
+            name: string;
+            /** Format: date-time */
+            seenUtc: string;
+            version: string;
+        };
+        /** @enum {string} */
+        "Tms.Application.NodeRole": "Single" | "Active" | "Standby" | "Starting" | "Stopping";
+        "Tms.Application.NodeStatus": {
+            name: string;
+            role: components["schemas"]["Tms.Application.NodeRole"];
+            /** Format: date-time */
+            sinceUtc: string;
+            standby: boolean;
+            info?: components["schemas"]["Tms.Application.NodeInfo"] | null;
+        };
+        "Tms.Application.NodeSwitch": {
+            /** Format: date-time */
+            atUtc: string;
+            from?: string | null;
+            to: string;
+            planned: boolean;
+            /** Format: double */
+            gapSeconds: number;
         };
         "Tms.Application.OwnerBalance": {
             /** Format: int32 */
@@ -13177,6 +13669,63 @@ export interface components {
             /** Format: double */
             temperatureC?: number | null;
         };
+        "Tms.Domain.CenterInbox": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            orderKey: string;
+            ok: boolean;
+            result?: string | null;
+            /** Format: date-time */
+            atUtc: string;
+            reported: boolean;
+        };
+        "Tms.Domain.CenterOrder": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            key: string;
+            site: string;
+            shipmentNumber: string;
+            payload: string;
+            status: components["schemas"]["Tms.Domain.CenterOrderStatus"];
+            result?: string | null;
+            /** Format: date-time */
+            createdUtc: string;
+            /** Format: date-time */
+            answeredUtc?: string | null;
+        };
+        /** @enum {string} */
+        "Tms.Domain.CenterOrderStatus": "Waiting" | "Accepted" | "Refused";
+        "Tms.Domain.CenterSite": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            code: string;
+            name: string;
+            /** Format: date-time */
+            lastSeenUtc?: string | null;
+            /** Format: int32 */
+            openShipments: number;
+            /** Format: int32 */
+            inQueue: number;
+            /** Format: int32 */
+            loadsToday: number;
+            /** Format: double */
+            loadedTodayL15: number;
+            tanks: components["schemas"]["Tms.Domain.CenterTank"][];
+        };
+        "Tms.Domain.CenterTank": {
+            name: string;
+            material?: string | null;
+            /** Format: double */
+            volumeL: number;
+            /** Format: double */
+            capacityL: number;
+        };
         /** @enum {string} */
         "Tms.Domain.CheckAnswer": "Open" | "Yes" | "No" | "NotApplicable";
         "Tms.Domain.ChecklistItem": {
@@ -13450,6 +13999,26 @@ export interface components {
         "Tms.Domain.ExciseStatus": "Draft" | "Accepted" | "Received" | "Cancelled";
         /** @enum {string} */
         "Tms.Domain.FillType": "Bottom" | "Top" | "Hose";
+        "Tms.Domain.LateEntry": {
+            /** Format: int32 */
+            id: number;
+            /** Format: int32 */
+            version: number;
+            /** Format: int32 */
+            shipmentId: number;
+            paperNumber: string;
+            reason: string;
+            /** Format: date-time */
+            startedUtc: string;
+            /** Format: date-time */
+            endedUtc: string;
+            /** Format: double */
+            quantityL15: number;
+            /** Format: date-time */
+            enteredUtc: string;
+            enteredBy?: string | null;
+            findings: string[];
+        };
         "Tms.Domain.LiftingWaiver": {
             /** Format: int32 */
             id: number;

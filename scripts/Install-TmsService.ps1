@@ -32,6 +32,8 @@ $key = "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName"
 New-ItemProperty -Path $key -Name Environment -PropertyType MultiString -Value @('ASPNETCORE_ENVIRONMENT=Production', 'DOTNET_ENVIRONMENT=Production') -Force | Out-Null
 # Ponovno pokretanje posle pada: posle 5 s, 30 s, pa 60 s
 sc.exe failure $ServiceName reset= 86400 actions= restart/5000/restart/30000/restart/60000 | Out-Null
+# I kada se servis sam ugasi sa greškom (predaja posla rezervnom serveru), Windows ga pokreće ponovo.
+sc.exe failureflag $ServiceName 1 | Out-Null
 
 Start-Service -Name $ServiceName
 Write-Host "Servis $ServiceName je pokrenut. Ekrani: $Url   Opis API-ja: $Url/swagger"

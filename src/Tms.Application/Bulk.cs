@@ -46,8 +46,9 @@ public class BulkService
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Audit _audit; private readonly TankHistoryService _history; private readonly ITankGauging _gauging; private readonly StockService _stock;
     private readonly QualityService _quality; private readonly OwnershipService _ownership; private readonly ErpOutbox _erp; private readonly Directory _dir; private readonly ISimulationHooks _hooks; private readonly TmsOptions _options;
-    public BulkService(ITmsStore store, Journal journal, Audit audit, TankHistoryService history, ITankGauging gauging, StockService stock, QualityService quality, OwnershipService ownership, ErpOutbox erp, Directory dir, ISimulationHooks hooks, IOptions<TmsOptions> options)
-    { _store = store; _journal = journal; _audit = audit; _history = history; _gauging = gauging; _stock = stock; _quality = quality; _ownership = ownership; _erp = erp; _dir = dir; _hooks = hooks; _options = options.Value; }
+    private readonly CenterOutbox _center;
+    public BulkService(ITmsStore store, Journal journal, Audit audit, TankHistoryService history, ITankGauging gauging, StockService stock, QualityService quality, OwnershipService ownership, ErpOutbox erp, Directory dir, ISimulationHooks hooks, IOptions<TmsOptions> options, CenterOutbox center)
+    { _center = center; _store = store; _journal = journal; _audit = audit; _history = history; _gauging = gauging; _stock = stock; _quality = quality; _ownership = ownership; _erp = erp; _dir = dir; _hooks = hooks; _options = options.Value; }
 
     public List<BulkMovement> Of(BulkSource source, int id) => _store.Set<BulkMovement>().Where(m => m.Source == source && m.SourceId == id).OrderBy(m => m.Id).ToList();
     /// <summary>Utovar iz rezervoara u koji upravo stiže roba nije dozvoljen, isto kao i kod istovara cisterni.</summary>
@@ -150,11 +151,11 @@ public class BulkService
         await Post(m, false, ct);
         return m;
     }
-    private Task Post(BulkMovement m, bool reversed, CancellationToken ct) => _erp.PostAsync("BulkMovement", null, new
+    private Task Post(BulkMovement m, bool reversed, CancellationToken ct) { _center.Completed(m, reversed); return _erp.PostAsync("BulkMovement", null, new
     {
         m.Number, Source = m.Source.ToString(), Direction = m.Direction.ToString(), Reversed = reversed, Material = _store.Find<Material>(m.MaterialId)?.Code, Owner = _store.Find<Company>(m.OwnerId)?.ExternalId, Tank = _dir.Name<Tank>(m.TankId),
         QuantityL15 = m.BookedL15, MassKg = m.BookedKg, m.Density15, Basis = m.Basis.ToString(), m.TicketNumber, m.StartedUtc, m.EndedUtc
-    }, ct);
+    }, ct); }
 
     public BulkMovement Cancel(int id)
     {

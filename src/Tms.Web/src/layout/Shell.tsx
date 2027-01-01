@@ -68,6 +68,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
       { label: t('Simulator'), to: '/simulator', only: 'simulator' },
       { label: t('Dnevnik'), to: '/dnevnik' },
       { label: t('Istorija izmena'), to: '/istorija' },
+      { label: t('Rad bez prekida'), to: '/neprekidnost' },
       { label: t('Podešavanja terminala'), to: '/terminal', permission: 'master.edit' },
       { label: t('Korisnici i role'), to: '/korisnici', permission: 'users.manage' },
     ],

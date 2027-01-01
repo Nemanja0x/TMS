@@ -41,4 +41,5 @@ $index = Join-Path $Output 'wwwroot/index.html'
 if (-not (Test-Path $index)) { throw "U paketu nema web ekrana ($index)." }
 $kiosk = Join-Path $Output 'wwwroot/kiosk/index.html'
 if (-not (Test-Path $kiosk)) { throw "U paketu nema kioska za vozače ($kiosk)." }
+& (Join-Path $PSScriptRoot 'New-Sbom.ps1') -Output (Join-Path $Output 'sbom.cdx.json')
 Write-Host "Paket je u folderu: $Output"

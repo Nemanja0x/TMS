@@ -29,11 +29,11 @@ async function menu(mode: Partial<Mode>) {
   }
   return items
 }
-const ALWAYS = ['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Raspored vagona', 'Pristan', 'Cevovod', 'Monitor za vozače', 'Zalihe i poravnanje', 'Dnevni bilans', 'Merila', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Dozvole i obuke', 'Akciza', 'Poreklo biogoriva', 'Master podaci', 'Dnevnik', 'Istorija izmena']
+const ALWAYS = ['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Raspored vagona', 'Pristan', 'Cevovod', 'Monitor za vozače', 'Zalihe i poravnanje', 'Dnevni bilans', 'Merila', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Dozvole i obuke', 'Akciza', 'Poreklo biogoriva', 'Master podaci', 'Dnevnik', 'Istorija izmena', 'Rad bez prekida']
 
 describe('meni', () => {
   it('u simulaciji ima i probne alate', async () => {
-    expect(await menu({ simulation: true })).toEqual(['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Tok vozila', 'Raspored vagona', 'Pristan', 'Cevovod', 'Monitor za vozače', 'Zalihe i poravnanje', 'Dnevni bilans', 'Merila', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Dozvole i obuke', 'Akciza', 'Poreklo biogoriva', 'Master podaci', 'Simulator', 'Dnevnik', 'Istorija izmena'])
+    expect(await menu({ simulation: true })).toEqual(['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Tok vozila', 'Raspored vagona', 'Pristan', 'Cevovod', 'Monitor za vozače', 'Zalihe i poravnanje', 'Dnevni bilans', 'Merila', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Dozvole i obuke', 'Akciza', 'Poreklo biogoriva', 'Master podaci', 'Simulator', 'Dnevnik', 'Istorija izmena', 'Rad bez prekida'])
     expect(screen.getByText('Režim: simulacija')).toBeInTheDocument()
   })
 

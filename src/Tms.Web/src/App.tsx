@@ -30,6 +30,7 @@ import { BalancePage } from './pages/balance/BalancePage'
 import { BioPage } from './pages/compliance/BioPage'
 import { CredentialsPage } from './pages/compliance/CredentialsPage'
 import { ExcisePage } from './pages/compliance/ExcisePage'
+import { ContinuityPage } from './pages/continuity/ContinuityPage'
 import { MarinePage } from './pages/marine/MarinePage'
 import { MetersPage } from './pages/meters/MetersPage'
 import { NotificationsPage } from './pages/notifications/NotificationsPage'
@@ -80,6 +81,7 @@ export function App() {
             <Route path="pristan" element={<MarinePage />} />
             <Route path="cevovod" element={<PipelinePage />} />
             <Route path="vagoni" element={<RailBoardPage />} />
+            <Route path="neprekidnost" element={<ContinuityPage />} />
             <Route path="dozvole" element={<CredentialsPage />} />
             <Route path="akciza" element={<ExcisePage />} />
             <Route path="biogorivo" element={<BioPage />} />

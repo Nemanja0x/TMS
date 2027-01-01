@@ -4,7 +4,7 @@ using Tms.Domain.Rules;
 
 namespace Tms.Application;
 
-public record ManualQuantity(decimal NetVolumeL15, decimal GrossVolumeL, decimal MassKg, decimal DensityKgM3, decimal TemperatureC, bool MeasurementValid = true);
+public record ManualQuantity(decimal NetVolumeL15, decimal GrossVolumeL, decimal MassKg, decimal DensityKgM3, decimal TemperatureC, bool MeasurementValid = true, DateTime? StartedUtc = null, DateTime? EndedUtc = null, bool Final = false);
 
 /// <summary>Utovar autocisterne na ostrvu (procedura utovara, koraci 05-07).</summary>
 public class LoadingService
@@ -73,7 +73,7 @@ public class LoadingService
     }
 
     /// <summary>Obrada mernog listića za otpremu.</summary>
-    public async Task CompleteAsync(MeterAuthorization auth, MeterTicket ticket, bool manual, CancellationToken ct = default)
+    public async Task CompleteAsync(MeterAuthorization auth, MeterTicket ticket, bool manual, CancellationToken ct = default, bool final = false)
     {
         auth.Open = false;
         var s = _store.Get<Shipment>(auth.ShipmentId);
@@ -87,7 +87,8 @@ public class LoadingService
             TemperatureC = ticket.TemperatureC, StartedUtc = ticket.StartedUtc, EndedUtc = ticket.EndedUtc, CompletedNormally = ticket.CompletedNormally,
             MeasurementValid = ticket.MeasurementValid, Manual = manual, FaultText = ticket.FaultText
         });
-        var done = ticket.CompletedNormally && seg.LoadedQuantity + ticket.NetVolumeL15 >= seg.OrderedQuantity - _options.CompletionToleranceL;
+        // Naknadno unet listić je konačan: kamion je otišao, pa se manjak ne dotače.
+        var done = final || ticket.CompletedNormally && seg.LoadedQuantity + ticket.NetVolumeL15 >= seg.OrderedQuantity - _options.CompletionToleranceL;
         // Komora sa više naloga: svaki nalog dobija svoj deo ovog točenja, pa se i zaliha skida vlasniku tog naloga.
         var originals = seg.IsControl ? s.Segments.Where(x => x.ControlNumber == seg.Number).ToList() : new List<Segment> { seg };
         var before = originals.Select(x => x.LoadedQuantity).ToList();
@@ -131,9 +132,9 @@ public class LoadingService
         if (arm.ProductId != seg.ProductId) throw new TmsException($"Ruka {arm.Name} ne toči proizvod sa segmenta.");
         var now = _journal.Now;
         var auth = _store.Add(new MeterAuthorization { Reference = $"{s.Number}-{seg.Number}-RUCNO-{Guid.NewGuid().ToString("N")[..4]}", ShipmentId = s.Id, SegmentNumber = seg.Number, ArmId = arm.Id,
-            Direction = TransactionDirection.Dispatch, PresetQuantity = seg.OrderedQuantity - seg.LoadedQuantity, StartedUtc = now });
+            Direction = TransactionDirection.Dispatch, PresetQuantity = seg.OrderedQuantity - seg.LoadedQuantity, StartedUtc = q.StartedUtc ?? now });
         _journal.Write(LogCategory.Operator, $"Nalog {s.Number}: ručni unos transakcije za segment {seg.Number}.", s.Id);
-        await CompleteAsync(auth, new MeterTicket(auth.Reference, arm.Id, q.GrossVolumeL, q.NetVolumeL15, q.MassKg, q.DensityKgM3, q.TemperatureC, now, now, true, q.MeasurementValid, null), true, ct);
+        await CompleteAsync(auth, new MeterTicket(auth.Reference, arm.Id, q.GrossVolumeL, q.NetVolumeL15, q.MassKg, q.DensityKgM3, q.TemperatureC, q.StartedUtc ?? now, q.EndedUtc ?? now, true, q.MeasurementValid, null), true, ct, q.Final);
         return s;
     }
 

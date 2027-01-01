@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.StaticFiles;
 using Tms.Api;
@@ -44,7 +45,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddTmsApplication();
 builder.Services.AddTmsInfrastructure(builder.Configuration);
 // Priprema skladišta (migracije baze, početni podaci, prvi administrator) radi pri pokretanju, pre otvaranja HTTP-a; videti StartupInitializer.
-builder.Services.AddHostedService<StartupInitializer>();
+builder.Services.AddSingleton<IActivation, StartupInitializer>();
+// Ključ kojim se potpisuje kolačić prijave: na zajedničkom folderu prijave važe i posle prelaska na rezervni server.
+if (builder.Configuration["Security:KeysFolder"] is { Length: > 0 } keys) builder.Services.AddDataProtection().SetApplicationName("TMS").PersistKeysToFileSystem(new DirectoryInfo(keys));
 
 var app = builder.Build();
 var modes = app.Services.GetRequiredService<IntegrationModes>();
@@ -86,6 +89,7 @@ app.UseAuthentication();
 app.Use(async (ctx, next) =>
 {
     if (!ctx.Request.Path.StartsWithSegments("/api")) { await next(); return; }
+    if (!ctx.RequestServices.GetRequiredService<NodeState>().Serving) { var refused = NodeState.Refused(); await Fail(ctx, refused.StatusCode, refused.Message, refused.Details); return; }
     var gate = ctx.RequestServices.GetRequiredService<IOperationGate>();
     using var _ = await gate.EnterAsync(ctx.RequestAborted);
     var store = ctx.RequestServices.GetRequiredService<ITmsStore>();
@@ -149,7 +153,7 @@ app.Use(async (ctx, next) =>
     // Otvaranje i potvrda transakcije ne zavise od toga da li je klijent još na vezi: operacija koja je završena se potvrđuje
     // i kada je klijent u međuvremenu otišao (zatvoren pregledač, osvežena strana), a ona koja nije ni počela se preskače.
     if (ctx.RequestAborted.IsCancellationRequested) return;
-    await store.BeginAsync(CancellationToken.None);
+    try { await store.BeginAsync(CancellationToken.None); } catch (TmsException ex) { await Fail(ctx, ex.StatusCode, ex.Message, ex.Details); return; }
     try
     {
         await next();
@@ -179,6 +183,8 @@ app.Use(async (ctx, next) =>
     }
 });
 
+// Za razdelnik opterećenja i nadzor: 200 samo na serveru koji radi. Ne dira bazu i ne traži prijavu.
+app.MapGet("/health", (NodeState node) => Results.Json(new { role = node.Role.ToString(), node = node.Name }, statusCode: node.Serving ? 200 : 503)).ExcludeFromDescription();
 app.MapTmsEndpoints(modes);
 // Web ekrani (React, src/Tms.Web) su jedna strana koja putanje rešava sama (/nalozi/12, /zalihe...), pa svaka adresa
 // koja nije fajl, API ni Swagger vodi na njen index.html. Nepoznata API adresa ostaje greška, da je klijent ne zameni za odgovor.

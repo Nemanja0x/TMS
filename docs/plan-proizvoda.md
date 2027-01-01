@@ -67,12 +67,14 @@ Provereno samo u simulaciji. Nije provereno: pravo merenje na brodu i cevovodu, 
 
 Nije provereno: nijedna veza sa sistemom nadležnog organa (adapter nije napisan, oznaka se upisuje ručno), ni pravila paketa sa carinskim savetnikom. Obračun ne obuhvata brod i cevovod.
 
-## Krug 7: rad bez prekida
+## Krug 7: rad bez prekida (urađeno)
 
-- lokalni čvor na terminalu koji radi i bez veze sa centrom
-- naknadni unos točenja obavljenog bez veze
-- rezervni server i proba prelaska na njega
-- spisak sastavnih delova programa (SBOM) i objavljen opis bezbednosti
+- rezervni server: dva servera nad istom bazom, radi samo jedan; drugi preuzima kada se prvi ne javlja ili kada mu se posao preda sa ekrana; svaki prelazak ostaje zapisan
+- rad po papiru: spisak otvorenih naloga (štampa ili upis u folder) i naknadni unos sa listića u vreme kada je stvarno točeno, uz ponovni obračun dana i spisak onoga što bi sistem zaustavio
+- terminal i centar: terminal radi i bez centra; promet se skuplja i šalje kada se veza vrati, bez gubitka i dupliranja; nalozi iz centra se uvoze kao nalozi iz ERP-a, a centar dobija ishod
+- spisak sastavnih delova (`sbom.cdx.json`, CycloneDX 1.5) u svakom paketu i opis bezbednosti u `docs/bezbednost.md`
+
+Prelazak između servera je proveren samo sa zakupom u memoriji. Zakup i zaštita nad PostgreSQL-om imaju test koji još nije izvršen (na razvojnoj mašini nema PostgreSQL-a). Nije provereno: dva prava servera, replika baze, razdelnik opterećenja, veza terminala i centra preko mreže. Nalozi iz centra se zadaju preko API-ja; ekrana za njihov unos nema. Centru se ne šalju stanje kvaliteta, bilans ni obračun.
 
 ## Krug 8: pomoć veštačke inteligencije
 

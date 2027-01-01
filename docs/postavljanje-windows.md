@@ -152,3 +152,34 @@ Podešavanja, spisak signala i proba bez opreme su u `docs/opc-ua.md`. Na server
 - **Sertifikati:** folder `pki` (podrazumevano `C:\TMS\pki`) sadrži sertifikat i privatni ključ servisa i sertifikate servera kojima se veruje. Treba da ga čita i menja samo nalog pod kojim servis radi. Pri nadogradnji ga sačuvati, kao i `appsettings.Production.json`: nov sertifikat bi morao ponovo da se prijavi na serveru automatike.
 - **Lozinka korisnika automatike** je u `appsettings.Production.json`; za taj fajl važi isto ograničenje pristupa.
 - **Provera:** posle pokretanja u Dnevniku (kategorija Sistem) piše „Veza sa sistemom automatike je uspostavljena.” ili razlog zašto nije. Isto se vidi na adresi `/api/integration/automation` posle prijave.
+
+## 11. Rezervni server
+
+Dva Windows servera sa istom verzijom programa i istom bazom. Posao radi jedan, drugi čeka.
+
+1. **Baza.** Ako je PostgreSQL na jednom od ta dva servera, pad tog servera zaustavlja oba. Zato bazu držati na posebnom serveru, sa replikom. Replika treba da bude sinhrona (`synchronous_standby_names`): kod asinhrone se pri padu mogu izgubiti poslednje operacije, a sa njima i zapis o tome ko radi. Servisu se zadaju obe adrese: `Host=baza1,baza2;Target Session Attributes=primary;...`. Repliku u glavnu bazu prebacuje administrator ili alat koji on izabere; servis to ne radi.
+2. **Podešavanja**, na oba servera, sa različitim `Name`:
+
+```json
+"Availability": { "Standby": true, "Name": "TMS-1", "LeaseSeconds": 15, "OutageFolder": "\\\\drugi-racunar\\tms-spisak" },
+"Security": { "KeysFolder": "\\\\zajednicki\\tms-kljucevi" }
+```
+
+   `KeysFolder` je zajednički folder za ključeve kojima se potpisuje prijava; bez njega se posle prelaska svi prijavljuju ponovo. Ključevi u njemu nisu šifrovani, pa pristup sme da ima samo nalog pod kojim radi servis. `OutageFolder` treba da bude na računaru koji ostaje dostupan kada serveri nisu.
+3. **Adresa.** Ispred servera postaviti razdelnik opterećenja koji proverava `/health` i šalje sve zahteve serveru koji odgovara sa 200. Operateri i kiosk otvaraju njegovu adresu. Servis prihvata `X-Forwarded-*` samo od posrednika na istoj mašini (videti odeljak 6).
+4. **Automatika.** Oba servera moraju moći da dođu do OPC UA servera; vezu otvara samo onaj koji radi.
+5. **Proba**, pre puštanja u rad i zatim po planu: na ekranu „Rad bez prekida" izabrati „Predaj posao rezervnom", sačekati da se drugi javi i proveriti prijavu, zalihe i jedno točenje. Zatim isto sa gašenjem servera koji radi. Trajanje prekida piše u tabeli prelazaka.
+
+Očekivani prekid je kraći kod predaje, a kod pada traje do isteka zakupa plus pokretanje poslova. Stvarno trajanje nije izmereno na pravim serverima. Točenje koje je u toku vodi automatika; listić stiže kada se veza uspostavi.
+
+**Nadogradnja.** Zaustaviti oba servera, zameniti program na oba, pa ih pokrenuti. Program koji je stariji od baze odbija da se pokrene.
+
+## 12. Centar za više terminala
+
+Isti program na posebnom serveru, sa svojom bazom i `Seed:Demo` na `false`. Za svaki terminal dodati ključ: `Security:ApiKeys` sa `Name` = oznaka terminala i pravom `center.node`. Na terminalu:
+
+```json
+"Center": { "Url": "https://centar.primer.rs", "Key": "<ključ terminala>", "IntervalSeconds": 15 }
+```
+
+Adresa mora biti HTTPS. Stanje veze se vidi na terminalu („Veza sa centrom"), a svi terminali u centru („Terminali"). Ako centar nije dostupan, terminal nastavlja da radi, a poruke čekaju.
