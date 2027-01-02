@@ -392,6 +392,7 @@ public class FieldEventService : IFieldEvents
                 return printed > 0 ? $"Dokumenata poslato na štampu: {printed}. Nalog {s.Number} je obrađen." : $"Nalog {s.Number} je obrađen. Dokumenta odštampajte iz naloga.";
             case CardReader.ExitGate:
                 if (entry.Status is QueueStatus.Loading) throw TmsException.Conflict("Utovar je u toku.");
+                if (_features.Select(f => f.ExitBlock(s)).FirstOrDefault(x => x is not null) is { } block) { _journal.Write(LogCategory.Workflow, $"Vozilo {reg} nije pušteno. {block}", s.Id); throw new TmsException(block, 409) { KeepChanges = true }; }
                 var finished = entry.Status is QueueStatus.DocumentsIssued or QueueStatus.Loaded;
                 entry.Status = finished ? QueueStatus.Completed : QueueStatus.Removed;
                 await _devices.OpenBarrierAsync(CardReader.ExitGate, reg, ct);

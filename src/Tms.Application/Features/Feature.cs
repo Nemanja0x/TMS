@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Tms.Domain;
 
 namespace Tms.Application;
 
@@ -13,6 +14,8 @@ public interface IFeature
 {
     IEnumerable<AttentionItem> Attention() => Array.Empty<AttentionItem>();
     IEnumerable<FeatureTool> Tools() => Array.Empty<FeatureTool>();
+    /// <summary>Zašto vozilo sa ovim nalogom još ne sme napolje; prazno kada sme.</summary>
+    string? ExitBlock(Shipment shipment) => null;
     /// <summary>Poziva se otprilike svake sekunde, u transakciji zajedničkoj sa ostalim poslom. Funkcija sama pazi koliko često nešto radi.</summary>
     Task TickAsync(CancellationToken ct = default) => Task.CompletedTask;
 }
