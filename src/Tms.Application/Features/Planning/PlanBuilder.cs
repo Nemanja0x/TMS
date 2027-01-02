@@ -31,12 +31,24 @@ public class PlanBuilder
             var start = U(date); var end = U(date.AddDays(1)); return open.Count == 0 ? new PlanDay(day, start, end, start, end) : new PlanDay(day, start, end, U(date.AddMinutes(open.Min(x => x.StartMinute))), U(date.AddMinutes(open.Max(x => x.EndMinute))));
         }).ToList(); var last = days[^1].EndUtc;
 
+        // ----- Radovi po dozvoli i mešanja -----
+        var closures = new List<PlanClosure>(); var off = _store.Set<EquipmentClosure>().Where(c => c.ReleasedUtc == null).ToList(); var changing = _store.Set<TankChangeover>().Where(c => c.Status == ChangeoverStatus.Open).Select(c => c.TankId).ToList().ToHashSet();
+        foreach (var p in _store.Set<WorkPermit>().Where(p => p.Status == WorkPermitStatus.Approved || p.Status == WorkPermitStatus.Active || p.Status == WorkPermitStatus.Suspended).ToList())
+        {
+            // Odobrena dozvola zatvara mesto od početka važenja, a ona po kojoj se radi odmah. Kada važenje prođe, a dozvola nije zatvorena, kraj se ne zna.
+            var started = p.Status != WorkPermitStatus.Approved || off.Any(c => c.Source == ClosureSource.Permit && c.SourceId == p.Id); if (!started && p.ValidToUtc <= now) continue;
+            var begin = started || p.ValidFromUtc < now ? now : p.ValidFromUtc; if (begin >= last) continue; var end = p.ValidToUtc > now ? p.ValidToUtc : last;
+            foreach (var place in p.Places.DistinctBy(x => (x.Kind, x.PlaceId))) closures.Add(new($"d{p.Id}:{place.Kind}{place.PlaceId}", PlanClosureKind.Permit, p.Id, place.Kind, place.PlaceId, begin, end, $"Dozvola {p.Number}", "/dozvole-za-rad", started));
+        }
+        // Oznaka „van rada“ koju drže samo dozvole prolazi sa njima; kvar, nalog za održavanje i promena robe nemaju poznat kraj.
+        bool On(PlaceKind kind, int id, bool flag) => flag || off.Where(c => c.Kind == kind && c.PlaceId == id).ToList() is { Count: > 0 } mine && mine.All(c => c.Source == ClosureSource.Permit && c.WasOn) && !(kind == PlaceKind.Tank && changing.Contains(id));
+
         // ----- Rezervoari, ruke i ostrva -----
         var booked = _store.Set<Sublot>().Where(x => !x.Closed).Select(x => new { x.TankId, x.RemainingQuantity }).ToList().GroupBy(x => x.TankId).ToDictionary(g => g.Key, g => g.Sum(x => x.RemainingQuantity));
         var unassigned = _stock.PendingAssignment().SelectMany(t => t.Unassigned).GroupBy(u => u.TankId).ToDictionary(g => g.Key, g => g.Sum(u => u.Quantity));
-        var tanks = _store.Set<Tank>().OrderBy(t => t.Id).ToList().Select(t => new PlanTank(t.Id, t.Name, t.MaterialId, t.OwnerId, t.CapacityL, Math.Max(0, booked.GetValueOrDefault(t.Id) - unassigned.GetValueOrDefault(t.Id)), t.InService, t.Commingled, _quality.TankState(t).CanLoad)).ToList();
+        var tanks = _store.Set<Tank>().OrderBy(t => t.Id).ToList().Select(t => new PlanTank(t.Id, t.Name, t.MaterialId, t.OwnerId, t.CapacityL, Math.Max(0, booked.GetValueOrDefault(t.Id) - unassigned.GetValueOrDefault(t.Id)), On(PlaceKind.Tank, t.Id, t.InService), t.Commingled, _quality.TankState(t).CanLoad)).ToList();
         var bays = _store.Set<Bay>().Where(b => b.Kind == BayKind.TruckLoading || b.Kind == BayKind.RailLoading).ToList(); var truckBays = bays.Where(b => b.Kind == BayKind.TruckLoading).ToList(); var bayIds = truckBays.Select(b => b.Id).ToHashSet();
-        var arms = _store.Set<Arm>().Where(a => a.ProductId != null).ToList().Where(a => bayIds.Contains(a.BayId)).Select(a => new PlanArm(a.Id, a.Name, a.BayId, a.Tanks.Select(t => t.TankId).ToList(), products.GetValueOrDefault(a.ProductId!.Value)?.Keys.ToList() ?? new(), a.Active && a.ControllerActive && a.RecipeActive)).ToList();
+        var arms = _store.Set<Arm>().Where(a => a.ProductId != null).ToList().Where(a => bayIds.Contains(a.BayId)).Select(a => new PlanArm(a.Id, a.Name, a.BayId, a.Tanks.Select(t => t.TankId).ToList(), products.GetValueOrDefault(a.ProductId!.Value)?.Keys.ToList() ?? new(), On(PlaceKind.Arm, a.Id, a.Active) && a.ControllerActive && a.RecipeActive)).ToList();
 
         // ----- Šta je već poznato: nalozi, termini i porudžbine -----
         var known = new Dictionary<int, decimal[]>(); void Need(int? product, decimal litres, int day) { if (product is not { } p || litres <= 0 || !products.TryGetValue(p, out var parts)) return; foreach (var (m, share) in parts) (known.TryGetValue(m, out var k) ? k : known[m] = new decimal[horizon])[Math.Clamp(day, 0, horizon - 1)] += litres * share; }
@@ -91,6 +103,17 @@ public class PlanBuilder
         }
         foreach (var t in _store.Set<TankTransfer>().Where(t => t.Status == TransferStatus.Created || t.Status == TransferStatus.InProgress).ToList())
             moves.Add(new($"x{t.Id}", PlanSource.Transfer, t.Id, $"Transfer {t.Number}", "Prepumpavanje", TransactionDirection.Receipt, t.MaterialId, t.OwnerId, t.OrderedQuantity, now, now.AddHours(Math.Max(0.5, (double)(t.OrderedQuantity / 1000m / Math.Max(1, s.TransferM3h)))), "/zalihe") { FromTankId = t.SourceTankId, TankId = t.DestinationTankId });
+        foreach (var b in _store.Set<BlendOrder>().Where(b => b.Status == BlendStatus.Approved || b.Status == BlendStatus.InProgress || b.Status == BlendStatus.Mixing).ToList())
+        {
+            // Nalog za mešanje nema zakazan početak, pa se odobren računa od sada, kao i transfer. Sastojci idu jedan za drugim.
+            var at = now;
+            if (b.Status != BlendStatus.Mixing) foreach (var c in b.Components.Where(c => c.ActualL15 is null && c.PlannedL15 > 0))
+            {
+                var end = at.AddHours((double)(c.PlannedL15 / 1000m / Math.Max(1, s.TransferM3h)));
+                moves.Add(new($"m{b.Id}:{c.Line}", PlanSource.Blend, b.Id, $"Mešanje {b.Number}", "Mešanje", TransactionDirection.Receipt, c.MaterialId, c.OwnerId, c.PlannedL15, at, end, "/mesanje") { FromTankId = c.SourceTankId, TankId = b.TankId }); at = end;
+            }
+            var mixed = (b.Status == BlendStatus.Mixing ? b.PumpedUtc ?? now : at).AddMinutes(b.MixingMinutes); if (mixed > now) closures.Add(new($"m{b.Id}", PlanClosureKind.Blend, b.Id, PlaceKind.Tank, b.TankId, now, mixed, $"Mešanje {b.Number}", "/mesanje", b.Status != BlendStatus.Approved));
+        }
 
         // ----- Prognoza -----
         var first = today.AddDays(-Math.Max(DemandForecaster.MinDays, s.HistoryDays)); var history = _store.Set<PlanningDemandDay>().Where(d => d.Day >= first && d.Day < today).ToList().GroupBy(d => d.Day).ToDictionary(g => g.Key, g => g.First()); var start = history.Count == 0 ? today : history.Keys.Min(); var length = today.DayNumber - start.DayNumber;
@@ -103,13 +126,13 @@ public class PlanBuilder
         {
             var booking = known.GetValueOrDefault(material); if (booking is not null && done.TryGetValue(material, out var already)) { booking = booking.ToArray(); booking[0] += already; }      // danas: već otpremljeno i ono što još čeka
             var forecast = DemandForecaster.Run(perMaterial.GetValueOrDefault(material) ?? Array.Empty<decimal>(), today, horizon, booking); var rule = rules.GetValueOrDefault(material);
-            if (forecast.Points.All(p => p.Expected <= 0) && forecast.DailyL <= 0 && tanks.Where(t => t.MaterialId == material).All(t => t.StockL <= 0) && moves.All(m => m.MaterialId != material)) continue;
+            if (forecast.Points.All(p => p.Expected <= 0) && forecast.DailyL <= 0 && tanks.Where(t => t.MaterialId == material).All(t => t.StockL <= 0) && moves.All(m => m.MaterialId != material && (m.Source != PlanSource.Blend || tanks.All(t => t.Id != m.TankId || t.MaterialId != material)))) continue;
             goods.Add(new(material, names.GetValueOrDefault(material) ?? "-", forecast, done.GetValueOrDefault(material), rule?.SafetyStockL ?? Math.Round(s.SafetyDays * forecast.DailyL), rule?.LeadDays, rule?.LotL, Math.Round(undated.GetValueOrDefault(material))));
         }
         var traffic = DemandForecaster.Run(vehicles, today, horizon);
         return new(now, days, goods, tanks, arms, truckBays.Select(b => new PlanBay(b.Id, b.Name, Math.Max(1, b.MaxVehicles), true)).ToList(), moves, visits)
         {
-            ServiceMinutes = Math.Max(1, s.ServiceMinutes), CoverDays = s.CoverDays, RailPlaces = _options.RailTrackPlaces.Sum(), Local = Local, LitersPerVehicle = trips > 0 && shipped > 0 ? shipped / trips : null,
+            Closures = closures, ServiceMinutes = Math.Max(1, s.ServiceMinutes), CoverDays = s.CoverDays, RailPlaces = _options.RailTrackPlaces.Sum(), Local = Local, LitersPerVehicle = trips > 0 && shipped > 0 ? shipped / trips : null,
             Vehicles = traffic.Basis == DemandBasis.None ? Array.Empty<decimal>() : traffic.Points.Select(p => p.Expected).ToList()
         };
     }

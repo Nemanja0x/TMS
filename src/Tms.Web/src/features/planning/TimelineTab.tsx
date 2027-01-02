@@ -6,7 +6,7 @@ import { Pill } from '../../components/Pill'
 import { t } from '../../i18n'
 import { fmt } from '../../lib/format'
 import { planDay, usePlanTime } from './dates'
-import type { PlanIssue, PlanMove, PlanResult } from './types'
+import type { PlanClosure, PlanIssue, PlanMove, PlanResult } from './types'
 
 const HOUR = 3600000
 
@@ -35,6 +35,11 @@ export function TimelineTab({ plan }: { plan: PlanResult }) {
         {lanes.map(([key, lane]) => (
           <Row key={key} label={lane}>
             <Track moves={plan.moves.filter((m) => `${m.source} ${m.lane}` === key)} place={place} title={(m) => `${m.label}: ${goods(m.materialId)}, ${fmt(m.quantityL)} L, ${time(m.startUtc)} – ${time(m.endUtc)}`} />
+          </Row>
+        ))}
+        {[...new Set(plan.closures.map((c) => c.place))].map((name) => (
+          <Row key={`z ${name}`} label={t('{name}, zatvoreno', { name })}>
+            <Closed items={plan.closures.filter((c) => c.place === name)} place={place} title={(c) => `${c.label}: ${time(c.fromUtc)} – ${time(c.toUtc)}`} />
           </Row>
         ))}
         {plan.slots.length > 0 && (
@@ -92,6 +97,15 @@ const bar = (conflict: boolean) => ({ position: 'absolute', height: 22, top: 2, 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div style={{ display: 'grid', gridTemplateColumns: '180px 1fr', alignItems: 'center', borderBottom: '1px solid var(--line)' }}><span>{label}</span><div>{children}</div></div>
 )
+
+/** Radovi po dozvoli i mešanja na jednom mestu: dok traju, iz njega se ne toči. */
+function Closed({ items, place, title }: { items: PlanClosure[]; place: (a: string, b: string) => { left: string; width: string } | null; title: (c: PlanClosure) => string }) {
+  return (
+    <div style={{ position: 'relative', height: items.length * 26 }}>
+      {items.map((c, i) => { const at = place(c.fromUtc, c.toUtc); return at && <Link key={c.key} to={c.route} title={title(c)} style={{ ...bar(c.conflict), ...at, top: 2 + i * 26, textDecoration: 'none' }}>{c.conflict && '! '}{c.label}</Link> })}
+    </div>
+  )
+}
 
 /** Pretovari koji se preklapaju idu jedan ispod drugog, da se nijedan ne sakrije. */
 function Track({ moves, place, title }: { moves: PlanMove[]; place: (a: string, b: string) => { left: string; width: string } | null; title: (m: PlanMove) => string }) {

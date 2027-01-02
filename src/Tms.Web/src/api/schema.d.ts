@@ -26730,6 +26730,20 @@ export interface components {
             /** Format: date-time */
             roomFromUtc?: string | null;
         };
+        /** @enum {string} */
+        "Tms.Domain.Planning.PlanClosureKind": "Permit" | "Blend";
+        "Tms.Domain.Planning.PlanClosureResult": {
+            key: string;
+            kind: components["schemas"]["Tms.Domain.Planning.PlanClosureKind"];
+            place: string;
+            label: string;
+            /** Format: date-time */
+            fromUtc: string;
+            /** Format: date-time */
+            toUtc: string;
+            route: string;
+            conflict: boolean;
+        };
         "Tms.Domain.Planning.PlanComparison": {
             goods: components["schemas"]["Tms.Domain.Planning.PlanGoodsChange"][];
             added: components["schemas"]["Tms.Domain.Planning.PlanIssue"][];
@@ -26835,7 +26849,7 @@ export interface components {
             visits: number[];
         };
         /** @enum {string} */
-        "Tms.Domain.Planning.PlanIssueKind": "StockOut" | "StockLow" | "ActiveTankEmpty" | "NoRoom" | "WrongTank" | "ShortForDispatch" | "BerthOverlap" | "TankBusy" | "LoadingStopped" | "BatchLate" | "SlotOverload" | "VisitWithoutGoods" | "NoArm" | "RailPlaces" | "DayOverload" | "ArmOverload";
+        "Tms.Domain.Planning.PlanIssueKind": "StockOut" | "StockLow" | "ActiveTankEmpty" | "NoRoom" | "WrongTank" | "ShortForDispatch" | "BerthOverlap" | "TankBusy" | "LoadingStopped" | "BatchLate" | "SlotOverload" | "VisitWithoutGoods" | "NoArm" | "RailPlaces" | "DayOverload" | "ArmOverload" | "StockHeld" | "TankClosed";
         "Tms.Domain.Planning.PlanLoad": {
             /** Format: date */
             day: string;
@@ -26884,6 +26898,7 @@ export interface components {
             slots: components["schemas"]["Tms.Domain.Planning.PlanSlotResult"][];
             load: components["schemas"]["Tms.Domain.Planning.PlanLoad"][];
             issues: components["schemas"]["Tms.Domain.Planning.PlanIssue"][];
+            closures: components["schemas"]["Tms.Domain.Planning.PlanClosureResult"][];
         };
         "Tms.Domain.Planning.PlanSlotResult": {
             /** Format: date-time */
@@ -26897,7 +26912,7 @@ export interface components {
             conflict: boolean;
         };
         /** @enum {string} */
-        "Tms.Domain.Planning.PlanSource": "Vessel" | "Pipeline" | "Rail" | "Truck" | "Transfer";
+        "Tms.Domain.Planning.PlanSource": "Vessel" | "Pipeline" | "Rail" | "Truck" | "Transfer" | "Blend";
         "Tms.Domain.Planning.PlanTankResult": {
             /** Format: int32 */
             tankId: number;

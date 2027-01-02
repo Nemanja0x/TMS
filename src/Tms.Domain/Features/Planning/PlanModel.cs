@@ -11,7 +11,14 @@ public sealed record PlanBay(int Id, string Name, int Vehicles, bool Working);
 /// <param name="UndatedInL">Naručeno, a bez najavljenog dolaska; ne ulazi u stanje unapred.</param>
 public sealed record PlanGoods(int MaterialId, string Name, DemandForecast Forecast, decimal DoneTodayL, decimal SafetyL, int? LeadDays, decimal? LotL, decimal UndatedInL);
 
-public enum PlanSource { Vessel, Pipeline, Rail, Truck, Transfer }
+public enum PlanClosureKind { Permit, Blend }
+/// <summary>
+/// Mesto koje je u nekom periodu zatvoreno: radovi po dozvoli, ili rezervoar u kome se meša. Roba u njemu ostaje u zalihi, ali se tada ne toči i ne prima.
+/// </summary>
+/// <param name="Started">Nije počelo: može da se pomeri, pa se umesto pomeranja termina savetuje drugi početak.</param>
+public sealed record PlanClosure(string Key, PlanClosureKind Kind, int SourceId, PlaceKind Place, int PlaceId, DateTime FromUtc, DateTime ToUtc, string Label, string Route, bool Started);
+
+public enum PlanSource { Vessel, Pipeline, Rail, Truck, Transfer, Blend }
 /// <param name="Lane">Gde se radi: vez, cevovod, pretakalište.</param>
 /// <param name="InDemand">Otprema koju prognoza već sadrži (vagoni): crta se, ali se iz stanja ne skida dvaput.</param>
 /// <param name="TankId">Iz kog rezervoara ili u koji; prazno: bira se onaj sa najviše mesta, odnosno robe.</param>
@@ -29,6 +36,7 @@ public sealed record PlanVisit(int AppointmentId, string Number, string Vehicle,
 public sealed record PlanInput(DateTime NowUtc, IReadOnlyList<PlanDay> Days, IReadOnlyList<PlanGoods> Goods, IReadOnlyList<PlanTank> Tanks, IReadOnlyList<PlanArm> Arms, IReadOnlyList<PlanBay> Bays, IReadOnlyList<PlanMove> Moves, IReadOnlyList<PlanVisit> Visits)
 {
     public int ServiceMinutes { get; init; } = 45;
+    public IReadOnlyList<PlanClosure> Closures { get; init; } = Array.Empty<PlanClosure>();
     public int CoverDays { get; init; } = 14;
     /// <summary>Broj mesta za vagone; 0: ne proverava se.</summary>
     public int RailPlaces { get; init; }
@@ -41,7 +49,7 @@ public sealed record PlanInput(DateTime NowUtc, IReadOnlyList<PlanDay> Days, IRe
     public Func<DateTime, DateTime> Local { get; init; } = x => x;
 }
 
-public enum PlanIssueKind { StockOut, StockLow, ActiveTankEmpty, NoRoom, WrongTank, ShortForDispatch, BerthOverlap, TankBusy, LoadingStopped, BatchLate, SlotOverload, VisitWithoutGoods, NoArm, RailPlaces, DayOverload, ArmOverload }
+public enum PlanIssueKind { StockOut, StockLow, ActiveTankEmpty, NoRoom, WrongTank, ShortForDispatch, BerthOverlap, TankBusy, LoadingStopped, BatchLate, SlotOverload, VisitWithoutGoods, NoArm, RailPlaces, DayOverload, ArmOverload, StockHeld, TankClosed }
 /// <param name="Key">Isti sudar u dva računa ima istu oznaku, pa se planovi mogu porediti.</param>
 /// <param name="Moves">Oznake pretovara koji su u sudaru.</param>
 public sealed record PlanIssue(string Key, PlanIssueKind Kind, DateTime AtUtc, DateTime? UntilUtc, string Text, string Advice, string Route, decimal? QuantityL, int? MaterialId, List<string> Moves, List<int> Visits);
@@ -59,7 +67,11 @@ public sealed record PlanTankResult(int TankId, string Name, int MaterialId, dec
 public sealed record PlanMoveResult(string Key, PlanSource Source, int SourceId, string Label, string Lane, TransactionDirection Direction, int MaterialId, decimal QuantityL, DateTime StartUtc, DateTime EndUtc, string Route, List<PlanTankUse> Tanks, bool Conflict);
 public sealed record PlanSlotResult(DateTime StartUtc, DateTime EndUtc, int Vehicles, decimal Capacity, bool Conflict);
 public sealed record PlanLoad(DateOnly Day, decimal Vehicles, decimal Capacity);
-public sealed record PlanResult(DateTime NowUtc, List<DateOnly> Days, List<PlanGoodsResult> Goods, List<PlanTankResult> Tanks, List<PlanMoveResult> Moves, List<PlanSlotResult> Slots, List<PlanLoad> Load, List<PlanIssue> Issues);
+public sealed record PlanClosureResult(string Key, PlanClosureKind Kind, string Place, string Label, DateTime FromUtc, DateTime ToUtc, string Route, bool Conflict);
+public sealed record PlanResult(DateTime NowUtc, List<DateOnly> Days, List<PlanGoodsResult> Goods, List<PlanTankResult> Tanks, List<PlanMoveResult> Moves, List<PlanSlotResult> Slots, List<PlanLoad> Load, List<PlanIssue> Issues)
+{
+    public List<PlanClosureResult> Closures { get; init; } = new();
+}
 
 public sealed record PlanGoodsChange(int MaterialId, string Name, DateTime? LowBefore, DateTime? LowAfter, DateTime? OutBefore, DateTime? OutAfter, DateOnly? OrderBefore, DateOnly? OrderAfter, decimal LowestBeforeL, decimal LowestAfterL);
 /// <summary>Razlika dva plana: šta se pomera, koji su sudari novi, a koji su nestali.</summary>

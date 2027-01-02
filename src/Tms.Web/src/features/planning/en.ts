@@ -47,6 +47,7 @@ export const planningEn: Record<string, string> = {
   '{n} dana': '{n} days',
   '+{n} d': '+{n} d',
   'Crveno sa znakom ! je sudar. Linija počinje od trenutka računa.': 'Red with a ! sign is a conflict. The line starts at the time of calculation.',
+  '{name}, zatvoreno': '{name}, closed',
   'Termini kamiona': 'Truck appointments',
   '{time}: {n} vozila, a mesta ima za {capacity}': '{time}: {n} vehicles, room for {capacity}',
   'Zauzetost rezervoara na kraju dana': 'Tank fill at end of day',
@@ -91,7 +92,7 @@ export const planningEn: Record<string, string> = {
   // šta ako
   'Račun nad kopijom podataka. Ništa se ne upisuje i nijedan nalog, termin ni rezervoar se ne menja.': 'Calculated on a copy of the data. Nothing is saved, and no order, appointment or tank changes.',
   Izračunaj: 'Calculate',
-  'Brod, serija ili kompozicija': 'Vessel, batch or train',
+  'Brod, serija, kompozicija ili mešanje': 'Vessel, batch, train or blend',
   'Kasni, sati (minus: dolazi ranije)': 'Late by, hours (minus: arrives earlier)',
   'Potražnja, promena u %': 'Demand, change in %',
   'Rezervoari van upotrebe': 'Tanks out of service',

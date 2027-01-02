@@ -6,6 +6,7 @@ Ekran: **Roba → Plan i prognoza** (`/plan`). Servis računa šta će izaći, k
 
 - **Istorija**: otprema kamionima i vagonima, sabrana po danu i robi. Transakcije se čitaju jednom, a posle toga samo poslednjih sedam dana, jer se točenje može naknadno poništiti.
 - **Već poznato**: otvoreni nalozi, termini i prodajne porudžbine (osim ugovora). Porudžbina bez dana utovara deli se ravnomerno do isteka.
+- **Radovi i mešanja**: odobrene dozvole za rad i one po kojima se radi, i odobreni nalozi za mešanje.
 - **Brodovi, cevovod, vozovi i prepumpavanja**: samo iz najava i naloga, ne iz istorije.
 
 Naručena roba bez najavljenog dolaska nije uračunata u zalihu unapred. To piše uz predlog porudžbine.
@@ -32,11 +33,19 @@ Za prijem koji ne staje piše koliko litara nema mesta i od kada ga ima.
 
 ## Vremenska linija
 
-Brodovi, cevovod, vozovi, istovari, prepumpavanja i termini su na istoj liniji. Sudar je crven i ima znak `!`. Prepoznaju se: nema mesta, pogrešan rezervoar, manjak za otpremu, dva broda na vezu, dva posla na istom rezervoaru, zaustavljen utovar, kašnjenje serije, previše vozila, vozilo bez robe ili ruke i previše vagona.
+Brodovi, cevovod, vozovi, istovari, prepumpavanja i termini su na istoj liniji. Sudar je crven i ima znak `!`. Prepoznaju se: nema mesta, pogrešan rezervoar, manjak za otpremu, dva broda na vezu, dva posla na istom rezervoaru, pretovar u zatvoren rezervoar, zaustavljen utovar, kašnjenje serije, previše vozila, vozilo bez robe ili ruke i previše vagona.
+
+## Radovi po dozvoli i mešanja
+
+Dok je rezervoar zatvoren, iz njega se ne toči i u njega se ne prima, ali roba u njemu ostaje u zalihi. Zato kratki radovi ne prave predlog porudžbine. Ako je ostatak robe baš u zatvorenom rezervoaru, piše koliko litara za otpremu nedostaje. Zastoj se ne javlja ako se ista roba toči iz drugog rezervoara. Zatvoreno ostrvo ili ruka smanjuju broj vozila koja mogu da se prime.
+
+- **Dozvola za rad** važi u planu od početka do kraja važenja. Zatražena dozvola se ne računa dok je neko ne odobri. Kada važenje prođe, a dozvola nije zatvorena, mesto ostaje zatvoreno do kraja plana.
+- **Kvar, nalog za održavanje i promena robe** nemaju poznat kraj, pa je takvo mesto van plana dok se ne vrati u rad.
+- **Mešanje**: sastojci izlaze iz svojih rezervoara i ulaze u odredišni, a on je zatvoren do kraja mešanja. Nalog nema zakazan početak, pa se odobren računa od trenutka računa; kasniji početak se vidi u „Šta ako“. Čekanje uzorka posle mešanja nije uračunato, jer se ne zna koliko traje.
 
 ## Šta ako
 
-Brod, serija ili voz kasni, rezervoar je van upotrebe, ruka ili ostrvo su u kvaru, potražnja je veća ili manja. Račun radi nad kopijom i ne upisuje ništa. Rezultat je razlika u odnosu na sadašnji plan.
+Brod, serija, voz ili mešanje kasni, rezervoar je van upotrebe, ruka ili ostrvo su u kvaru, potražnja je veća ili manja. Račun radi nad kopijom i ne upisuje ništa. Rezultat je razlika u odnosu na sadašnji plan.
 
 ## Plan dana
 

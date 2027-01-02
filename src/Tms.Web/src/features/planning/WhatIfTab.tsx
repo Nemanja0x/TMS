@@ -34,7 +34,7 @@ export function WhatIfTab({ plan, board }: { plan: PlanResult; board: Board }) {
           submitLabel={t('Izračunaj')}
           onSubmit={count}
           fields={[
-            { k: 'move', label: t('Brod, serija ili kompozicija'), type: 'select', raw: true, options: () => moves },
+            { k: 'move', label: t('Brod, serija, kompozicija ili mešanje'), type: 'select', raw: true, options: () => moves },
             { k: 'hours', label: t('Kasni, sati (minus: dolazi ranije)'), type: 'number' },
             { k: 'demand', label: t('Potražnja, promena u %'), type: 'number' },
             { k: 'tanks', label: t('Rezervoari van upotrebe'), type: 'multi', options: places(plan.tanks.filter((k) => k.inService).map((k) => ({ id: k.tankId, name: k.name }))), numbers: true },

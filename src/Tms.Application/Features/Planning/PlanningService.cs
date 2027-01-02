@@ -147,18 +147,20 @@ public class PlanningService
     public WhatIfView WhatIf(WhatIfInput r)
     {
         if (r.DemandPercent is < -90 or > 300) throw new TmsException("Promena potražnje mora biti od -90 do 300 %.");
-        var input = _builder.Build(); var moves = input.Moves.ToList(); var delays = r.Delays ?? new();
+        var input = _builder.Build(); var moves = input.Moves.ToList(); var closures = input.Closures.ToList(); var delays = r.Delays ?? new();
         foreach (var d in delays)
         {
             if (Math.Abs(d.Hours) > 24 * 60) throw new TmsException("Pomeranje može biti najviše 60 dana."); if (!moves.Any(m => m.Source == d.Source && m.SourceId == d.SourceId)) throw new TmsException("Izabrani pretovar nije u planu."); var hours = TimeSpan.FromHours((double)d.Hours);
             moves = moves.Select(m => m.Source != d.Source || m.SourceId != d.SourceId ? m : Shift(m, m.StartUtc + hours)).ToList();
+            if (d.Source == PlanSource.Blend) closures = closures.Select(c => c.Kind != PlanClosureKind.Blend || c.SourceId != d.SourceId ? c : c with { FromUtc = Start(c.FromUtc + hours), ToUtc = Start(c.FromUtc + hours) + (c.ToUtc - c.FromUtc) }).ToList();
             // Serije idu istim cevovodom jedna za drugom, pa kašnjenje jedne pomera i one iza nje.
             if (d.Source == PlanSource.Pipeline) { DateTime? free = null; foreach (var m in moves.Where(m => m.Source == PlanSource.Pipeline && m.Lane == moves.First(x => x.Source == d.Source && x.SourceId == d.SourceId).Lane).ToList()) { var next = free is { } f && f > m.StartUtc ? Shift(m, f) : m; moves[moves.IndexOf(m)] = next; free = next.EndUtc; } }
         }
+        DateTime Start(DateTime at) => at < input.NowUtc ? input.NowUtc : at;
         PlanMove Shift(PlanMove m, DateTime start) { if (start < input.NowUtc) start = input.NowUtc; return m with { StartUtc = start, EndUtc = start + (m.EndUtc - m.StartUtc) }; }
         var changed = input with
         {
-            Moves = moves, DemandFactor = 1 + r.DemandPercent / 100m, Tanks = input.Tanks.Select(t => r.TanksOut?.Contains(t.Id) == true ? t with { InService = false } : t).ToList(),
+            Moves = moves, Closures = closures, DemandFactor = 1 + r.DemandPercent / 100m, Tanks = input.Tanks.Select(t => r.TanksOut?.Contains(t.Id) == true ? t with { InService = false } : t).ToList(),
             Arms = input.Arms.Select(a => r.ArmsOut?.Contains(a.Id) == true ? a with { Working = false } : a).ToList(), Bays = input.Bays.Select(b => r.BaysOut?.Contains(b.Id) == true ? b with { Working = false } : b).ToList()
         };
         var plan = PlanEngine.Run(changed); return new(PlanComparison.Of(PlanEngine.Run(input), plan), plan);

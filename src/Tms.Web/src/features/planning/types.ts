@@ -1,5 +1,5 @@
 // Oblici koje vraća servis za planiranje. Pisani su ručno; `schema.d.ts` se pravi jednom, na kraju.
-export type PlanSource = 'Vessel' | 'Pipeline' | 'Rail' | 'Truck' | 'Transfer'
+export type PlanSource = 'Vessel' | 'Pipeline' | 'Rail' | 'Truck' | 'Transfer' | 'Blend'
 export type PlanIssue = { key: string; kind: string; atUtc: string; untilUtc: string | null; text: string; advice: string; route: string; quantityL: number | null; materialId: number | null; moves: string[]; visits: number[] }
 export type PlanGoodsDay = { day: string; expected: number; low: number; high: number; known: number; inL: number; outL: number; closeL: number; highDemandCloseL: number }
 export type PlanOrder = { needDay: string; latestDay: string | null; late: boolean; quantityL: number; reasons: string[] }
@@ -12,8 +12,9 @@ export type PlanGoods = {
 export type PlanTank = { tankId: number; name: string; materialId: number; capacityL: number; inService: boolean; active: boolean; closeL: number[] }
 export type PlanMove = { key: string; source: PlanSource; sourceId: number; label: string; lane: string; direction: 'Receipt' | 'Dispatch'; materialId: number; quantityL: number; startUtc: string; endUtc: string; route: string; tanks: { tankId: number; quantityL: number }[]; conflict: boolean }
 export type PlanSlot = { startUtc: string; endUtc: string; vehicles: number; capacity: number; conflict: boolean }
+export type PlanClosure = { key: string; kind: 'Permit' | 'Blend'; place: string; label: string; fromUtc: string; toUtc: string; route: string; conflict: boolean }
 export type PlanLoad = { day: string; vehicles: number; capacity: number }
-export type PlanResult = { nowUtc: string; days: string[]; goods: PlanGoods[]; tanks: PlanTank[]; moves: PlanMove[]; slots: PlanSlot[]; load: PlanLoad[]; issues: PlanIssue[] }
+export type PlanResult = { nowUtc: string; days: string[]; goods: PlanGoods[]; tanks: PlanTank[]; moves: PlanMove[]; slots: PlanSlot[]; load: PlanLoad[]; issues: PlanIssue[]; closures: PlanClosure[] }
 export type Place = { id: number; name: string }
 export type Board = { computedUtc: string | null; error: string | null; plan: PlanResult | null; arms: Place[]; bays: Place[] }
 

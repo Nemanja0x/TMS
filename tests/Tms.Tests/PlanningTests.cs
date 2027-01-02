@@ -61,6 +61,41 @@ public class PlanningTests
         DoesNotContain(PlanEngine.Run(Input(new[] { Ship(1, 24, 10_000) })).Issues, x => x.Kind is PlanIssueKind.NoRoom or PlanIssueKind.BerthOverlap);
     }
 
+    private static PlanClosure Shut(PlaceKind place, int id, double from, double hours, PlanClosureKind kind = PlanClosureKind.Permit, int source = 1) => new(kind == PlanClosureKind.Blend ? $"m{source}" : $"d{source}:{place}{id}", kind, source, place, id, Now.AddHours(from), Now.AddHours(from + hours), kind == PlanClosureKind.Blend ? $"Mešanje M-00000{source}" : $"Dozvola DR-00000{source}", "/x", false);
+
+    [Fact(DisplayName = "radovi: dok je rezervoar zatvoren ne toči se, roba ostaje u zalihi i ne predlaže se porudžbina; drugi otvoren rezervoar sprečava zastoj")]
+    public void Zatvoren_rezervoar()
+    {
+        var x = Input() with { Closures = new[] { Shut(PlaceKind.Tank, 1, 24, 6) } }; var plan = PlanEngine.Run(x); var free = PlanEngine.Run(Input()); var tomorrow = plan.Goods.Single().Days[1];
+        var stop = Single(plan.Issues, i => i.Kind == PlanIssueKind.LoadingStopped); Equal(Now.AddHours(24), stop.AtUtc); Equal(Now.AddHours(30), stop.UntilUtc); var held = Single(plan.Issues, i => i.Kind == PlanIssueKind.StockHeld); True(held.QuantityL is > 4_500 and < 5_500, $"{held.QuantityL}");
+        DoesNotContain(plan.Issues, i => i.Kind == PlanIssueKind.StockOut && i.AtUtc < Now.AddDays(3)); True(tomorrow.OutL is > 4_500 and < 5_500, $"{tomorrow.OutL}"); True(plan.Goods.Single().LowUtc >= free.Goods.Single().LowUtc); Equal(10_000, plan.Goods.Single().Days[2].OutL); True(Single(plan.Closures).Conflict);
+        var second = new PlanTank(2, "T2", 1, 5, 200_000, 100_000, true, true, true); var two = PlanEngine.Run(Input(more: second) with { Closures = x.Closures, Arms = new[] { new PlanArm(1, "R1", 1, new[] { 1, 2 }, new[] { 1 }, true) } });
+        DoesNotContain(two.Issues, i => i.Kind is PlanIssueKind.LoadingStopped or PlanIssueKind.StockHeld or PlanIssueKind.ActiveTankEmpty); Equal(10_000, two.Goods.Single().Days[1].OutL); False(Single(two.Closures).Conflict);
+        // Noću se ne toči, pa radovi tada ničemu ne smetaju.
+        Empty(PlanEngine.Run(Input() with { Closures = new[] { Shut(PlaceKind.Tank, 1, 12, 6) } }).Issues.Where(i => i.Kind is PlanIssueKind.LoadingStopped or PlanIssueKind.StockHeld));
+    }
+
+    [Fact(DisplayName = "radovi: ostrvo zatvoreno pola dana prima upola manje vozila, a termin u to vreme nema ruku")]
+    public void Zatvoreno_ostrvo()
+    {
+        var visit = new PlanVisit(1, "TR-1", "NI 1", Now.AddHours(24), Now.AddHours(25), true, new[] { 1 }); var x = Input() with { Visits = new[] { visit } }; var open = PlanEngine.Run(x); DoesNotContain(open.Issues, i => i.Kind is PlanIssueKind.NoArm or PlanIssueKind.SlotOverload);
+        // Dve dozvole na istom ostrvu u isto vreme ne skidaju isto vreme dvaput.
+        var plan = PlanEngine.Run(x with { Closures = new[] { Shut(PlaceKind.Bay, 1, 22, 6), Shut(PlaceKind.Bay, 1, 23, 5, source: 2) } }); Equal(open.Load[1].Capacity / 2, plan.Load[1].Capacity); Equal(open.Load[2].Capacity, plan.Load[2].Capacity); Contains(plan.Issues, i => i.Kind == PlanIssueKind.NoArm); Contains(plan.Issues, i => i.Kind == PlanIssueKind.SlotOverload);
+        Contains(PlanEngine.Run(x with { Closures = new[] { Shut(PlaceKind.Arm, 1, 22, 6) } }).Issues, i => i.Kind == PlanIssueKind.NoArm);
+    }
+
+    [Fact(DisplayName = "mešanje: sastojak izlazi iz svoje robe i ulazi u odredišnu, a prijem u rezervoar u kome se meša je sudar")]
+    public void Mesanje_u_planu()
+    {
+        var fame = new PlanTank(2, "T2", 2, 5, 50_000, 20_000, true, true, true); PlanMove Blend(decimal q) => new("m1:1", PlanSource.Blend, 1, "Mešanje M-000001", "Mešanje", TransactionDirection.Receipt, 2, 5, q, Now, Now.AddHours(1), "/mesanje") { FromTankId = 2, TankId = 1 };
+        PlanInput With(decimal q, params PlanMove[] more) { var x = Input(more.Prepend(Blend(q)), more: fame); return x with { Goods = x.Goods.Append(new PlanGoods(2, "FAME", DemandForecaster.Run(new List<decimal>(), Today, 21, null), 0, 0, null, null, 0)).ToList(), Closures = new[] { Shut(PlaceKind.Tank, 1, 0, 3, PlanClosureKind.Blend) } }; }
+        var plan = PlanEngine.Run(With(15_000)); var (diesel, bio) = (plan.Goods[0], plan.Goods[1]); Equal((15_000m, 5_000m), (bio.Days[0].OutL, bio.Days[0].CloseL)); Equal(15_000, diesel.Days[0].InL); Equal(PlanEngine.Run(Input()).Goods[0].Days[0].CloseL + 15_000, diesel.Days[0].CloseL + diesel.Days[0].OutL - PlanEngine.Run(Input()).Goods[0].Days[0].OutL);
+        DoesNotContain(plan.Issues, i => i.Kind is PlanIssueKind.TankClosed or PlanIssueKind.TankBusy or PlanIssueKind.ShortForDispatch); var stop = Single(plan.Issues, i => i.Kind == PlanIssueKind.LoadingStopped); StartsWith("Počnite mešanje", stop.Advice); Empty(stop.Visits);
+        Equal(10_000, Single(PlanEngine.Run(With(30_000)).Issues, i => i.Kind == PlanIssueKind.ShortForDispatch).QuantityL);
+        var clash = PlanEngine.Run(With(15_000, Ship(1, 1, 10_000, 4, tank: 1))); var c = Single(clash.Issues, i => i.Kind == PlanIssueKind.TankClosed); Contains("T1 je tada zatvoren (Mešanje M-000001)", c.Text); DoesNotContain(clash.Issues, i => i.Kind is PlanIssueKind.TankBusy or PlanIssueKind.WrongTank);
+        All(clash.Issues.SelectMany(i => new[] { i.Text, i.Advice }), t => NotEqual(t, En(t)));
+    }
+
     // ----- Ceo servis -----
     private static TestWorld World(bool demo = false)
     {
@@ -154,6 +189,28 @@ public class PlanningTests
         // Potrošnja koja prazni rezervoare: stavka postoji, a kada je plan star, nje nema.
         foreach (var d in w.Store.Set<PlanningDemandDay>().ToList()) foreach (var l in d.Lines) l.QuantityL *= 30; w.Get<PlanningService>().Recalculate(); var feature = w.Get<IEnumerable<IFeature>>().OfType<PlanningFeature>().Single(); Contains(feature.Attention(), a => a.Code == "planning-stock" && a.Level == AttentionLevel.Now);
         w.Clock.Now = w.Clock.Now.AddDays(2); Empty(feature.Attention());
+    }
+
+    [Fact(DisplayName = "dozvole u planu: odobrena zatvara unapred, a rezervoar u kome se radi vraća se u plan po isteku; kvar nema poznat kraj")]
+    public async Task Dozvole_u_planu()
+    {
+        using var w = World(); var b = w.Get<PlanBuilder>(); var closures = w.Get<ClosureService>(); var t = w.Tank("T1"); var place = new WorkPlace { Kind = PlaceKind.Tank, PlaceId = t.Id };
+        var p = w.Store.Add(new WorkPermit { Number = "DR-000009", Status = WorkPermitStatus.Requested, Places = new() { place }, ValidFromUtc = w.Now.AddDays(1), ValidToUtc = w.Now.AddDays(1).AddHours(6) }); Empty(b.Build().Closures);
+        p.Status = WorkPermitStatus.Approved; var c = Single(b.Build().Closures); Equal((p.ValidFromUtc, p.ValidToUtc, false), (c.FromUtc, c.ToUtc, c.Started));
+        p.Status = WorkPermitStatus.Active; closures.Close(ClosureSource.Permit, p.Id, p.Number, p.Places); False(t.InService); var x = b.Build(); True(x.Tanks.First(k => k.Id == t.Id).InService); Equal((w.Now, p.ValidToUtc), (Single(x.Closures).FromUtc, x.Closures[0].ToUtc));
+        w.Clock.Now = w.Clock.Now.AddDays(2); x = b.Build(); Equal(x.Days[^1].EndUtc, Single(x.Closures).ToUtc);
+        closures.Close(ClosureSource.WorkOrder, 1, "RN-1", new[] { place }); False(b.Build().Tanks.First(k => k.Id == t.Id).InService); await closures.ReleaseAsync(ClosureSource.Permit, p.Id); p.Status = WorkPermitStatus.Closed; Empty(b.Build().Closures);
+    }
+
+    [Fact(DisplayName = "mešanje u planu: nacrt se ne računa, odobren nalog se računa, a „šta ako“ pomera i pumpanje i zatvaranje")]
+    public void Nalog_za_mesanje_u_planu()
+    {
+        using var w = World(); var s = w.Get<PlanningService>(); var blends = w.Get<BlendOrderService>(); var t1 = w.Tank("T1"); var owner = w.Store.Set<Sublot>().First(x => x.TankId == t1.Id && x.Active && !x.Closed).OwnerId;
+        var order = blends.Save(0, new BlendInput(w.Tank("T3").Id, new() { new(t1.Id, owner, 10_000) }, 90)); s.Recalculate(); Empty(s.Current()!.Closures);
+        order.Status = BlendStatus.Approved; s.Recalculate(); var plan = s.Current()!; var c = Single(plan.Closures); var m = Single(plan.Moves, x => x.Source == PlanSource.Blend); Equal(("T3", order.Number), (c.Place, c.Label.Split(' ')[1])); Equal(m.EndUtc.AddMinutes(90), c.ToUtc);
+        var later = s.WhatIf(new(new() { new(PlanSource.Blend, order.Id, 10) }, null, null, null, 0)).Plan; Equal(c.ToUtc.AddHours(10), Single(later.Closures).ToUtc); Equal(m.StartUtc.AddHours(10), later.Moves.First(x => x.Key == m.Key).StartUtc);
+        // Prepumpano, a još se meša: količina se ne računa drugi put.
+        order.Status = BlendStatus.Mixing; order.PumpedUtc = w.Now.AddMinutes(-30); order.Components[0].ActualL15 = 10_000; s.Recalculate(); plan = s.Current()!; DoesNotContain(plan.Moves, x => x.Source == PlanSource.Blend); Equal(w.Now.AddMinutes(60), Single(plan.Closures).ToUtc);
     }
 
     [Fact(DisplayName = "podešavanja: granice, verzija i dnevnik, a takt ne računa pre vremena")]

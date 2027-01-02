@@ -106,7 +106,7 @@ public class DayPlanner
             var date = day.AddDays(d); if (!days.TryGetValue(date, out var slots)) days[date] = slots = _appointments.Slots(date); var index = plan.Days.IndexOf(date); if (index < 0) break;
             if (issue.Kind == PlanIssueKind.VisitWithoutGoods && goods.Any(g => g!.Days[index].CloseL <= 0)) continue;
             var fit = slots.Where(s => s.ScheduleId == a.ScheduleId && s.Open && s.StartUtc > x.NowUtc && s.StartUtc != v.StartUtc && (valid is null || s.EndUtc <= valid) && (issue.Kind == PlanIssueKind.SlotOverload || s.StartUtc > v.StartUtc) && !stops.Any(i => s.StartUtc < i.UntilUtc && s.EndUtc > i.AtUtc) && !others.Any(o => o.StartUtc < s.EndUtc && o.EndUtc > s.StartUtc))
-                .Where(s => { var n = s.Booked + taken.GetValueOrDefault((s.ScheduleId, s.StartUtc)); var room = capacity.TryGetValue(s.StartUtc, out var c) ? c.Capacity : x.Bays.Where(b => b.Working).Sum(b => b.Vehicles) * (decimal)(s.EndUtc - s.StartUtc).TotalMinutes / x.ServiceMinutes; return n < s.Capacity && n + 1 <= room; }).ToList();
+                .Where(s => { var n = s.Booked + taken.GetValueOrDefault((s.ScheduleId, s.StartUtc)); var room = capacity.TryGetValue(s.StartUtc, out var c) ? c.Capacity : PlanEngine.BayCapacity(x, s.StartUtc, s.EndUtc); return n < s.Capacity && n + 1 <= room; }).ToList();
             if (fit.Count > 0) return fit.MinBy(s => Math.Abs((s.StartUtc - v.StartUtc).TotalMinutes));
         }
         return null;

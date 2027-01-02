@@ -41,6 +41,11 @@ internal static class PlanningMessagesEn
         ("Vozilo {0} ima termin {1}, a robe {2} tada neće biti.", "Vehicle {0} has an appointment on {1}, but {2} will be out of stock."), ("Pomerite termin za posle prijema.", "Move the appointment to after the receipt."),
         ("Dana {0} se očekuje {1#} vozila, a ostrva mogu da prime {2#}.", "On {0}, {1} vehicles are expected, and the bays can take {2}."), ("Produžite rad ili deo otpreme pomerite na drugi dan.", "Extend working hours or move part of the dispatch to another day."),
         ("Ruke za robu {0} mogu da prime {1#} vozila na dan, a {2} se očekuje {3#}.", "The arms for {0} can take {1} vehicles a day, and {3} are expected on {2}."), ("Osposobite ruku ili deo otpreme pomerite na drugi dan.", "Restore the arm or move part of the dispatch to another day."),
+        // radovi i mešanje
+        ("Dozvola {0#}", "Permit {0}"), ("Mešanje", "Blending"),
+        ("Od {0} nedostaje {1#} L robe {2} za otpremu, jer je ostatak u zatvorenom rezervoaru.", "From {0}, {1} L of {2} is missing for dispatch, because the rest is in a closed tank."), ("Pomerite radove ili mešanje, ili pre njih prepumpajte robu.", "Move the work or the blend, or transfer the goods before they start."),
+        ("{0*}: rezervoar {1} je tada zatvoren ({2*}).", "{0*}: tank {1} is closed at that time ({2*})."), ("Pomerite jedno od njih ili izaberite drugi rezervoar.", "Move one of them or choose another tank."),
+        ("Smanjite količine ili obezbedite robu pre mešanja.", "Reduce the quantities or secure the goods before blending."), ("Počnite mešanje kada nema termina ili dodelite rukama drugi rezervoar.", "Start blending when there are no appointments, or assign another tank to the arms."),
         // porudžbina
         ("Zaliha pada ispod sigurnosne ({0#} L) dana {1}", "The stock falls below the safety level ({0} L) on {1}"), ("Upišite rok isporuke da bi se izračunalo do kada treba naručiti.", "Enter the lead time so that the latest order day can be calculated."),
         ("Uz rok isporuke od {0#} dana trebalo je naručiti do {1}", "With a lead time of {0} days, the order was due by {1}"), ("Uz rok isporuke od {0#} dana naručite najkasnije {1}", "With a lead time of {0} days, order by {1}"),
