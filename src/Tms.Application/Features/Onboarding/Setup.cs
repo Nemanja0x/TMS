@@ -24,7 +24,7 @@ public class SetupService
     public static readonly (string Port, string Title, bool Needed)[] Ports =
     {
         ("PresetController", "Računari protoka", true), ("TankGauging", "Merenje u rezervoarima", true), ("FieldDevices", "Rampe, semafori i displej", false), ("Erp", "Poslovni sistem (ERP)", false), ("Printer", "Štampači", false),
-        ("RailScale", "Železnička vaga", false), ("Excise", "Akcizni sistem", false), ("Email", "E-pošta", false), ("Webhook", "Poruke drugim sistemima", false)
+        ("RailScale", "Železnička vaga", false), ("Excise", "Akcizni sistem", false), ("DeliveryNotes", "Portal za e-otpremnice", false), ("Email", "E-pošta", false), ("Webhook", "Poruke drugim sistemima", false)
     };
 
     public SetupOverview Overview()

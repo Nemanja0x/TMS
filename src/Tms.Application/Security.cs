@@ -487,11 +487,13 @@ public class UserService
         {
             var all = Permissions.All.Select(p => p.Key).ToList();
             var dispatcher = new List<string> { Permissions.OrdersEdit, Permissions.ShipmentsEdit, Permissions.ShipmentsStatus, Permissions.ManualTransaction, Permissions.QueueManage,
-                Permissions.LoadingOperate, Permissions.ReceiptsOperate, Permissions.StockManage, Permissions.Devices };
+                Permissions.LoadingOperate, Permissions.ReceiptsOperate, Permissions.StockManage, Permissions.Devices,
+                // Ono što menja granice, pravila i bezbednost ostaje administratoru, dok ga on ne dodeli.
+                TankWatchFeature.Operate, PlanningFeature.Manage, DriverAppFeature.ManageLinks, MaintenanceFeature.Report, MaintenanceFeature.PermitRequest, OnboardingFeature.Train };
             _store.Add(new Role { Name = "Administrator", Description = "Sva prava", Permissions = all });
-            _store.Add(new Role { Name = "Vođa smene", Description = "Operativa i premošćenje blokada", Permissions = dispatcher.Append(Permissions.Override).ToList() });
+            _store.Add(new Role { Name = "Vođa smene", Description = "Operativa i premošćenje blokada", Permissions = dispatcher.Concat(new[] { Permissions.Override, MaintenanceFeature.Manage, MaintenanceFeature.PermitApprove, BlendingFeature.Manage }).ToList() });
             _store.Add(new Role { Name = "Dispečer", Description = "Operativa u dispečerskom centru", Permissions = dispatcher });
-            _store.Add(new Role { Name = "Operater skladišta", Description = "Istovar i rad sa uređajima", Permissions = new() { Permissions.ReceiptsOperate, Permissions.Devices } });
+            _store.Add(new Role { Name = "Operater skladišta", Description = "Istovar i rad sa uređajima", Permissions = new() { Permissions.ReceiptsOperate, Permissions.Devices, TankWatchFeature.Operate, MaintenanceFeature.Report, MaintenanceFeature.PermitRequest, OnboardingFeature.Train } });
             _store.Add(new Role { Name = "Pregled", Description = "Samo čitanje", Permissions = new() });
         }
         if (_store.Set<User>().Any()) return null;

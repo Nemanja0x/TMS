@@ -87,7 +87,7 @@ public class SitesTests
     {
         using var s = new Service(); var c = s.Client(); var login = await Read(await c.PostAsJsonAsync("/api/auth/login", new { username = "admin", password = AdminPassword }));
         True(login.GetProperty("permissions").GetArrayLength() > 10); Equal(JsonValueKind.Null, login.GetProperty("secondFactor").ValueKind); Equal(HttpStatusCode.OK, (await c.GetAsync("/api/users")).StatusCode);
-        Equal(JsonValueKind.Null, (await Read(await c.GetAsync("/api/system"))).GetProperty("companySignIn").ValueKind); Equal(HttpStatusCode.NotFound, (await c.GetAsync("/signin/company")).StatusCode); Equal(HttpStatusCode.NotFound, (await c.GetAsync("/api/auth/company/finish")).StatusCode);
+        Equal(JsonValueKind.Null, (await Read(await c.GetAsync("/api/system"))).GetProperty("companySignIn").ValueKind); Null((await c.GetAsync("/signin/company")).Headers.Location); Equal(HttpStatusCode.NotFound, (await c.GetAsync("/api/auth/company/finish")).StatusCode);
     }
 
     [Fact(DisplayName = "druga potvrda: lozinka bez koda ne otvara ništa, kod važi jednom, rezervni kod takođe")]

@@ -30,7 +30,7 @@ public class SecurityReview
     public SecurityReview(ITmsStore store, Journal journal, SecuritySettingsService settings, IOptions<CompanyOptions> company, IOptions<EmergencyOptions> emergency, AuditChain chain, SitesClock clock, UserService users, IServiceProvider sp)
     { _store = store; _journal = journal; _settings = settings; _company = company.Value; _emergency = emergency.Value; _chain = chain; _clock = clock; _users = users; _ports = (IPortModes?)sp.GetService(typeof(IPortModes)); _config = (IConfiguration?)sp.GetService(typeof(IConfiguration)); }
 
-    private static readonly (string Port, string Title)[] Ports = { ("PresetController", "Računar protoka"), ("TankGauging", "Merenje rezervoara"), ("FieldDevices", "Kartice, rampe i vage"), ("RailScale", "Vaga za vagone"), ("Erp", "Veza sa ERP-om"), ("Printer", "Štampači"), ("Webhook", "Obaveštenja na adresu"), ("Email", "Mejl"), ("Excise", "Državni sistem za akcize") };
+    private static readonly (string Port, string Title)[] Ports = { ("PresetController", "Računar protoka"), ("TankGauging", "Merenje rezervoara"), ("FieldDevices", "Kartice, rampe i vage"), ("RailScale", "Vaga za vagone"), ("Erp", "Veza sa ERP-om"), ("Printer", "Štampači"), ("Webhook", "Obaveštenja na adresu"), ("Email", "Mejl"), ("Excise", "Državni sistem za akcize"), ("DeliveryNotes", "Portal za e-otpremnice") };
     private List<KeyEntry> Keys() => (_config?.GetSection("Security:ApiKeys").Get<List<KeyEntry>>() ?? new()).Where(k => k.Key.Length > 0).ToList();
     private bool Flag(string key) => bool.TryParse(_config?[key], out var v) && v;
 

@@ -99,3 +99,22 @@ Bez ključa za model sve osim slika, PDF-a i odgovora firmi radi po pravilima, i
 - predlog termina za naloge koji ga nemaju (ostatak kruga 8)
 
 Provereno nad simulatorima, uključujući ceo utovar autocisterne preko simuliranog AccuLoad uređaja bez OPC UA servera. Nije provereno: nijedan stvaran uređaj i čitanje uputstva pravim AI modelom. Istovar preko AccuLoad drajvera nije podržan, a štampači su ostali kakvi su bili. Proba sa stvarnom opremom u prostoru je i dalje pred nama; opis je u `docs/oprema.md`.
+
+## Krugovi 10–17 (urađeno, samo u simulaciji)
+
+Rađeni su istovremeno i spojeni u jednu izmenu baze (`ProductRounds10To17`). Svaka funkcija ima svoje fajlove i svoje uputstvo; delovi kruga koji ne zavise od kupca su podrazumevano isključeni ako menjaju dosadašnji rad.
+
+| Krug | Šta donosi | Uputstvo | Nije provereno |
+|---|---|---|---|
+| 10. Elektronske otpremnice | otpremnica iz utovara, slanje, prijem, storno i papirna zamena za portal eOtpremnica; podaci o opasnoj robi; priprema EMCS dokumenta | `docs/otpremnice.md` | ni demo ni pravi portal; slanje u EMCS nije napisano |
+| 11. Nadzor rezervoara | granice, vreme do punog i praznog, alarmi sa uzrokom, sumnja na curenje, prijem koji ne staje, probe zaštite | `docs/nadzor-rezervoara.md` | pravi merači; početni pragovi nisu preporuka |
+| 12. Planiranje | prognoza potrošnje sa praćenjem tačnosti, zaliha unapred, sudari, „šta ako“, plan dana | `docs/planiranje.md` | istorija stvarnog terminala |
+| 13. Vozač i rad bez posade | strana za vozača bez instalacije, potpis, provera dokumenta QR kodom, raspored po komorama, pravila za rad bez posade | `docs/vozac-i-rad-bez-posade.md` | pravi telefoni; potpis nije kvalifikovan |
+| 14. Održavanje | pregledi, radni nalozi, delovi, dozvole za rad, upozorenje da oprema slabi | `docs/odrzavanje.md` | usklađenost sa propisima o bezbednosti na radu |
+| 15. Mešanje i kvalitet | nalozi za mešanje, najjeftinija mešavina, promena kvaliteta i robe u rezervoaru, isparenja | `docs/mesanje.md` | poređenje sa laboratorijom; akciza pri mešanju po zemljama |
+| 16. Više terminala i bezbednost | centar sa preusmeravanjem naloga, druga potvrda, prijava nalogom firme, odobrenje drugog lica, istorija sa lancem heševa | `docs/vise-terminala-i-bezbednost.md`, `SECURITY.md` | pravi izdavač naloga, dva terminala preko mreže, nezavisna bezbednosna provera |
+| 17. Postavljanje i obuka | koraci od prazne baze do utovara, uvoz iz tabela, uporedni rad sa starim sistemom, vežbe, uputstva | `docs/postavljanje-i-obuka.md` | uvoz iz stvarnog starog sistema; uputstva nije čitao niko sa terminala |
+
+Predlozi i upozorenja iz svih krugova rade po pravilima, bez AI modela; model, ako postoji, samo čita i predlaže.
+
+Zna se da još nije povezano: plan (krug 12) ne računa buduća zatvaranja rezervoara po dozvolama za rad (krug 14) ni odobrena mešanja (krug 15); odobrenje drugog lica (krug 16) obuhvata korisnike, uloge, podešavanja terminala, granice bilansa i bezbednost, a ne i granice rezervoara ni pravila za mešanje.

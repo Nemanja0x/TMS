@@ -286,6 +286,23 @@ Ekran `/pomocnik` (pravo `assistant.use`), spisak „Traži pažnju" na Pregledu
 - **Termini** nastaju po rasporedu, po satu terminala. Može se tražiti da vozilo ima termin (Podešavanja terminala).
 - **Izveštaji**: 21 izveštaja, na ekranu i u Excelu.
 
+## Planiranje, nadzor, održavanje, mešanje, vozač, više terminala i obuka
+
+Dodato u krugovima 10–17. Uputstvo i ograničenja svake funkcije su u njenom dokumentu:
+
+- elektronske otpremnice i opasna roba: `docs/otpremnice.md`
+- nadzor rezervoara i alarmi: `docs/nadzor-rezervoara.md`
+- prognoza i planiranje: `docs/planiranje.md`
+- strana za vozača, raspored po komorama i rad bez posade: `docs/vozac-i-rad-bez-posade.md`
+- održavanje opreme i dozvole za rad: `docs/odrzavanje.md`
+- mešanje, kvalitet i promena robe u rezervoaru: `docs/mesanje.md`
+- više terminala, druga potvrda, prijava nalogom firme i odobrenja: `docs/vise-terminala-i-bezbednost.md`
+- postavljanje, uvoz iz tabela, vežbe i uputstva: `docs/postavljanje-i-obuka.md`
+
+Podrazumevano su isključeni: čekanje otpremnice na izlazu, zabrana točenja zbog kritičnog alarma, rad bez posade, provera prethodnog tereta, druga potvrda, prijava nalogom firme i odobrenje drugog lica. Posle nadogradnje nova prava ima samo administrator, pa ih treba dodeliti ulogama; na novoj instalaciji su raspoređena.
+
+Sve je provereno samo u simulaciji; pregled onoga što nije provereno je u `docs/plan-proizvoda.md`.
+
 ## Skladište podataka
 
 **PostgreSQL** (za produkciju). Potreban je PostgreSQL 16 i prazna baza:

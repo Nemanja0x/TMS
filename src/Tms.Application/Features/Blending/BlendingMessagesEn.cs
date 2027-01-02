@@ -9,7 +9,7 @@ internal static class BlendingMessagesEn
         ("Nalog za mešanje", "Blend order"), ("Promena kvaliteta", "Quality change"), ("Promena robe", "Change of product"), ("Odakle je tabela", "Source of the table"), ("Odakle su koeficijenti", "Source of the factors"), ("Ko je izdao potvrdu", "Certificate issued by"),
         ("Mešanje: nalozi, očitavanja, promena robe u rezervoaru i pravila", "Blending: orders, readings, change of product in a tank and rules"),
         ("Mešanje: odobravanje naloga i promene kvaliteta robe", "Blending: approving orders and quality changes"),
-        ("Nacrt", "Draft"), ("Odobren", "Approved"), ("Prepumpava se", "Pumping"), ("Meša se", "Mixing"), ("Čeka uzorak", "Awaiting sample"), ("Pušten", "Released"), ("Otkazan", "Cancelled"), ("podešavanja", "settings"), ("izjava", "declaration"), ("Zapis", "Record"),
+        ("Nacrt", "Draft"), ("Odobren", "Approved"), ("Prepumpava se", "Pumping"), ("Meša se", "Mixing"), ("Čeka uzorak", "Awaiting sample"), ("Pušten", "Released"), ("podešavanja", "settings"), ("izjava", "declaration"),
         ("Mešanje, dodato: {0}.", "Blending, added: {0}."), ("Mešanje, izmenjeno: {0}.", "Blending, changed: {0}."), ("Mešanje, obrisan zapis #{0}.", "Blending, record #{0} deleted."),
         ("stanje rezervoara {0}", "condition of tank {0}"), ("očitavanje po sastojku, {0#}", "component reading, {0}"), ("izjava o teretu, {0}, komora {1#}", "cargo declaration, {0}, compartment {1}"),
         ("Mešanje {0#}", "Blend {0}"), ("Mešanje {0#} iz {1} ({2#})", "Blend {0} from {1} ({2})"), ("Promena kvaliteta {0#}", "Quality change {0}"), ("Promena kvaliteta {0#} iz {1} ({2#})", "Quality change {0} from {1} ({2})"),
@@ -19,7 +19,7 @@ internal static class BlendingMessagesEn
         ("Dozvoljeno odstupanje ne može biti negativno.", "The tolerance cannot be negative."),
         ("Terminal traži da odobri neko drugi, a ne onaj ko je zapis napravio.", "The terminal requires approval by someone other than the person who created the record."),
         ("Cena i količina ne mogu biti negativne.", "Price and quantity cannot be negative."),
-        ("Kraj mora biti posle početka.", "The end must be after the start."), ("Vreme ne može biti u budućnosti.", "The time cannot be in the future."),
+        ("Kraj mora biti posle početka.", "The end must be after the start."),
         ("Na rezervoaru {0} je u toku točenje, prijem ili prepumpavanje; sačekajte da se završi.", "Tank {0} has a loading, receipt or transfer in progress; wait for it to finish."),
         ("Na rezervoaru je u toku točenje, prijem ili prepumpavanje; sačekajte da se završi.", "The tank has a loading, receipt or transfer in progress; wait for it to finish."),
 

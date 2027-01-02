@@ -7,7 +7,6 @@ internal static class PlanningMessagesEn
     {
         ("Planiranje: podešavanja, proračun i prihvatanje plana dana", "Planning: settings, calculation and accepting the day plan"),
         // podešavanja
-        ("Polje '{0}' mora biti od {1#} do {2#}.", "Field '{0}' must be between {1} and {2}."),
         ("Dana unapred", "Days ahead"), ("Dana istorije", "Days of history"), ("Ponovni račun, min", "Recalculate every, min"), ("Sigurnosna zaliha, dana", "Safety stock, days"), ("Porudžbina pokriva, dana", "Order covers, days"),
         ("Vozilo na ostrvu, min", "Vehicle at the bay, min"), ("Pretakanje kompozicije, h", "Train handling, h"), ("Protok prepumpavanja, m3/h", "Tank transfer rate, m3/h"), ("Ljudi na dan", "People per day"), ("Vozila po čoveku", "Vehicles per person"),
         ("Rok isporuke mora biti od 0 do 50 dana.", "The lead time must be between 0 and 50 days."), ("Sigurnosna zaliha ne može biti negativna.", "The safety stock cannot be negative."), ("Količina jedne isporuke mora biti veća od nule.", "The quantity of one delivery must be greater than zero."),
