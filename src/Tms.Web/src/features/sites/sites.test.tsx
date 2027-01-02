@@ -8,7 +8,9 @@ import { AuthProvider } from '../../auth/AuthProvider'
 import { useAuth } from '../../auth/context'
 import { LoginPage } from '../../auth/LoginPage'
 import { openScreen, serve } from '../../test/host'
+import { fmt } from '../../lib/format'
 import { ApprovalsPage } from './ApprovalsPage'
+import { readable } from './fields'
 import { SecondFactorPage } from './SecondFactor'
 import { SecurityPage } from './SecurityPage'
 import { SitesPage } from './SitesPage'
@@ -64,6 +66,16 @@ describe('odobrenja', () => {
     expect(mine.queryByRole('button', { name: 'Odobri' })).toBeNull()
     expect(mine.getByRole('button', { name: 'Povuci' })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Uloga Pregled' })).getByRole('button', { name: 'Odobri' })).toBeInTheDocument()
+  })
+})
+
+describe('odobrenja granica i pravila mešanja', () => {
+  it('polja i vrednosti imaju nazive sa ekrana, a ne oznake iz programa', () => {
+    expect(readable('tanks', { field: 'highL', old: '4300000', new: '4295000' })).toEqual({ field: 'Visok, L', old: fmt(4300000), new: fmt(4295000) })
+    expect(readable('blending', { field: 'parts[2].maxPercent', old: '7', new: '10' })).toEqual({ field: 'Sastojci 2, Najviše, %', old: '7', new: '10' })
+    expect(readable('blending', { field: 'verdict', old: null, new: 'Forbidden' }).new).toBe('zabranjeno')
+    expect(readable('blending', { field: 'parts', old: null, new: '1) materialId=FAME, maxPercent=7' }).new).toBe('1) Roba: FAME, Najviše, %: 7')
+    expect(readable('access', { field: 'role', old: 'A', new: 'B' })).toEqual({ field: 'role', old: 'A', new: 'B' })
   })
 })
 

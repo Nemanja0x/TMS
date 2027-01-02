@@ -45,7 +45,9 @@ OpenID Connect, na primer Microsoft Entra ID. U podešavanjima servisa:
 
 ## Odobrenje drugog lica
 
-Na ekranu Bezbednost se bira šta čeka: korisnici i uloge, podešavanja terminala, granice bilansa, bezbednosna podešavanja. Potrebna su bar dva zaposlena sa istim pravom. Predlagač ne može da odobri svoj predlog, niko ne može da odobri izmenu svog naloga, a neodlučen predlog ističe (podrazumevano 72 sata). Kada je bilo šta uključeno, i izmena bezbednosnih podešavanja čeka.
+Na ekranu Bezbednost se bira šta čeka: korisnici i uloge, podešavanja terminala, granice bilansa, granice i podešavanja nadzora rezervoara, pravila mešanja (podešavanja, računanje svojstava, dozvoljeni sastojci, spojivost, osobine i granice robe), bezbednosna podešavanja. Potrebna su bar dva zaposlena sa istim pravom. Predlagač ne može da odobri svoj predlog, niko ne može da odobri izmenu svog naloga, a neodlučen predlog ističe (podrazumevano 72 sata). Kada je bilo šta uključeno, i izmena bezbednosnih podešavanja čeka.
+
+Neispravna izmena se odbija odmah, pre čekanja. Ako je zapis u međuvremenu promenjen, predlog ne može da se odobri; odbija se i predlaže ponovo. Ne čekaju: upis probe zaštite od prepunjavanja, potvrda i utišavanje alarma, zapremina rezervoara u šifarniku, činioci isparenja i sami nalozi za mešanje, koji imaju svoje odobravanje.
 
 Novu vrstu izmene programer priključuje stavkom u `ApprovalActions` i pozivom `approvals.Run(...)` u ruti.
 

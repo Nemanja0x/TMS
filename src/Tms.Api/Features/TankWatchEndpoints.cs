@@ -34,9 +34,9 @@ public static class TankWatchEndpoints
         g.MapGet("/month", (string? month, TankWatchBook b) => b.Month(month));
 
         g.MapGet("/limits", (TankWatchBook b) => b.Limits());
-        g.MapPut("/limits/{tankId:int}", (int tankId, TankLimits x, TankWatchBook b) => b.SaveLimits(tankId, x)).Need(TankWatchFeature.Manage);
+        g.MapPut("/limits/{tankId:int}", (int tankId, TankLimits x, TankWatchBook b, ApprovalService approvals) => { x.TankId = tankId; return approvals.Run("tank.limits", x, () => b.SaveLimits(tankId, x)); }).Need(TankWatchFeature.Manage);
         g.MapGet("/settings", (TankWatchBook b) => b.Settings());
-        g.MapPut("/settings", (TankWatchSettings x, TankWatchBook b) => b.SaveSettings(x)).Need(TankWatchFeature.Manage);
+        g.MapPut("/settings", (TankWatchSettings x, TankWatchBook b, ApprovalService approvals) => approvals.Run("tank.settings", x, () => b.SaveSettings(x))).Need(TankWatchFeature.Manage);
 
         g.MapGet("/tests", (TankWatchBook b) => new { tanks = b.TestStates(), tests = b.Tests() });
         g.MapPost("/tests", (OverfillTest x, TankWatchBook b) => b.AddTest(x)).Need(TankWatchFeature.Manage);

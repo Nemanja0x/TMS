@@ -2,6 +2,7 @@
 export const sitesEn: Record<string, string> = {
   // ----- Odobrenja -----
   'odobreno': 'approved',
+  'Prioriteti alarma': 'Alarm priorities',
   'odbijeno': 'rejected',
   'povučeno': 'withdrawn',
   'Odobrenja': 'Approvals',

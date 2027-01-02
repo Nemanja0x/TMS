@@ -29,7 +29,8 @@ public class TankWatchBook
 
     // ----- Podešavanja -----
     public TankWatchSettings Settings() => _store.Set<TankWatchSettings>().OrderBy(x => x.Id).FirstOrDefault() ?? new();
-    public TankWatchSettings SaveSettings(TankWatchSettings x)
+    /// <summary>Provera bez čuvanja; koristi je i predlog koji čeka odobrenje, da neispravna izmena ne bi čekala.</summary>
+    public void Check(TankWatchSettings x)
     {
         Range(x.SampleSeconds, 5, 300, "Čitanje merača (s)"); Range(x.StaleMinutes, 1, 120, "Merenje zastareva posle (min)"); Range(x.FlowMinutes, 1, 60, "Protok iz poslednjih (min)");
         Range(x.IdleHours, 1, 48, "Vreme za neočekivano kretanje (h)"); Range(x.SettleMinutes, 0, 240, "Smirivanje posle operacije (min)"); Range(x.FrozenMinutes, 0, 240, "Zamrznuto merenje tokom operacije (min)");
@@ -40,24 +41,35 @@ public class TankWatchBook
         Guard.Positive(x.MinFlowLph, "Najmanji protok (L/h)"); Guard.Positive(x.IdleThresholdL, "Prag za neočekivano kretanje (L)");
         x.Priorities = x.Priorities.GroupBy(p => p.Kind).Select(g => g.Last()).Where(p => p.Priority != TankWatchRules.DefaultPriority(p.Kind)).ToList();
         if (x.Priorities.Any(p => p.Kind == TankAlarmKind.Critical)) throw new TmsException("Kritičan alarm ostaje kritičan; njegov prioritet se ne menja.");
+        Fresh(_store.Set<TankWatchSettings>().OrderBy(s => s.Id).FirstOrDefault(), x);
+    }
+    public TankWatchSettings SaveSettings(TankWatchSettings x)
+    {
+        Check(x);
         Put(_store.Set<TankWatchSettings>().OrderBy(s => s.Id).FirstOrDefault(), x);
         _journal.Write(LogCategory.Operator, "Izmenjena podešavanja nadzora rezervoara.");
         return Settings();
     }
     private static void Range(int value, int min, int max, string field) { if (value < min || value > max) throw new TmsException($"Polje '{field}' mora biti od {min} do {max}."); }
+    private static void Fresh<T>(T? old, T x) where T : Entity { if (old is null) return; Concurrency.Require(x.Version); Concurrency.Check(old, x.Version); }
     private void Put<T>(T? old, T x) where T : Entity
     {
         if (old is null) { x.Id = 0; _store.Add(x); _audit.Created(x); return; }
-        Concurrency.Require(x.Version); Concurrency.Check(old, x.Version); x.Id = old.Id;
+        Fresh(old, x); x.Id = old.Id;
         var changes = Audit.Diff(old, x); _store.Update(x); _audit.Updated(_store.Get<T>(old.Id), changes);
     }
 
     // ----- Granice -----
     public List<TankLimits> Limits() => _store.Set<TankLimits>().ToList();
+    public Tank Check(TankLimits x)
+    {
+        var tank = _store.Get<Tank>(x.TankId); x.Note = string.IsNullOrWhiteSpace(x.Note) ? null : x.Note.Trim();
+        var problems = TankWatchRules.Problems(x, tank.CapacityL); if (problems.Count > 0) throw new TmsException("Granice nisu ispravne.", 400, problems);
+        Fresh(_store.Set<TankLimits>().FirstOrDefault(l => l.TankId == tank.Id), x); return tank;
+    }
     public TankLimits SaveLimits(int tankId, TankLimits x)
     {
-        var tank = _store.Get<Tank>(tankId); x.TankId = tankId; x.Note = string.IsNullOrWhiteSpace(x.Note) ? null : x.Note.Trim();
-        var problems = TankWatchRules.Problems(x, tank.CapacityL); if (problems.Count > 0) throw new TmsException("Granice nisu ispravne.", 400, problems);
+        x.TankId = tankId; var tank = Check(x);
         Put(_store.Set<TankLimits>().FirstOrDefault(l => l.TankId == tankId), x);
         _journal.Write(LogCategory.Operator, $"Izmenjene granice za alarme, rezervoar {tank.Name}.");
         return _store.Set<TankLimits>().First(l => l.TankId == tankId);

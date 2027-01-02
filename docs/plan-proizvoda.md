@@ -117,4 +117,4 @@ Rađeni su istovremeno i spojeni u jednu izmenu baze (`ProductRounds10To17`). Sv
 
 Predlozi i upozorenja iz svih krugova rade po pravilima, bez AI modela; model, ako postoji, samo čita i predlaže.
 
-Plan (krug 12) računa i zatvaranja po dozvolama za rad (krug 14) i odobrena mešanja (krug 15). Zna se da još nije povezano: odobrenje drugog lica (krug 16) obuhvata korisnike, uloge, podešavanja terminala, granice bilansa i bezbednost, a ne i granice rezervoara ni pravila za mešanje.
+Plan (krug 12) računa i zatvaranja po dozvolama za rad (krug 14) i odobrena mešanja (krug 15). Odobrenje drugog lica (krug 16) obuhvata i granice rezervoara (krug 11) i pravila mešanja (krug 15).

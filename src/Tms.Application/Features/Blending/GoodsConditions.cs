@@ -11,7 +11,7 @@ public class GoodsConditionService
     public GoodsConditionService(BlendKit kit) => _kit = kit;
 
     public List<GoodsProfile> Profiles() => _kit.Store.Set<GoodsProfile>().OrderBy(p => p.MaterialId).ToList();
-    public GoodsProfile Save(GoodsProfile p)
+    public string Check(GoodsProfile p)
     {
         var material = _kit.Store.Get<Material>(p.MaterialId);
         if (Profiles().Any(x => x.Id != p.Id && x.MaterialId == p.MaterialId)) throw TmsException.Conflict("Osobine za tu robu su već upisane.");
@@ -23,8 +23,9 @@ public class GoodsConditionService
         if (p.MaxFillPercent is <= 0 or > 100) throw new TmsException("Najveće zauzeće mora biti između 0 i 100 %.");
         if (p.PricePer1000 is < 0) throw new TmsException("Cena i količina ne mogu biti negativne.");
         if (p.DowngradeToMaterialId is { } lower) { if (lower == p.MaterialId) throw new TmsException("Roba se ne može spustiti u samu sebe."); _kit.Store.Get<Material>(lower); }
-        return _kit.Save(p, material.Name);
+        return material.Name;
     }
+    public GoodsProfile Save(GoodsProfile p) => _kit.Save(p, Check(p));
 
     public TankConditionReading Record(TankConditionReading r)
     {

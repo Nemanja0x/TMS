@@ -279,6 +279,44 @@ public class SitesTests
         approvals.Decide(secret.Id, true, null); Equal(Role(w, "Vođa smene").Id, w.Store.Get<User>(ana.Id).RoleId); As(w, admin); var old = Propose(w.Store.Get<User>(ana.Id), "Pregled"); ApprovalService.Expire(w.Store, w.Now.AddHours(3)); Equal(ApprovalStatus.Expired, old.Status);
     }
 
+    [Fact(DisplayName = "odobrenje: granice rezervoara i pravila mešanja čekaju drugog čoveka, neispravna izmena ne čeka, a zastarela ne prolazi")]
+    public void OdobrenjeGranicaIMesanja()
+    {
+        using var w = CompanyWorld(); var approvals = w.Get<ApprovalService>(); var book = w.Get<TankWatchBook>(); var quality = w.Get<BlendQualityService>(); var fit = w.Get<GoodsCompatibilityService>(); var goods = w.Get<GoodsConditionService>(); var kit = w.Get<BlendKit>();
+        var admin = w.Store.Get<User>(1); var marko = NewUser(w, "marko", "Administrator"); As(w, admin); var tank = w.Store.Set<Tank>().First(); var a = tank.MaterialId; var b = w.Store.Set<Material>().First(m => m.Id != a); var from = w.Store.Get<Material>(a);
+        ApprovalRequest Last() => w.Store.Set<ApprovalRequest>().OrderBy(r => r.Id).Last(); ApprovalRequest Held(Action run) { var ex = Throws<TmsException>(run); Contains(ApprovalService.PendingCode, ex.Details); return Last(); } void Approve(ApprovalRequest r) { As(w, marko); approvals.Decide(r.Id, true, null); As(w, admin); }
+        void Limits(TankLimits x) => approvals.Run("tank.limits", x, () => book.SaveLimits(x.TankId, x)); TankLimits High(decimal share) => new() { TankId = tank.Id, HighL = Math.Round(tank.CapacityL * share), Active = true };
+        Limits(High(0.8m)); Single(book.Limits()); w.Get<SecuritySettingsService>().Save(new() { Approvals = { "access", "tanks", "blending" } });
+
+        // Granice: staro i novo se vide, važe tek posle odobrenja, a uneta greška se javlja odmah.
+        var next = Audit.Copy(book.Limits()[0]); next.HighL = Math.Round(tank.CapacityL * 0.9m); var r = Held(() => Limits(next)); Equal("highL", Single(r.Changes).Field); Equal(Math.Round(tank.CapacityL * 0.8m), book.Limits()[0].HighL); Approve(r); Equal(next.HighL, book.Limits()[0].HighL);
+        var bad = Audit.Copy(book.Limits()[0]); bad.HighL = tank.CapacityL * 2; DoesNotContain(ApprovalService.PendingCode, Throws<TmsException>(() => Limits(bad)).Details); Equal(ApprovalStatus.Approved, Last().Status);
+        var watch = Audit.Copy(book.Settings()); watch.BlockCritical = !watch.BlockCritical; r = Held(() => approvals.Run("tank.settings", watch, () => book.SaveSettings(watch))); NotEqual(watch.BlockCritical, book.Settings().BlockCritical); Approve(r); Equal(watch.BlockCritical, book.Settings().BlockCritical);
+
+        // Mešanje: ko odobrava vidi naziv robe, a ne broj.
+        var formula = new BlendFormula { MaterialId = a, Parts = new() { new() { MaterialId = b.Id, MaxPercent = 7 } } }; r = Held(() => approvals.Run("blend.formula", formula, () => quality.Save(formula))); Empty(quality.Formulas()); Contains(r.Changes, c => c.New == from.Name); Contains(r.Changes, c => c.New?.Contains($"materialId={b.Name}") == true); Approve(r);
+        var saved = Single(quality.Formulas()); var wider = Audit.Copy(saved); wider.Parts[0].MaxPercent = 20; r = Held(() => approvals.Run("blend.formula", wider, () => quality.Save(wider)));
+        // U međuvremenu izmenjeno: predlog napravljen nad starim zapisom ne sme da ga pregazi.
+        saved.Version++; As(w, marko); Equal(409, Throws<TmsException>(() => approvals.Decide(r.Id, true, null)).StatusCode); Equal(7, quality.Formulas()[0].Parts[0].MaxPercent); approvals.Decide(r.Id, false, "zastarelo"); As(w, admin);
+        r = Held(() => approvals.Run("blend.formula.delete", new IdInput(saved.Id), () => kit.Delete<BlendFormula>(saved.Id))); Single(quality.Formulas()); Approve(r); Empty(quality.Formulas());
+        var rule = new CompatibilityRule { PreviousMaterialId = a, NextMaterialId = b.Id, Verdict = CompatibilityVerdict.Forbidden }; Approve(Held(() => approvals.Run("blend.fit", rule, () => fit.Save(rule)))); Single(fit.Rules()); Approve(Held(() => approvals.Run("blend.fit.delete", new IdInput(fit.Rules()[0].Id), () => { })));  Empty(fit.Rules());
+        var profile = new GoodsProfile { MaterialId = a, MaxFillPercent = 85 }; Approve(Held(() => approvals.Run("blend.goods", profile, () => goods.Save(profile)))); Equal(85, goods.Profiles().Single().MaxFillPercent); Approve(Held(() => approvals.Run("blend.goods.delete", new IdInput(goods.Profiles()[0].Id), () => { }))); Empty(goods.Profiles());
+        var property = new BlendPropertyRule { Property = "Sumpor", Kind = BlendRuleKind.Mass }; Approve(Held(() => approvals.Run("blend.rule", property, () => quality.Save(property)))); Approve(Held(() => approvals.Run("blend.rule.delete", new IdInput(quality.Rules().Single().Id), () => { }))); Empty(quality.Rules());
+        var settings = Audit.Copy(kit.Settings()); settings.SeparateApprover = true; Approve(Held(() => approvals.Run("blend.settings", settings, () => kit.Save(settings)))); True(kit.Settings().SeparateApprover);
+        All(w.Store.Set<ApprovalRequest>().ToList(), x => NotEqual(x.Title, MessageCatalog.Translate(x.Title, "en"))); All(ApprovalKinds.All, k => NotEqual(k.Title, MessageCatalog.Translate(k.Title, "en")));
+    }
+
+    [Fact(DisplayName = "odobrenje preko HTTP-a: granice i pravila mešanja vraćaju 409 i ostaju kakve su bile")]
+    public async Task OdobrenjeGranicaHttp()
+    {
+        using var s = new Service(); var admin = await s.SignedIn(); await s.NewUser(admin, "marko", "Administrator"); await s.Settings(admin, b => b["approvals"] = new[] { "access", "tanks", "blending" }); const string held = "APPROVAL_PENDING"; var rules = (await Read(await admin.GetAsync("/api/blending/rules"))).GetArrayLength();
+        var tank = (await Read(await admin.GetAsync("/api/tanks")))[0].GetProperty("id").GetInt32();
+        await Refused(HttpStatusCode.Conflict, await admin.PutAsJsonAsync($"/api/tank-watch/limits/{tank}", new { highL = 1000, active = true, version = (await Read(await admin.GetAsync("/api/tank-watch/limits"))).EnumerateArray().Where(l => l.GetProperty("tankId").GetInt32() == tank).Select(l => l.GetProperty("version").GetInt32()).FirstOrDefault() }), held);
+        var watch = (await Read(await admin.GetAsync("/api/tank-watch/settings"))).Deserialize<Dictionary<string, object>>()!; watch["sampleSeconds"] = 20; await Refused(HttpStatusCode.Conflict, await admin.PutAsJsonAsync("/api/tank-watch/settings", watch), held);
+        await Refused(HttpStatusCode.Conflict, await admin.PutAsJsonAsync("/api/blending/settings", new { separateApprover = true, version = (await Read(await admin.GetAsync("/api/blending/settings"))).GetProperty("version").GetInt32() }), held); await Refused(HttpStatusCode.Conflict, await admin.PostAsJsonAsync("/api/blending/rules", new { property = "Sumpor", kind = "Mass" }), held);
+        Equal(4, (await Read(await admin.GetAsync("/api/approvals"))).GetArrayLength()); Equal(rules, (await Read(await admin.GetAsync("/api/blending/rules"))).GetArrayLength());
+    }
+
     [Fact(DisplayName = "odobrenje preko HTTP-a: izmena uloge vraća 409 i čeka, pa je drugi administrator odobri")]
     public async Task OdobrenjeHttp()
     {

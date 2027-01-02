@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using Tms.Domain;
@@ -10,11 +11,12 @@ namespace Tms.Application;
 /// <summary>Vrste izmena za koje administrator može da traži odobrenje drugog lica.</summary>
 public static class ApprovalKinds
 {
-    public const string Access = "access", Terminal = "terminal", Limits = "limits", Security = "security";
+    public const string Access = "access", Terminal = "terminal", Limits = "limits", Tanks = "tanks", Blending = "blending", Security = "security";
     public static readonly IReadOnlyList<(string Key, string Title, string Permission)> All = new[]
     {
         (Access, "Korisnici, uloge i prava, povezivanje naloga firme i poništavanje druge potvrde", Permissions.UsersManage), (Terminal, "Podešavanja terminala", Permissions.MasterEdit),
-        (Limits, "Granice dozvoljene razlike u bilansu", Permissions.StockManage), (Security, "Bezbednosna podešavanja", SitesFeature.SecurityManage)
+        (Limits, "Granice dozvoljene razlike u bilansu", Permissions.StockManage),
+        (Tanks, "Granice i podešavanja nadzora rezervoara", TankWatchFeature.Manage), (Blending, "Pravila mešanja, spojivosti i osobina robe", BlendingFeature.Approve), (Security, "Bezbednosna podešavanja", SitesFeature.SecurityManage)
     };
 }
 public record IdInput(int Id);
@@ -29,7 +31,8 @@ public class ApprovalActions
 {
     public IReadOnlyList<ApprovalAction> All { get; }
     private readonly ITmsStore _store;
-    public ApprovalActions(ITmsStore store, UserService users, TerminalService terminal, BalanceService balance, SecuritySettingsService security, SecondFactorService factors, CompanySignInService company)
+    public ApprovalActions(ITmsStore store, UserService users, TerminalService terminal, BalanceService balance, SecuritySettingsService security, SecondFactorService factors, CompanySignInService company,
+        TankWatchBook tanks, BlendKit blending, BlendQualityService quality, GoodsCompatibilityService fit, GoodsConditionService goods)
     {
         _store = store;
         All = new[]
@@ -42,6 +45,17 @@ public class ApprovalActions
             On<TerminalSettings>("terminal", ApprovalKinds.Terminal, t => Settings("Podešavanja terminala", terminal.Current(), t), t => terminal.Save(t)),
             On<BalanceRule>("balance.rule", ApprovalKinds.Limits, r => r.Id == 0 ? new("Novo pravilo za dozvoljenu razliku", null, New(r)) : new("Pravilo za dozvoljenu razliku", r.Id, Audit.Diff(store.Get<BalanceRule>(r.Id), r)), r => balance.Save(r)),
             On<IdInput>("balance.rule.delete", ApprovalKinds.Limits, r => new("Brisanje pravila za dozvoljenu razliku", r.Id, New(store.Get<BalanceRule>(r.Id)).Select(c => new AuditChange { Field = c.Field, Old = c.New }).ToList()), r => balance.DeleteRule(r.Id)),
+            On<TankLimits>("tank.limits", ApprovalKinds.Tanks, x => { var tank = tanks.Check(x); return Replace($"Granice za alarme, rezervoar {tank.Name}", tanks.Limits().FirstOrDefault(l => l.TankId == tank.Id), x); }, x => tanks.SaveLimits(x.TankId, x)),
+            On<TankWatchSettings>("tank.settings", ApprovalKinds.Tanks, x => { tanks.Check(x); return Settings("Podešavanja nadzora rezervoara", tanks.Settings(), x); }, x => tanks.SaveSettings(x)),
+            On<BlendSettings>("blend.settings", ApprovalKinds.Blending, x => { blending.Check(x); return Settings("Podešavanja mešanja", blending.Settings(), x); }, x => blending.Save(x)),
+            On<BlendPropertyRule>("blend.rule", ApprovalKinds.Blending, x => Rule($"Pravilo za računanje svojstva {quality.Check(x)}", x), x => quality.Save(x)),
+            On<IdInput>("blend.rule.delete", ApprovalKinds.Blending, r => Gone($"Brisanje pravila za računanje svojstva {store.Get<BlendPropertyRule>(r.Id).Property}", store.Get<BlendPropertyRule>(r.Id)), r => blending.Delete<BlendPropertyRule>(r.Id)),
+            On<BlendFormula>("blend.formula", ApprovalKinds.Blending, x => Rule($"Dozvoljeni sastojci za robu {quality.Check(x)}", x), x => quality.Save(x)),
+            On<IdInput>("blend.formula.delete", ApprovalKinds.Blending, r => Gone($"Brisanje dozvoljenih sastojaka za robu {Goods(store.Get<BlendFormula>(r.Id).MaterialId)}", store.Get<BlendFormula>(r.Id)), r => blending.Delete<BlendFormula>(r.Id)),
+            On<CompatibilityRule>("blend.fit", ApprovalKinds.Blending, x => Rule($"Spojivost robe {fit.Check(x)}", x), x => fit.Save(x)),
+            On<IdInput>("blend.fit.delete", ApprovalKinds.Blending, r => { var x = store.Get<CompatibilityRule>(r.Id); return Gone($"Brisanje spojivosti robe {Goods(x.PreviousMaterialId)} -> {Goods(x.NextMaterialId)}", x); }, r => blending.Delete<CompatibilityRule>(r.Id)),
+            On<GoodsProfile>("blend.goods", ApprovalKinds.Blending, x => Rule($"Osobine i granice robe {goods.Check(x)}", x), x => goods.Save(x)),
+            On<IdInput>("blend.goods.delete", ApprovalKinds.Blending, r => Gone($"Brisanje osobina i granica robe {Goods(store.Get<GoodsProfile>(r.Id).MaterialId)}", store.Get<GoodsProfile>(r.Id)), r => blending.Delete<GoodsProfile>(r.Id)),
             On<SecuritySettings>("security", ApprovalKinds.Security, s => Settings("Bezbednosna podešavanja", security.Current(), s), s => security.Save(s))
         };
     }
@@ -49,6 +63,21 @@ public class ApprovalActions
     private static List<AuditChange> New(Entity e) => Audit.Describe(e).Select(d => new AuditChange { Field = d.Field, New = d.Value }).ToList();
     private ApprovalDraft Entity<T>(string title, string name, T e) where T : Entity => new(title.Replace("{0}", name), e.Id == 0 ? null : e.Id, e.Id == 0 ? New(e) : Audit.Diff(_store.Get<T>(e.Id), e));
     private static ApprovalDraft Settings<T>(string title, T old, T next) where T : Entity => new(title, old.Id, Audit.Diff(old, next));
+    private string Goods(int id) => _store.Find<Material>(id)?.Name ?? $"#{id}";
+    private ApprovalDraft Replace<T>(string title, T? old, T next) where T : Entity => new(title, old?.Id, Named(old is null ? New(next) : Audit.Diff(old, next)));
+    private ApprovalDraft Rule<T>(string title, T x) where T : Entity
+    {
+        if (x.Id == 0) return Replace(title, null, x);
+        var old = _store.Get<T>(x.Id); Concurrency.Check(old, x.Version); return Replace(title, old, x);
+    }
+    private ApprovalDraft Gone(string title, Entity e) => new(title, e.Id, Named(New(e).Select(c => new AuditChange { Field = c.Field, Old = c.New }).ToList()));
+    /// <summary>Ko odobrava vidi naziv robe i rezervoara, a ne njihov broj u bazi.</summary>
+    private List<AuditChange> Named(List<AuditChange> changes)
+    {
+        string? Show(string field, string? value) => value is null ? null : field.EndsWith("aterialId", StringComparison.Ordinal) && int.TryParse(value, out var id) ? Goods(id)
+            : field == "tankId" && int.TryParse(value, out var tank) ? _store.Find<Tank>(tank)?.Name ?? value : Regex.Replace(value, @"\bmaterialId=(\d+)", m => "materialId=" + Goods(int.Parse(m.Groups[1].Value)));
+        return changes.Select(c => new AuditChange { Field = c.Field, Old = Show(c.Field, c.Old), New = Show(c.Field, c.New) }).ToList();
+    }
     private ApprovalDraft Link(LinkInput r)
     {
         var x = _store.Get<CompanyIdentity>(r.IdentityId); string? Name(int? id) => _store.Find<User>(id)?.Username;

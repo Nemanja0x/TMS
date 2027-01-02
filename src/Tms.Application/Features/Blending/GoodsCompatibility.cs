@@ -80,15 +80,16 @@ public class GoodsCompatibilityService
     public GoodsCompatibilityService(BlendKit kit, StockService stock, ITankGauging gauging) { _kit = kit; _stock = stock; _gauging = gauging; }
 
     public List<CompatibilityRule> Rules() => _kit.Store.Set<CompatibilityRule>().OrderBy(r => r.Id).ToList();
-    public CompatibilityRule Save(CompatibilityRule r)
+    public string Check(CompatibilityRule r)
     {
         var from = _kit.Store.Get<Material>(r.PreviousMaterialId); var to = _kit.Store.Get<Material>(r.NextMaterialId);
         if (from.Id == to.Id) throw new TmsException("Ista roba posle iste robe je uvek dozvoljena; izaberite dve različite.");
         if (Rules().Any(x => x.Id != r.Id && x.PreviousMaterialId == r.PreviousMaterialId && x.NextMaterialId == r.NextMaterialId && x.Scope == r.Scope)) throw TmsException.Conflict("Za taj par robe pravilo već postoji.");
         r.Steps = r.Steps.Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
         if (r.Verdict == CompatibilityVerdict.AfterCleaning && r.Steps.Count == 0) throw new TmsException("Navedite bar jedan korak čišćenja.");
-        return _kit.Save(r, $"{from.Name} -> {to.Name}");
+        return $"{from.Name} -> {to.Name}";
     }
+    public CompatibilityRule Save(CompatibilityRule r) => _kit.Save(r, Check(r));
 
     /// <summary>Poslednje tri robe u rezervoaru, od najnovije, izvedene iz primljenih količina.</summary>
     public List<PastGoods> LastGoods(int tankId)

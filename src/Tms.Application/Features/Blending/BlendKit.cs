@@ -29,10 +29,14 @@ public class BlendKit
     public void Delete<T>(int id) where T : Entity { var e = Need<T>(id, "Zapis"); Audit.Deleted(e); Store.Remove(e); Journal.Write(LogCategory.Operator, $"Mešanje, obrisan zapis #{id}."); }
 
     public BlendSettings Settings() => Store.Set<BlendSettings>().OrderBy(s => s.Id).FirstOrDefault() ?? new BlendSettings();
-    public BlendSettings Save(BlendSettings s)
+    public void Check(BlendSettings s)
     {
         if (s.LineShareTolerance is < 0 || s.AdditiveTolerancePercent is < 0) throw new TmsException("Dozvoljeno odstupanje ne može biti negativno.");
-        s.Id = Settings().Id; return Save(s, "podešavanja");
+        if (Settings() is { Id: > 0 } old) Concurrency.Check(old, s.Version);
+    }
+    public BlendSettings Save(BlendSettings s)
+    {
+        Check(s); s.Id = Settings().Id; return Save(s, "podešavanja");
     }
     /// <summary>Kada terminal traži dva čoveka, onaj ko je napravio zapis ne može i da ga odobri.</summary>
     public void EnsureOther(string? author)

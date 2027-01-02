@@ -38,6 +38,12 @@ internal static class SitesMessagesEn
         ("Predlog ne može da se pročita, jer servis više nema ključ kojim je zaštićen. Odbijte ga i predložite izmenu ponovo.", "The proposal cannot be read because the service no longer has the key that protects it. Reject it and propose the change again."),
         ("Predložena izmena čeka odobrenje: {0}.", "A proposed change waits for approval: {0*}."), ("Odobrena izmena: {0}. Predložio: {1}.", "Change approved: {0*}. Proposed by: {1}."), ("Odbijena izmena: {0}. Razlog: {1}", "Change rejected: {0*}. Reason: {1}"), ("Povučena izmena: {0}.", "Change withdrawn: {0*}."),
         ("Uloga {0}", "Role {0}"), ("Brisanje uloge {0}", "Deleting role {0}"), ("Novi korisnik {0}", "New user {0}"), ("Korisnik {0#}", "User {0}"), ("Poništavanje druge potvrde korisniku {0}", "Resetting the second step of user {0}"), ("Povezivanje naloga firme {0}", "Linking company account {0}"),
+        ("Granice i podešavanja nadzora rezervoara", "Tank monitoring limits and settings"), ("Pravila mešanja, spojivosti i osobina robe", "Rules for blending, compatibility and product properties"),
+        ("Granice za alarme, rezervoar {0}", "Alarm limits, tank {0}"), ("Podešavanja nadzora rezervoara", "Tank monitoring settings"), ("Podešavanja mešanja", "Blending settings"),
+        ("Pravilo za računanje svojstva {0}", "Rule for calculating property {0}"), ("Brisanje pravila za računanje svojstva {0}", "Deleting the rule for calculating property {0}"),
+        ("Dozvoljeni sastojci za robu {0}", "Allowed components for {0}"), ("Brisanje dozvoljenih sastojaka za robu {0}", "Deleting the allowed components for {0}"),
+        ("Spojivost robe {0} -> {1}", "Compatibility {0} -> {1}"), ("Brisanje spojivosti robe {0} -> {1}", "Deleting compatibility {0} -> {1}"),
+        ("Osobine i granice robe {0}", "Properties and limits of {0}"), ("Brisanje osobina i granica robe {0}", "Deleting properties and limits of {0}"),
         ("Novo pravilo za dozvoljenu razliku", "New rule for the allowed difference"), ("Pravilo za dozvoljenu razliku", "Rule for the allowed difference"), ("Brisanje pravila za dozvoljenu razliku", "Deleting a rule for the allowed difference"),
 
         // ---------- Bezbednosna podešavanja ----------

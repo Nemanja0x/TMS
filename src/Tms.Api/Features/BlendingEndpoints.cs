@@ -32,7 +32,7 @@ public static class BlendingEndpoints
             return Results.Json(node, json);
         });
         x.MapGet("/settings", (BlendKit k) => k.Settings());
-        x.MapPut("/settings", (BlendSettings r, BlendKit k) => { if (k.Settings().Id > 0) Concurrency.Require(r.Version); return k.Save(r); }).Need(approve);
+        x.MapPut("/settings", (BlendSettings r, BlendKit k, ApprovalService approvals) => { if (k.Settings().Id > 0) Concurrency.Require(r.Version); return approvals.Run("blend.settings", r, () => k.Save(r)); }).Need(approve);
 
         // Nalozi
         var o = x.MapGroup("/orders");
@@ -54,9 +54,9 @@ public static class BlendingEndpoints
         x.MapPost("/optimize", (OptimizeInput r, BlendAdvisor a) => a.Optimize(r)).Need(manage);
         x.MapGet("/ideas", (BlendAdvisor a) => a.Ideas());
         x.MapGet("/rules", (BlendQualityService s) => s.Rules());
-        Crud<BlendPropertyRule>(x.MapGroup("/rules"), (sp, e) => sp.GetRequiredService<BlendQualityService>().Save(e), approve);
+        Crud<BlendPropertyRule>(x.MapGroup("/rules"), (sp, e) => sp.GetRequiredService<BlendQualityService>().Save(e), approve, "blend.rule");
         x.MapGet("/formulas", (BlendQualityService s) => s.Formulas());
-        Crud<BlendFormula>(x.MapGroup("/formulas"), (sp, e) => sp.GetRequiredService<BlendQualityService>().Save(e), approve);
+        Crud<BlendFormula>(x.MapGroup("/formulas"), (sp, e) => sp.GetRequiredService<BlendQualityService>().Save(e), approve, "blend.formula");
 
         // Promena kvaliteta
         var c = x.MapGroup("/conversions");
@@ -68,7 +68,7 @@ public static class BlendingEndpoints
 
         // Spojivost, promena robe i prethodni teret
         x.MapGet("/compatibility", (GoodsCompatibilityService s) => s.Rules());
-        Crud<CompatibilityRule>(x.MapGroup("/compatibility"), (sp, e) => sp.GetRequiredService<GoodsCompatibilityService>().Save(e), approve);
+        Crud<CompatibilityRule>(x.MapGroup("/compatibility"), (sp, e) => sp.GetRequiredService<GoodsCompatibilityService>().Save(e), approve, "blend.fit");
         var h = x.MapGroup("/changeovers");
         h.MapGet("", (GoodsCompatibilityService s) => s.Changeovers());
         h.MapGet("/last-goods/{tankId:int}", (int tankId, GoodsCompatibilityService s) => s.LastGoods(tankId));
@@ -82,7 +82,7 @@ public static class BlendingEndpoints
 
         // Osobine i stanje
         x.MapGet("/profiles", (GoodsConditionService s) => s.Profiles());
-        Crud<GoodsProfile>(x.MapGroup("/profiles"), (sp, e) => sp.GetRequiredService<GoodsConditionService>().Save(e), approve);
+        Crud<GoodsProfile>(x.MapGroup("/profiles"), (sp, e) => sp.GetRequiredService<GoodsConditionService>().Save(e), approve, "blend.goods");
         x.MapGet("/conditions", (GoodsConditionService s) => s.Overview());
         x.MapPost("/conditions", (TankConditionReading r, GoodsConditionService s) => s.Record(r)).Need(manage);
 
@@ -99,10 +99,12 @@ public static class BlendingEndpoints
         x.MapGet("/vapour/report", (DateOnly from, DateOnly to, VapourService s) => s.Report(from, to));
     }
 
-    private static void Crud<T>(RouteGroupBuilder g, Func<IServiceProvider, T, T> save, string permission) where T : Entity
+    /// <param name="held">Vrsta izmene koja može da čeka odobrenje drugog lica; bez nje se izmena čuva odmah.</param>
+    private static void Crud<T>(RouteGroupBuilder g, Func<IServiceProvider, T, T> save, string permission, string? held = null) where T : Entity
     {
-        g.MapPost("", (T e, HttpContext ctx) => { e.Id = 0; return save(ctx.RequestServices, e); }).Need(permission);
-        g.MapPut("/{id:int}", (int id, T e, HttpContext ctx) => { e.Id = id; Concurrency.Require(e.Version); return save(ctx.RequestServices, e); }).Need(permission);
-        g.MapDelete("/{id:int}", (int id, BlendKit k) => { k.Delete<T>(id); return Results.NoContent(); }).Need(permission);
+        T Put(HttpContext ctx, T e) => held is null ? save(ctx.RequestServices, e) : ctx.RequestServices.GetRequiredService<ApprovalService>().Run(held, e, () => save(ctx.RequestServices, e));
+        g.MapPost("", (T e, HttpContext ctx) => { e.Id = 0; return Put(ctx, e); }).Need(permission);
+        g.MapPut("/{id:int}", (int id, T e, HttpContext ctx) => { e.Id = id; Concurrency.Require(e.Version); return Put(ctx, e); }).Need(permission);
+        g.MapDelete("/{id:int}", (int id, BlendKit k, ApprovalService approvals) => { if (held is null) k.Delete<T>(id); else approvals.Run(held + ".delete", new IdInput(id), () => k.Delete<T>(id)); return Results.NoContent(); }).Need(permission);
     }
 }

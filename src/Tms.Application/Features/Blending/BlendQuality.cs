@@ -17,7 +17,8 @@ public class BlendQualityService
     public BlendQualityService(BlendKit kit) => _kit = kit;
 
     public List<BlendPropertyRule> Rules() => _kit.Store.Set<BlendPropertyRule>().OrderBy(r => r.Property).ToList();
-    public BlendPropertyRule Save(BlendPropertyRule r)
+    /// <summary>Provera bez čuvanja; vraća naziv pravila. Koristi je i predlog koji čeka odobrenje, da neispravna izmena ne bi čekala.</summary>
+    public string Check(BlendPropertyRule r)
     {
         Guard.Required(r.Property, "Svojstvo"); r.Property = r.Property.Trim();
         if (Rules().Any(x => x.Id != r.Id && Same(x.Property, r.Property))) throw TmsException.Conflict("Za to svojstvo pravilo već postoji.");
@@ -25,19 +26,21 @@ public class BlendQualityService
         else if (!BlendMath.Monotone(r.Points)) throw new TmsException("Tabela indeksa mora imati bar dva reda, sa različitim vrednostima i indeksom koji stalno raste ili stalno opada.");
         else Guard.Required(r.Source, "Odakle je tabela");
         r.Points = r.Points.OrderBy(p => p.Value).ToList();
-        return _kit.Save(r, r.Property);
+        return r.Property;
     }
+    public BlendPropertyRule Save(BlendPropertyRule r) => _kit.Save(r, Check(r));
 
     public List<BlendFormula> Formulas() => _kit.Store.Set<BlendFormula>().OrderBy(r => r.Id).ToList();
-    public BlendFormula Save(BlendFormula f)
+    public string Check(BlendFormula f)
     {
         var material = _kit.Store.Get<Material>(f.MaterialId); foreach (var p in f.Parts) _kit.Store.Get<Material>(p.MaterialId);
         if (f.Parts.Count == 0) throw new TmsException("Navedite bar jednu robu koja sme da uđe u mešavinu.");
         if (f.Parts.GroupBy(p => p.MaterialId).Any(g => g.Count() > 1)) throw new TmsException("Ista roba je navedena više puta.");
         if (f.Parts.Any(p => p.MinPercent is < 0 or > 100 || p.MaxPercent is < 0 or > 100 || p.MinPercent > p.MaxPercent)) throw new TmsException("Udeo mora biti između 0 i 100 %, a najmanji ne sme biti veći od najvećeg.");
         if (Formulas().Any(x => x.Id != f.Id && x.MaterialId == f.MaterialId)) throw TmsException.Conflict("Za tu robu je već upisano šta sme da se meša.");
-        return _kit.Save(f, material.Name);
+        return material.Name;
     }
+    public BlendFormula Save(BlendFormula f) => _kit.Save(f, Check(f));
 
     public static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     public (BlendRuleKind Kind, List<BlendIndexPoint> Points, bool Entered) RuleFor(string property)
