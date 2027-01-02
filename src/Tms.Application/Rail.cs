@@ -195,7 +195,7 @@ public class RailService
             _quality.EnsureReleased(tank);
             _ownership.EnsureInTank(s, seg, tank, c);
             if (_store.Set<MeterAuthorization>().Any(a => a.Open && a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id)) throw TmsException.Conflict($"U rezervoar {tank.Name} je u toku prijem; istovremena otprema nije dozvoljena.");
-            BulkService.EnsureNoReceipt(_store, tank);
+            BulkService.EnsureNoReceipt(_store, tank); TankGuard.EnsureAllowed(_store, tank);
             shares.Add(new TankShare(tank.Id, c.IsAdditive ? c.DosageMlPerM3 / 1_000_000m : c.Percent / 100m));
         }
         var preset = seg.OrderedQuantity - seg.LoadedQuantity;
@@ -225,7 +225,7 @@ public class RailService
         if (notWeighed.Count > 0) throw new TmsException("Bruto vaganje prethodi istovaru.", 409, notWeighed.Select(r => $"Vagon {r} nije izvagan."));
         var tank = _store.Find<Tank>(control.TankId) ?? throw new TmsException("Prijemni rezervoar je obavezan.");
         if (tank.MaterialId != control.MaterialId) throw TmsException.Conflict($"Rezervoar {tank.Name} sadrži {_dir.Name<Material>(tank.MaterialId)}; prijem robe {_dir.Name<Material>(control.MaterialId)} nije dozvoljen (mešanje robe).");
-        if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu.");
+        if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu."); TankGuard.EnsureAllowed(_store, tank);
         var arm = _store.Get<Arm>(armId);
         if (_store.Get<Bay>(arm.BayId).Kind != BayKind.RailUnloading) throw new TmsException($"{arm.Name} nije merna grupa za istovar vagona.");
         if (arm.MaterialId is not null && arm.MaterialId != control.MaterialId) throw TmsException.Conflict($"Merna grupa {arm.Name} nije predviđena za ovu robu.");
