@@ -85,6 +85,7 @@ public class TransferService
         if (t.Status != TransferStatus.Created) throw TmsException.Conflict($"Transfer je u statusu {t.Status}.");
         EnsureTanksFree(t, overrideReason);
         var source = _store.Get<Tank>(t.SourceTankId); var destination = _store.Get<Tank>(t.DestinationTankId); TankGuard.EnsureAllowed(_store, destination);
+        ClosureService.EnsureNoPermit(_store, source, destination);
         t.SourceStart = M(await _history.MeasureAsync(source, $"Početne mere, transfer {t.Number} (izvor)", ct)); t.DestinationStart = M(await _history.MeasureAsync(destination, $"Početne mere, transfer {t.Number} (odredište)", ct));
         t.Status = TransferStatus.InProgress; t.StartedUtc = _journal.Now; t.Operator = _journal.Operator;
         _journal.Write(LogCategory.Workflow, $"Transfer {t.Number} pokrenut: preuzeta početna merenja rezervoara {source.Name} i {destination.Name}.");

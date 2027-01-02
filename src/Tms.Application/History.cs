@@ -51,6 +51,7 @@ public class Audit
     public static string Label(Entity e) => e switch
     {
         Company c => c.Name, Material m => m.Name, Product p => p.Name, Person p => p.FullName, TransportUnit u => u.RegistrationNumber, Consist c => c.Name,
+        MaintenanceAsset a => a.Name, MaintenancePlan p => p.Name, WorkOrder o => o.Number, SparePart p => p.Name, WorkPermitType t => t.Name, WorkPermit p => p.Number,
         Tank t => t.Name, Bay b => b.Name, Arm a => a.Name, Order o => o.ExternalId ?? $"#{o.Id}", Shipment s => s.Number, Sublot s => s.Number,
         User u => u.Username, Role r => r.Name, QueueSettings => "red čekanja", TankTransfer t => t.Number, QualitySpec q => q.Name, QualityTest q => q.Number, Attachment a => a.FileName, SlotSchedule x => x.Name, Appointment a => a.Number, TerminalSettings t => t.Name,
         CredentialType t => t.Name, Credential x => x.Number ?? $"#{x.Id}", TruckCheck x => x.Name, ExciseDocument x => x.Number, ExciseRate x => x.FiscalCode, BioLot x => x.Number, BioClaim x => x.Number,
