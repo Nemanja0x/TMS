@@ -12,6 +12,8 @@ public record DeliveryNoteRow(int Id, string Number, TransactionDirection Direct
 public record DeliveryNoteMeasured(int Line, decimal QuantityL15);
 public record DeliveryNoteView(DeliveryNote Note, string? Shipment, List<DeliveryGap> Gaps, DeliveryDeadline? Deadline, bool Late, DeliveryExplanation? Explanation, string? Waiting, List<DeliveryNoteMeasured> Measured, List<string> Actions, List<string> Remarks);
 public record DeliveryNoteState(bool Simulated, string? Problem, string? ReadError, DateTime? ReadUtc, DeliveryNoteSettings Settings);
+/// <param name="Used">Roba je na nekoj otpremnici koja još nije poslata.</param>
+public record DeliveryHazardView(DeliveryHazard Hazard, string Name, string? Code, bool Used);
 public record DeliveryPartyView(int Id, int Version, int? CompanyId, DeliveryPartyData Data, bool Used);
 /// <summary>Posao za pozadinu: pošalji poruku ili proveri njen ishod.</summary>
 public record DeliveryJob(int Id, string RequestId, string Xml, bool Submitted, bool Retry, DateOnly FirstDay, DateOnly Today);
@@ -73,6 +75,33 @@ public class DeliveryNoteService
         }
         _journal.Write(LogCategory.Operator, $"Sačuvani su podaci za otpremnice: {saved.Data.Name}."); return saved;
     }
+
+    // ----- Opasna roba -----
+    private DeliveryHazard? Hazard(int? productId, int? materialId) => productId is not null ? _store.Set<DeliveryHazard>().FirstOrDefault(h => h.ProductId == productId) : materialId is null ? null : _store.Set<DeliveryHazard>().FirstOrDefault(h => h.ProductId == null && h.MaterialId == materialId);
+    private List<DeliveryNote> Unsent() => _store.Set<DeliveryNote>().Where(n => n.Direction == TransactionDirection.Dispatch && (n.Status == DeliveryNoteStatus.Draft || n.Status == DeliveryNoteStatus.Error || n.Status == DeliveryNoteStatus.Paper)).ToList();
+    /// <summary>Roba koja može na otpremnicu, prvo ona za koju nije rečeno da li je opasna ili podaci nisu potvrđeni.</summary>
+    public List<DeliveryHazardView> Hazards()
+    {
+        var used = Unsent().SelectMany(n => n.Lines).Select(l => (l.ProductId, MaterialId: l.ProductId is null ? l.MaterialId : null)).ToHashSet(); var saved = _store.Set<DeliveryHazard>().ToList();
+        var goods = _store.Set<Product>().Where(p => p.State == MasterState.Valid).Select(p => p.Id).ToList().Select(id => (ProductId: (int?)id, MaterialId: (int?)null)).Concat(saved.Select(h => (h.ProductId, h.MaterialId))).Concat(used).Distinct().Where(k => k.ProductId is not null || k.MaterialId is not null);
+        return goods.Select(k =>
+        {
+            var p = _store.Find<Product>(k.ProductId); return new DeliveryHazardView(saved.FirstOrDefault(h => h.ProductId == k.ProductId && h.MaterialId == k.MaterialId) ?? new DeliveryHazard { ProductId = k.ProductId, MaterialId = k.MaterialId }, p?.Name ?? _dir.Name<Material>(k.MaterialId), p?.Code, used.Contains(k));
+        }).OrderBy(v => v.Hazard.Data is { Hazardous: not null, Confirmed: true } ? 1 : 0).ThenBy(v => v.Used ? 0 : 1).ThenBy(v => v.Name, StringComparer.Ordinal).ToList();
+    }
+    /// <summary>Čuva šta je terminal upisao i potvrdio, i to prenosi u otpremnice koje još nisu poslate. Poslate ostaju kakve su bile.</summary>
+    public DeliveryHazard Save(DeliveryHazard input)
+    {
+        if (input.ProductId is { } product) { _store.Get<Product>(product); input.MaterialId = null; } else if (input.MaterialId is { } material) _store.Get<Material>(material); else throw new TmsException("Izaberite robu.");
+        var d = input.Data; d.UnNumber = Clean(d.UnNumber, 20)?.Replace(" ", "").ToUpperInvariant(); if (d.UnNumber?.StartsWith("UN", StringComparison.Ordinal) == true) d.UnNumber = Clean(d.UnNumber[2..]); d.ShippingName = Clean(d.ShippingName); d.HazardClass = Clean(d.HazardClass, 20); d.PackingGroup = Clean(d.PackingGroup, 5); d.TunnelCode = Clean(d.TunnelCode, 20); d.HazardNumber = Clean(d.HazardNumber, 20);
+        if (d.UnNumber is not null && !Regex.IsMatch(d.UnNumber, "^[0-9]{4}$")) throw new TmsException("UN broj ima 4 cifre."); if (d.PackingGroup is not (null or "I" or "II" or "III" or "-")) throw new TmsException("Ambalažna grupa je I, II, III ili crta.");
+        if (d.Hazardous is null && d.Confirmed) throw new TmsException("Pre potvrde izaberite da li je roba opasna."); if (d.Hazardous is not true) { d.UnNumber = d.ShippingName = d.HazardClass = d.PackingGroup = d.TunnelCode = d.HazardNumber = null; }
+        var old = Hazard(input.ProductId, input.MaterialId); DeliveryHazard saved; var at = d.Confirmed ? Now : (DateTime?)null; var by = d.Confirmed ? _journal.Operator : null;
+        if (old is null) { saved = _store.Add(new DeliveryHazard { ProductId = input.ProductId, MaterialId = input.MaterialId, Data = d.Copy(), Source = Clean(input.Source, 500), ConfirmedUtc = at, ConfirmedBy = by }); _audit.Created(saved); }
+        else { Concurrency.Check(old, input.Version); var before = Audit.Copy(old); old.Data = d.Copy(); old.Source = Clean(input.Source, 500); old.Example = false; old.ConfirmedUtc = at; old.ConfirmedBy = by; saved = old; _audit.Updated(before, old); }
+        foreach (var l in Unsent().SelectMany(n => n.Lines).Where(l => input.ProductId is not null ? l.ProductId == input.ProductId : l.ProductId is null && l.MaterialId == input.MaterialId)) l.Hazard = saved.Data.Copy();
+        _journal.Write(LogCategory.Operator, $"Sačuvani su podaci o opasnoj robi: {(input.ProductId is not null ? _dir.Name<Product>(input.ProductId) : _dir.Name<Material>(input.MaterialId))}."); return saved;
+    }
     private static void Fill(DeliveryPlace p, DeliveryPartyData d) { if (!string.IsNullOrWhiteSpace(p.Street) && !string.IsNullOrWhiteSpace(p.City)) return; p.Street = d.Street; p.City = d.City; p.PostalCode = d.PostalCode; p.Country = d.Country; }
 
     // ----- Nastanak -----
@@ -103,7 +132,7 @@ public class DeliveryNoteService
             foreach (var p in g.GroupBy(x => (x.X.ProductId, x.X.MaterialId)))
             {
                 var product = _store.Find<Product>(p.Key.ProductId); var material = _store.Find<Material>(p.Key.MaterialId); var volume = p.Sum(x => x.X.LoadedQuantity); var mass = p.Sum(x => x.X.LoadedMassKg);
-                n.Lines.Add(new DeliveryNoteLine { Number = n.Lines.Count + 1, ProductId = p.Key.ProductId, MaterialId = p.Key.MaterialId, Name = product?.Name ?? material?.Name ?? "", Code = Clean(product?.Code) ?? p.Key.ProductId?.ToString(), Quantity = volume, MassKg = mass, Density15 = mass > 0 && volume > 0 ? Math.Round(mass / volume * 1000, 1) : product?.Density15 is > 0 ? product.Density15 : material?.Density15 });
+                n.Lines.Add(new DeliveryNoteLine { Number = n.Lines.Count + 1, ProductId = p.Key.ProductId, MaterialId = p.Key.MaterialId, Name = product?.Name ?? material?.Name ?? "", Code = Clean(product?.Code) ?? p.Key.ProductId?.ToString(), Quantity = volume, MassKg = mass, Density15 = mass > 0 && volume > 0 ? Math.Round(mass / volume * 1000, 1) : product?.Density15 is > 0 ? product.Density15 : material?.Density15, Hazard = Hazard(p.Key.ProductId, p.Key.MaterialId)?.Data.Copy() });
             }
             _store.Add(n); Step(n, "Nacrt je nastao iz utovara."); made.Add(n);
         }
@@ -162,6 +191,7 @@ public class DeliveryNoteService
             if (Editable(n) && _store.Set<DeliveryNote>().Count(x => x.ShipmentId == s.Id && x.Status != DeliveryNoteStatus.Cancelled) == 1 && Loaded(s, n) is { } loaded && loaded != n.Lines.Sum(l => l.Quantity)) remarks.Add($"Količina na otpremnici se razlikuje od utovarene ({loaded:0} L15).");
         }
         if (n.Mode == TransportMode.Rail && DeliveryNoteRules.CanSend(n)) remarks.Add("Uputstvo portala opisuje samo drumski prevoz. Otpremnicu za vagone unesite na portalu, pa ovde upišite njenu oznaku.");
+        if (n.Outgoing && DeliveryNoteRules.CanSend(n)) foreach (var l in n.Lines.Where(l => l.Hazard?.Hazardous is null)) remarks.Add($"Za robu {l.Name} nije rečeno da li je opasna za prevoz. Ako jeste, otpremnica bi otišla bez tog podatka.");
         return new(n, s?.Number, DeliveryNoteRules.CanSend(n) ? DeliveryNoteRules.Gaps(n) : new(), due, due is not null && due.DueOn < Day(Now), DeliveryNoteRules.Explain(n), wait is null ? null : WaitingText(wait), Measured(n), actions, remarks);
         static bool Editable(DeliveryNote n) => DeliveryNoteRules.Editable(n);
     }
@@ -341,9 +371,9 @@ public class DeliveryNoteService
         var r = DeliveryNoteXml.ReadNote(xml); var partner = r.Sender.TaxId is { } tax ? _store.Set<DeliveryParty>().ToList().FirstOrDefault(p => p.Data.TaxId == tax)?.CompanyId : null;
         // Otpremnicu koju je neko već upisao ručno veza samo dopunjava, da ne postane dvostruka.
         var known = _store.Set<DeliveryNote>().Where(n => n.Direction == TransactionDirection.Receipt && n.Number == r.Number && n.OfficialId == null && n.Status != DeliveryNoteStatus.Cancelled).ToList().FirstOrDefault(n => partner is null || n.PartnerId == partner);
-        if (known is not null) { known.OfficialId = e.NoteId; known.Sender = r.Sender; known.IssuedOn = r.IssuedOn; known.Simulated = _gateway.Simulated; Step(known, "Otpremnica je stigla i sa portala.", e.Id); return; }
+        if (known is not null) { known.OfficialId = e.NoteId; known.Sender = r.Sender; known.IssuedOn = r.IssuedOn; known.HazardText = r.Hazard; known.Simulated = _gateway.Simulated; Step(known, "Otpremnica je stigla i sa portala.", e.Id); return; }
         var note = _store.Add(new DeliveryNote { Number = r.Number, Direction = TransactionDirection.Receipt, Mode = TransportMode.Truck, PartnerId = partner, Status = DeliveryNoteStatus.Sent, Sender = r.Sender, Receiver = r.Receiver, Carrier = r.Carrier, From = r.From, To = r.To, Transport = r.Transport, Vehicle = Clean(r.Vehicle), DriverFirstName = r.DriverFirstName, DriverLastName = r.DriverLastName, OrderReference = r.OrderReference, Remark = r.Note,
-            Lines = r.Lines, CreatedUtc = Now, IssuedOn = r.IssuedOn, PlannedStartUtc = r.StartUtc, PlannedEndUtc = r.EndUtc, SentUtc = e.AtUtc, OfficialId = e.NoteId, Simulated = _gateway.Simulated }); Step(note, "Otpremnica je stigla sa portala.", e.Id);
+            Lines = r.Lines, HazardText = r.Hazard, CreatedUtc = Now, IssuedOn = r.IssuedOn, PlannedStartUtc = r.StartUtc, PlannedEndUtc = r.EndUtc, SentUtc = e.AtUtc, OfficialId = e.NoteId, Simulated = _gateway.Simulated }); Step(note, "Otpremnica je stigla sa portala.", e.Id);
     }
 
     /// <summary>Otpremnice sa portala čiji spoljni prikaz još nije sačuvan uz nalog.</summary>
@@ -390,6 +420,8 @@ public class DeliveryNoteService
             var gaps = DeliveryNoteRules.Gaps(n).Count; var level = settings.ExitWaits ? AttentionLevel.Now : AttentionLevel.Today;
             yield return gaps > 0 ? new(level, "delivery-incomplete", $"Otpremnica {n.Number} nije poslata: nedostaje podataka: {gaps}.", "Otvorite otpremnicu i dopunite označena polja.", To(n)) : new(level, "delivery-unsent", $"Otpremnica {n.Number} je potpuna, a nije poslata.", "Pošaljite je pre nego što vozilo krene.", To(n));
         }
+        var fresh = now.AddDays(-7); var unknown = _store.Set<DeliveryNote>().Where(n => n.Direction == TransactionDirection.Dispatch && n.Status != DeliveryNoteStatus.Cancelled && n.CreatedUtc >= fresh).ToList().SelectMany(n => n.Lines).Where(l => l.Hazard?.Hazardous is null && Hazard(l.ProductId, l.MaterialId)?.Data.Hazardous is null).Select(l => l.Name).Distinct().Order(StringComparer.Ordinal).ToList();
+        if (unknown.Count > 0) yield return new(AttentionLevel.Today, "delivery-hazard", $"Nije rečeno da li je roba opasna za prevoz: {string.Join(", ", unknown)}.", "Otvorite karticu „Opasna roba“, upišite podatke i potvrdite ih.", "/e-otpremnice?deo=opasna");
         foreach (var (n, d) in Deadlines(settings))
         {
             if (d.DueOn < today) yield return new(AttentionLevel.Now, "delivery-late", $"Otpremnica {n.Number}: {d.Text}. Rok je prošao {d.DueOn:yyyy-MM-dd}.", "Uradite to odmah i proverite stanje na portalu.", To(n));

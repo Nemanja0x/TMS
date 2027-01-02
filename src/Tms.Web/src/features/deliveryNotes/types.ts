@@ -4,7 +4,10 @@ export type Direction = 'Dispatch' | 'Receipt'
 export type Transport = 'Own' | 'Carrier' | 'ReceiverTransport' | 'PersonalPickup' | 'PersonalDelivery'
 export type PartyData = { name: string; taxId: string | null; registrationNumber: string | null; publicSectorId: string | null; street: string | null; city: string | null; postalCode: string | null; country: string; phone: string | null; email: string | null }
 export type Place = { street: string | null; city: string | null; postalCode: string | null; country: string; note: string | null }
-export type NoteLine = { number: number; productId: number | null; materialId: number | null; name: string; code: string | null; quantity: number; massKg: number; density15: number | null; excise: boolean; received: number | null; rejected: number | null; remark: string | null }
+export type HazardData = { hazardous: boolean | null; unNumber: string | null; shippingName: string | null; hazardClass: string | null; packingGroup: string | null; tunnelCode: string | null; hazardNumber: string | null; confirmed: boolean }
+export type Hazard = { id: number; version: number; productId: number | null; materialId: number | null; data: HazardData; source: string | null; example: boolean; confirmedBy: string | null; confirmedUtc: string | null }
+export type HazardView = { hazard: Hazard; name: string; code: string | null; used: boolean }
+export type NoteLine = { number: number; productId: number | null; materialId: number | null; name: string; code: string | null; quantity: number; massKg: number; density15: number | null; excise: boolean; hazard: HazardData | null; received: number | null; rejected: number | null; remark: string | null }
 export type Step = { atUtc: string; by: string | null; status: NoteStatus; text: string }
 export type Note = {
   id: number
@@ -27,6 +30,7 @@ export type Note = {
   orderReference: string | null
   remark: string | null
   lines: NoteLine[]
+  hazardText: string | null
   createdUtc: string
   plannedStartUtc: string | null
   plannedEndUtc: string | null

@@ -18,11 +18,12 @@ import { dt, fmt } from '../../lib/format'
 import { useLookups } from '../../lib/lookups'
 import { useRun } from '../../lib/useRun'
 import { Emcs } from './Emcs'
+import { Hazards } from './Hazards'
 import { Parties } from './Parties'
 import type { NoteRow, NoteSettings, NoteState, NoteView } from './types'
 import { noteWord } from './words'
 
-type Tab = 'izlazne' | 'ulazne' | 'emcs' | 'firme' | 'podesavanja'
+type Tab = 'izlazne' | 'ulazne' | 'emcs' | 'opasna' | 'firme' | 'podesavanja'
 
 /** Da li je veza sa portalom prava, izmišljena ili je nema. */
 export function PortalLine({ state }: { state: NoteState | undefined }) {
@@ -40,10 +41,10 @@ export function DeliveryNotesPage() {
     <>
       <PageHeader
         title={t('e-Otpremnice')}
-        middle={<TabBar<Tab> tabs={[['izlazne', t('Izlazne')], ['ulazne', t('Ulazne')], ['emcs', t('EMCS')], ['firme', t('Podaci firmi')], ['podesavanja', t('Podešavanja')]]} value={tab} onChange={(value) => setParams({ deo: value })} />}
+        middle={<TabBar<Tab> tabs={[['izlazne', t('Izlazne')], ['ulazne', t('Ulazne')], ['emcs', t('EMCS')], ['opasna', t('Opasna roba')], ['firme', t('Podaci firmi')], ['podesavanja', t('Podešavanja')]]} value={tab} onChange={(value) => setParams({ deo: value })} />}
       />
       {tab !== 'emcs' && <PortalLine state={state.data} />}
-      {tab === 'emcs' ? <Emcs /> : tab === 'firme' ? <Parties /> : tab === 'podesavanja' ? state.data ? <Settings settings={state.data.settings} /> : <PageState queries={[state]} /> : <Notes key={tab} incoming={tab === 'ulazne'} />}
+      {tab === 'emcs' ? <Emcs /> : tab === 'opasna' ? <Hazards /> : tab === 'firme' ? <Parties /> : tab === 'podesavanja' ? state.data ? <Settings settings={state.data.settings} /> : <PageState queries={[state]} /> : <Notes key={tab} incoming={tab === 'ulazne'} />}
     </>
   )
 }

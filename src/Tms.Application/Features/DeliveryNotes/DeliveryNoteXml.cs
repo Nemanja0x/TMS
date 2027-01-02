@@ -6,7 +6,7 @@ using Tms.Domain;
 namespace Tms.Application;
 
 /// <summary>Otpremnica pročitana iz XML-a sa portala.</summary>
-public record DeliveryNoteRead(string Number, DateOnly IssuedOn, DeliveryPartyData Sender, DeliveryPartyData Receiver, DeliveryPartyData? Carrier, DeliveryPlace From, DeliveryPlace To, DeliveryTransport Transport, string? Vehicle, string? DriverFirstName, string? DriverLastName, string? OrderReference, string? Note, DateTime? StartUtc, DateTime? EndUtc, List<DeliveryNoteLine> Lines);
+public record DeliveryNoteRead(string Number, DateOnly IssuedOn, DeliveryPartyData Sender, DeliveryPartyData Receiver, DeliveryPartyData? Carrier, DeliveryPlace From, DeliveryPlace To, DeliveryTransport Transport, string? Vehicle, string? DriverFirstName, string? DriverLastName, string? OrderReference, string? Note, DateTime? StartUtc, DateTime? EndUtc, List<DeliveryNoteLine> Lines, string? Hazard);
 public record DeliveryReceiptRead(string Number, string DespatchNumber, string? Note, DateOnly IssuedOn, List<DeliveryNoteLine> Lines);
 
 /// <summary>
@@ -39,6 +39,25 @@ public static class DeliveryNoteXml
         A(name, B("StreetName", street), B("CityName", city), B("PostalZone", zone), Some("AddressLine", B("Line", line)), A("Country", B("IdentificationCode", country)));
     private static XElement Extensions(params object?[] content) => new(Cec + "UBLExtensions", new XElement(Cec + "UBLExtension", new XElement(Cec + "ExtensionContent", new XElement(Sbt + "SrbDtExt", content))));
     private static XElement Method(DeliveryTransport t) => new(Sbt + "ShipmentMethod", new XElement(Cbc + "ShipmentMethodType", ((int)t).ToString(CultureInfo.InvariantCulture)));
+    /// <summary>
+    /// Opasna roba se navodi za celu otpremnicu. Nazivi polja su iz zvaničnog primera uz uputstvo; kod tunela nije opisan i ne šalje se.
+    /// Kada ima više vrsta opasne robe, uz ostala polja u komentaru stoji UN broj na koji se odnose.
+    /// </summary>
+    private static XElement? Hazardous(DeliveryNote n)
+    {
+        var goods = n.Lines.Where(l => l.Hazard is { Hazardous: true }).Select(l => l.Hazard!).DistinctBy(h => (h.UnNumber, h.ShippingName, h.HazardClass, h.PackingGroup, h.HazardNumber)).ToList(); if (goods.Count == 0) return null;
+        XElement? Field(string name, string? value, string? comment) => string.IsNullOrWhiteSpace(value) || value == "-" ? null : A("AdditionalHazardousProperty", B("Name", name), B("Value", value), B("Comment", comment));
+        return new(Sbt + "HazardousGoods", A("Hazardous", B("IsHazardous", "1")), goods.Select(h =>
+        {
+            var un = $"UN{h.UnNumber}"; var which = goods.Count > 1 ? un : null;
+            return new[] { string.IsNullOrWhiteSpace(h.UnNumber) ? null : Field("UN broj", un, h.ShippingName), Field("Klasa opasnosti", h.HazardClass, which), Field("Pakovanje – grupa opasnosti", h.PackingGroup, which), Field("Identifikacioni broj opasne materije", h.HazardNumber, which) };
+        }));
+    }
+    private static string? ReadHazardous(XElement e)
+    {
+        var h = e.Descendants(Sbt + "HazardousGoods").FirstOrDefault(); var fields = h is null ? new() : h.Elements(Cac + "AdditionalHazardousProperty").Select(p => $"{V(p, "Name")}: {V(p, "Value")}{(V(p, "Comment") is { } c ? $" ({c})" : "")}").ToList();
+        return fields.Count > 0 ? Cut(string.Join("; ", fields), 2000) : V(h, "Hazardous", "IsHazardous") == "1" ? "1" : null;
+    }
     private static string Text(XElement root)
     {
         root.Add(new XAttribute(XNamespace.Xmlns + "cec", Cec), new XAttribute(XNamespace.Xmlns + "cac", Cac), new XAttribute(XNamespace.Xmlns + "cbc", Cbc), new XAttribute(XNamespace.Xmlns + "sbt", Sbt));
@@ -58,7 +77,7 @@ public static class DeliveryNoteXml
     {
         var mass = n.Lines.Sum(l => l.MassKg);
         return Text(new XElement(Despatch + "DespatchAdvice",
-            Extensions(Method(n.Transport), string.IsNullOrWhiteSpace(n.PaperNumber) ? null : new XElement(Sbt + "OfflineZinNumber", B("ID", n.PaperNumber))),
+            Extensions(Method(n.Transport), string.IsNullOrWhiteSpace(n.PaperNumber) ? null : new XElement(Sbt + "OfflineZinNumber", B("ID", n.PaperNumber)), Hazardous(n)),
             B("CustomizationID", "urn:fdc:mfin.gov.rs:logistics:trns:despatch_advice:1:2025.12"), B("ProfileID", "urn:fdc:peppol.eu:logistics:bis:despatch_advice_only:1"), B("ID", n.Number), B("IssueDate", Day(today)), B("DespatchAdviceTypeCode", Type(n)), B("Note", n.Remark),
             Some("OrderReference", B("ID", n.OrderReference)), A("DespatchSupplierParty", A("Party", Party(n.Sender))), A("DeliveryCustomerParty", A("Party", Party(n.Receiver))),
             A("Shipment", B("ID", "1"), mass > 0 ? new XElement(Cbc + "GrossWeightMeasure", new XAttribute("unitCode", "KGM"), N(mass)) : null, new XElement(Cbc + "GrossVolumeMeasure", new XAttribute("unitCode", "LTR"), N(n.Lines.Sum(l => l.Quantity))), Stage(n),
@@ -126,7 +145,7 @@ public static class DeliveryNoteXml
         var e = Load(xml, "DespatchAdvice"); var s = At(e, "Shipment"); var stage = At(s, "ShipmentStage"); var d = At(s, "Delivery"); var go = At(d, "Despatch"); var method = e.Descendants(Cbc + "ShipmentMethodType").FirstOrDefault()?.Value.Trim();
         return new(Id(e), Date(e), ReadParty(At(e, "DespatchSupplierParty", "Party")) ?? new(), ReadParty(At(e, "DeliveryCustomerParty", "Party")) ?? new(), ReadParty(At(stage, "CarrierParty")), Place(At(go, "DespatchAddress")), Place(At(d, "DeliveryAddress")),
             int.TryParse(method, out var m) && m is >= 1 and <= 5 ? (DeliveryTransport)m : DeliveryTransport.Carrier, V(stage, "TransportMeans", "RoadTransport", "LicensePlateID"), V(stage, "DriverPerson", "FirstName"), V(stage, "DriverPerson", "FamilyName"), V(e, "OrderReference", "ID"), V(e, "Note") is { } note ? Cut(note, 2000) : null,
-            Moment(V(go, "ActualDespatchDate"), V(go, "ActualDespatchTime")), Moment(V(d, "EstimatedDeliveryPeriod", "EndDate"), V(d, "EstimatedDeliveryPeriod", "EndTime")), Lines(e, "DespatchLine"));
+            Moment(V(go, "ActualDespatchDate"), V(go, "ActualDespatchTime")), Moment(V(d, "EstimatedDeliveryPeriod", "EndDate"), V(d, "EstimatedDeliveryPeriod", "EndTime")), Lines(e, "DespatchLine"), ReadHazardous(e));
     }
     public static DeliveryReceiptRead ReadReceipt(string xml)
     {

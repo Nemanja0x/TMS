@@ -27,6 +27,8 @@ public static class DeliveryNotesEndpoints
         x.MapPut("/settings", (DeliveryNoteSettings input, DeliveryNoteService s) => s.Save(input)).Need(need);
         x.MapGet("/parties", (DeliveryNoteService s) => s.Parties());
         x.MapPut("/parties", (DeliveryParty input, DeliveryNoteService s) => s.Save(input)).Need(need);
+        x.MapGet("/hazards", (DeliveryNoteService s) => s.Hazards());
+        x.MapPut("/hazards", (DeliveryHazard input, DeliveryNoteService s) => s.Save(input)).Need(need);
         x.MapGet("/{id:int}", (int id, DeliveryNoteService s, HttpContext ctx) => View(s, id, ctx));
         x.MapGet("/{id:int}/xml", (int id, DeliveryNoteService s) => Xml(s.Preview(id), $"otpremnica-{id}.xml"));
         x.MapPost("/from-shipment/{shipmentId:int}", (int shipmentId, DeliveryNoteService s) => s.Create(shipmentId).Select(n => n.Id).ToList()).Need(need);

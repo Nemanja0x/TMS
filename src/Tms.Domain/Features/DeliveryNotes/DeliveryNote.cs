@@ -31,6 +31,38 @@ public class DeliveryParty : Entity
     public int? CompanyId { get; set; }
     public DeliveryPartyData Data { get; set; } = new();
 }
+/// <summary>Podaci za prevoz opasne robe. Unosi ih i potvrđuje terminal; program ih ne zaključuje iz naziva robe.</summary>
+public class DeliveryHazardData
+{
+    /// <summary>Da li je roba opasna za prevoz; prazno dok to neko ne kaže.</summary>
+    public bool? Hazardous { get; set; }
+    /// <summary>Četiri cifre, bez oznake UN.</summary>
+    public string? UnNumber { get; set; }
+    public string? ShippingName { get; set; }
+    public string? HazardClass { get; set; }
+    /// <summary>I, II ili III; crta kada je roba nema.</summary>
+    public string? PackingGroup { get; set; }
+    /// <summary>Kod ograničenja za tunele; crta kada ga nema. Uputstvo portala ga ne opisuje, pa se ne šalje.</summary>
+    public string? TunnelCode { get; set; }
+    /// <summary>Broj opasnosti sa table na vozilu. Nije obavezan.</summary>
+    public string? HazardNumber { get; set; }
+    /// <summary>Čovek je proverio podatke. Nepotvrđeni se ne šalju.</summary>
+    public bool Confirmed { get; set; }
+    public DeliveryHazardData Copy() => (DeliveryHazardData)MemberwiseClone();
+}
+/// <summary>Opasna roba po proizvodu ili materijalu, jednom uneta za sve otpremnice.</summary>
+public class DeliveryHazard : Entity
+{
+    public int? ProductId { get; set; }
+    public int? MaterialId { get; set; }
+    public DeliveryHazardData Data { get; set; } = new();
+    /// <summary>Odakle je podatak, npr. bezbednosni list proizvođača.</summary>
+    public string? Source { get; set; }
+    /// <summary>Primer iz probnih podataka. Čim čovek sačuva svoje, oznaka nestaje.</summary>
+    public bool Example { get; set; }
+    public string? ConfirmedBy { get; set; }
+    public DateTime? ConfirmedUtc { get; set; }
+}
 public class DeliveryPlace
 {
     public string? Street { get; set; }
@@ -54,6 +86,8 @@ public class DeliveryNoteLine
     public decimal? Density15 { get; set; }
     /// <summary>Akcizna roba: uz stavku ide kategorija i gustina.</summary>
     public bool Excise { get; set; } = true;
+    /// <summary>Podaci o opasnoj robi kakvi su bili pri slanju; prazno dok za robu niko ništa nije rekao.</summary>
+    public DeliveryHazardData? Hazard { get; set; }
     /// <summary>Iz prijemnice: koliko je stiglo i koliko je od toga odbijeno.</summary>
     public decimal? Received { get; set; }
     public decimal? Rejected { get; set; }
@@ -94,6 +128,8 @@ public class DeliveryNote : Entity
     public string? OrderReference { get; set; }
     public string? Remark { get; set; }
     public List<DeliveryNoteLine> Lines { get; set; } = new();
+    /// <summary>Šta je na ulaznoj otpremnici sa portala pisalo o opasnoj robi.</summary>
+    public string? HazardText { get; set; }
     public DateTime CreatedUtc { get; set; }
     public DateTime? PlannedStartUtc { get; set; }
     public DateTime? PlannedEndUtc { get; set; }

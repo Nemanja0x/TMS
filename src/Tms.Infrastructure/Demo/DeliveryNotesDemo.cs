@@ -21,13 +21,15 @@ internal static class DeliveryNotesDemo
         notes.Save(new DeliveryParty { Data = Data(sp.GetRequiredService<TerminalService>().Current().Name, 1, X("Terminalska 1", "Terminal Road 1"), X("Primer", "Sampletown")) });
         var to = Data(buyer.Name, 2, X("Pumpna 5", "Station Street 5"), X("Novi Primer", "New Sample")); notes.Save(new DeliveryParty { CompanyId = buyer.Id, Data = to }); var haul = Data(carrier.Name, 3, X("Putna 8", "Haulage Lane 8"), X("Primer", "Sampletown")); if (carrier.Id != buyer.Id) notes.Save(new DeliveryParty { CompanyId = carrier.Id, Data = haul });
         var product = products[0]; var our = notes.Parties().First(p => p.CompanyId is null).Data;
+        // Primer podataka za dizel, namerno nepotvrđen: terminal ih proverava i potvrđuje. Za ostalu robu se ništa ne tvrdi.
+        var hazard = product.Code != "ED" ? null : store.Add(new DeliveryHazard { ProductId = product.Id, Example = true, Source = X("Primer iz probnih podataka", "Example from the trial data"), Data = new() { Hazardous = true, UnNumber = "1202", ShippingName = X("DIZEL GORIVO", "DIESEL FUEL"), HazardClass = "3", PackingGroup = "III", TunnelCode = "D/E", HazardNumber = "30" } });
         DeliveryNote Note(string number, TransactionDirection way, DeliveryNoteStatus status, double days, decimal litres, params (double Days, DeliveryNoteStatus Status, string Text)[] steps)
         {
             var at = now.AddDays(-days); var incoming = way == TransactionDirection.Receipt; var n = new DeliveryNote
             {
                 Number = number, Direction = way, Mode = TransportMode.Truck, PartnerId = incoming ? supplier.Id : buyer.Id, CarrierId = carrier.Id, Status = status, CreatedUtc = at, IssuedOn = DateOnly.FromDateTime(at), Sender = incoming ? Data(supplier.Name, 4, X("Rafinerijska 2", "Refinery Way 2"), X("Stari Primer", "Old Sample")) : our.Copy(), Receiver = incoming ? our.Copy() : to.Copy(), Carrier = haul.Copy(),
                 Vehicle = "PR 001-AA", DriverFirstName = X("Petar", "Peter"), DriverLastName = X("Primerović", "Sample"), PlannedStartUtc = at.AddMinutes(15), PlannedEndUtc = at.AddHours(4), Simulated = status != DeliveryNoteStatus.Draft, OfficialId = status is DeliveryNoteStatus.Draft or DeliveryNoteStatus.Error ? null : $"PROBA-{number}",
-                Lines = new() { new() { Number = 1, ProductId = product.Id, Name = product.Name, Code = product.Code ?? "1", Quantity = litres, MassKg = Math.Round(litres * product.Density15 / 1000, 0), Density15 = product.Density15 } }
+                Lines = new() { new() { Number = 1, ProductId = product.Id, Name = product.Name, Code = product.Code ?? "1", Quantity = litres, MassKg = Math.Round(litres * product.Density15 / 1000, 0), Density15 = product.Density15, Hazard = hazard?.Data.Copy() } }
             };
             n.From = new() { Street = n.Sender.Street, City = n.Sender.City, PostalCode = n.Sender.PostalCode }; n.To = new() { Street = n.Receiver.Street, City = n.Receiver.City, PostalCode = n.Receiver.PostalCode };
             foreach (var (d, st, text) in steps) n.History.Add(new() { AtUtc = now.AddDays(-d), Status = st, Text = text }); return store.Add(n);

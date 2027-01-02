@@ -17,7 +17,7 @@ import { dt, fmt } from '../../lib/format'
 import { useRun } from '../../lib/useRun'
 import { PortalLine } from './DeliveryNotesPage'
 import type { NoteAction, NoteLine, NoteState, NoteView, PartyData, Place } from './types'
-import { deep, flat, NOTE, noteWord, TRANSPORT, TRANSPORT_CHOICES, type Values } from './words'
+import { deep, flat, hazardWords, NOTE, noteWord, TRANSPORT, TRANSPORT_CHOICES, type Values } from './words'
 
 type Dialog = 'edit' | 'send' | 'cancel' | 'paper' | 'start' | 'accept' | 'refuse' | 'confirm' | 'receipt'
 const Party = ({ title, party, place }: { title: string; party: PartyData | null; place?: Place }) => (
@@ -30,6 +30,14 @@ const Party = ({ title, party, place }: { title: string; party: PartyData | null
     </dd>
   </div>
 )
+
+/** Šta za ovu robu ide uz otpremnicu. */
+function HazardCell({ line }: { line: NoteLine }) {
+  const h = line.hazard
+  if (!h || h.hazardous === null) return <Link to="/e-otpremnice?deo=opasna"><Pill tone="warn">{t('nije rečeno')}</Pill></Link>
+  if (!h.hazardous) return <>{t('nije opasna')}</>
+  return <><Pill tone={h.confirmed ? 'info' : 'warn'}>{h.confirmed ? t('opasna') : t('nije potvrđeno')}</Pill><span className="sub">{hazardWords(h)}</span></>
+}
 
 /** Jedna otpremnica: šta sledi, šta nedostaje i šta se do sada desilo. */
 export function DeliveryNotePage() {
@@ -85,7 +93,7 @@ export function DeliveryNotePage() {
         <div className="card">
           {v.deadline && <p><strong>{v.deadline.text}</strong> {v.late ? <Pill tone="bad">{t('rok je prošao {day}', { day: day(v.deadline.dueOn) })}</Pill> : t('do {day}', { day: day(v.deadline.dueOn) })}</p>}
           {v.waiting && <p>{v.waiting}</p>}
-          {v.gaps.length > 0 && <><h3>{t('Nedostaje pre slanja')}</h3><ul className="findings">{v.gaps.map((g) => <li key={g.text}><Pill tone="warn">{t('nedostaje')}</Pill> {g.text}{['sender', 'receiver', 'carrier'].includes(g.field) && <> <Link to="/e-otpremnice?deo=firme">{t('Podaci firmi')}</Link></>}</li>)}</ul></>}
+          {v.gaps.length > 0 && <><h3>{t('Nedostaje pre slanja')}</h3><ul className="findings">{v.gaps.map((g) => <li key={g.text}><Pill tone="warn">{t('nedostaje')}</Pill> {g.text}{['sender', 'receiver', 'carrier'].includes(g.field) && <> <Link to="/e-otpremnice?deo=firme">{t('Podaci firmi')}</Link></>}{g.field === 'hazard' && <> <Link to="/e-otpremnice?deo=opasna">{t('Opasna roba')}</Link></>}</li>)}</ul></>}
           {v.remarks.length > 0 && <ul className="findings">{v.remarks.map((r) => <li key={r}><Pill tone="info">{t('napomena')}</Pill> {r}</li>)}</ul>}
         </div>
       )}
@@ -98,6 +106,7 @@ export function DeliveryNotePage() {
             { title: t('Količina L15'), num: true, render: (l) => fmt(l.quantity) },
             { title: t('Masa, kg'), num: true, render: (l) => (l.massKg > 0 ? fmt(l.massKg) : '–') },
             { title: t('Gustina na 15 °C'), num: true, render: (l) => (l.density15 == null ? '–' : fmt(l.density15, 1)) },
+            ...(incoming ? [] : [{ title: t('Opasna roba'), render: (l: NoteLine) => <HazardCell line={l} /> }]),
             { title: t('Primljeno L15'), num: true, render: (l) => (l.received == null ? '–' : fmt(l.received)) },
             { title: t('Odbijeno L15'), num: true, render: (l) => (l.rejected == null ? '–' : <>{fmt(l.rejected)}{l.remark && <span className="sub">{l.remark}</span>}</>) },
           ]}
@@ -109,6 +118,7 @@ export function DeliveryNotePage() {
           <div><dt>{n.mode === 'Rail' ? t('Vagoni') : t('Vozilo')}</dt><dd>{n.vehicle ?? '–'}<span className="sub">{[n.driverFirstName, n.driverLastName].filter(Boolean).join(' ')}</span><span className="sub">{TRANSPORT[n.transport]}</span></dd></div>
           <div><dt>{t('Polazak i dolazak')}</dt><dd>{n.startedUtc ?? n.plannedStartUtc ? dt(n.startedUtc ?? n.plannedStartUtc) : t('po slanju')}<span className="sub">{n.plannedEndUtc && dt(n.plannedEndUtc)}</span></dd></div>
           <div><dt>{t('Oznaka sa portala')}</dt><dd>{n.officialId ?? '–'}{n.simulated && <span className="sub">{t('simulacija')}</span>}{n.paperNumber && <span className="sub">{t('papirna {n}', { n: n.paperNumber })}</span>}</dd></div>
+          {n.hazardText && <div><dt>{t('Opasna roba')}</dt><dd>{n.hazardText === '1' ? t('označena kao opasna, bez podataka') : n.hazardText}</dd></div>}
           {n.shipmentId && <div><dt>{t('Nalog')}</dt><dd><Link to={'/nalozi/' + n.shipmentId}>{v.shipment}</Link></dd></div>}
         </dl>
         <div className="row pad">

@@ -170,6 +170,35 @@ public class DeliveryNotesTests
     }
     internal static void Fill(EmcsDraft d) { d.SenderCountry = "XX"; d.ExciseProductCode = "E000"; d.CnCode = "12345678"; d.DispatchOffice = "XX000001"; d.DestinationType = "1"; d.OriginType = "1"; d.TransportArrangement = "1"; d.TransportMode = "3"; d.TransportUnit = "2"; d.GuarantorType = "1"; d.JourneyTime = "H12"; d.PackageKind = "VL"; }
 
+    private static DeliveryHazardData Diesel(bool confirmed = true) => new() { Hazardous = true, UnNumber = "UN 1202", ShippingName = "PRIMER GORIVA", HazardClass = "3", PackingGroup = "III", TunnelCode = "D/E", HazardNumber = "30", Confirmed = confirmed };
+
+    [Fact(DisplayName = "opasna roba: nepoznato samo upozorava, opasna bez podataka zaustavlja, a podatke potvrđuje čovek")]
+    public async Task OpasnaRoba()
+    {
+        using var w = new TestWorld(); var (service, n, _) = await Ready(w); while (n.Lines.Count > 1) n.Lines.RemoveAt(1); var product = n.Lines[0].ProductId!.Value; Empty(w.Store.Set<DeliveryHazard>());
+        // Nepoznato: otpremnica je potpuna, ali stoji upozorenje.
+        var v = service.View(n.Id); Empty(v.Gaps); Contains(v.Remarks, r => r.Contains("nije rečeno da li je opasna")); Contains(service.Attention(), a => a.Code == "delivery-hazard"); DoesNotContain("HazardousGoods", service.Preview(n.Id)); var row = service.Hazards()[0]; Equal((product, true, false), (row.Hazard.ProductId!.Value, row.Used, row.Hazard.Data.Confirmed)); Null(row.Hazard.Data.Hazardous);
+        // Opasna, a prazna: piše svako polje koje nedostaje i slanje staje.
+        var h = service.Save(new DeliveryHazard { ProductId = product, Data = new() { Hazardous = true } }); v = service.View(n.Id); Equal(6, v.Gaps.Count(g => g.Field == "hazard")); Empty(v.Remarks); DoesNotContain(service.Attention(), a => a.Code == "delivery-hazard"); var stop = Throws<TmsException>(() => service.Send(n.Id, new())); Equal(6, stop.Details.Count); foreach (var g in v.Gaps) NotEqual(g.Text, MessageCatalog.Translate(g.Text, "en"));
+        service.Save(new DeliveryHazard { ProductId = product, Version = h.Version, Data = Diesel(false) }); Equal("Stavka 1: podaci o opasnoj robi nisu potvrđeni.", service.View(n.Id).Gaps.Single().Text); Null(h.ConfirmedUtc);
+        service.Save(new DeliveryHazard { ProductId = product, Version = h.Version, Data = Diesel(), Source = "bezbednosni list" }); Empty(service.View(n.Id).Gaps); Equal(("1202", w.Now), (h.Data.UnNumber, h.ConfirmedUtc!.Value)); service.Send(n.Id, new()); await Pump(w); Equal(DeliveryNoteStatus.Sent, n.Status);
+        // Kasnija izmena ne dira poslatu otpremnicu. Roba koja nije opasna ne nosi ostatke podataka.
+        service.Save(new DeliveryHazard { ProductId = product, Version = h.Version, Data = new() { Hazardous = false, UnNumber = "1202", Confirmed = true } }); Null(h.Data.UnNumber); Equal("1202", n.Lines[0].Hazard!.UnNumber); Contains("UN1202", service.Preview(n.Id));
+        Throws<TmsException>(() => service.Save(new DeliveryHazard { ProductId = product, Version = h.Version, Data = new() { Hazardous = true, UnNumber = "12" } })); Throws<TmsException>(() => service.Save(new DeliveryHazard { ProductId = product, Version = h.Version, Data = new() { Confirmed = true } })); Throws<TmsException>(() => service.Save(new DeliveryHazard { ProductId = product, Version = h.Version, Data = new() { Hazardous = true, PackingGroup = "IV" } })); Throws<TmsException>(() => service.Save(new DeliveryHazard()));
+    }
+
+    [Fact(DisplayName = "opasna roba u XML-u: nazivi iz zvaničnog primera i redosled iz uputstva, a kod tunela se ne šalje")]
+    public void OpasnaRobaXml()
+    {
+        var n = new DeliveryNote { Number = "N", Direction = TransactionDirection.Dispatch, PaperNumber = "AB123456789", Sender = Data("A", 1), Receiver = Data("B", 2), Lines = { new() { Number = 1, Name = "D", Code = "1", Quantity = 1, Hazard = Diesel() }, new() { Number = 2, Name = "V", Code = "2", Quantity = 1, Hazard = new() { Hazardous = false, Confirmed = true } }, new() { Number = 3, Name = "N", Code = "3", Quantity = 1 } } }; n.Lines[0].Hazard!.UnNumber = "1202";
+        var at = new DateTimeOffset(2026, 3, 10, 8, 0, 0, TimeSpan.Zero); string Write() => DeliveryNoteXml.Note(n, new(2026, 3, 10), at, at.AddHours(1)); List<(string?, string?, string?)> Fields(string xml) => XDocument.Parse(xml).Descendants().Where(x => x.Name.LocalName == "AdditionalHazardousProperty").Select(p => { string? V(string name) => p.Elements().FirstOrDefault(x => x.Name.LocalName == name)?.Value; return (V("Name"), V("Value"), V("Comment")); }).ToList();
+        var text = Write(); Equal(new[] { "ShipmentMethod", "OfflineZinNumber", "HazardousGoods" }, XDocument.Parse(text).Descendants().First(x => x.Name.LocalName == "SrbDtExt").Elements().Select(x => x.Name.LocalName)); var goods = XDocument.Parse(text).Descendants().First(x => x.Name.LocalName == "HazardousGoods"); Equal("Hazardous", goods.Elements().First().Name.LocalName); Equal("1", goods.Descendants().First(x => x.Name.LocalName == "IsHazardous").Value);
+        Equal(new (string?, string?, string?)[] { ("UN broj", "UN1202", "PRIMER GORIVA"), ("Klasa opasnosti", "3", null), ("Pakovanje – grupa opasnosti", "III", null), ("Identifikacioni broj opasne materije", "30", null) }, Fields(text)); DoesNotContain("D/E", text); Contains("UN broj: UN1202 (PRIMER GORIVA)", DeliveryNoteXml.ReadNote(text).Hazard);
+        // Dve vrste: komentar kaže na koji UN broj se polje odnosi. Crta znači da grupe nema.
+        n.Lines[1].Hazard = new() { Hazardous = true, UnNumber = "1965", ShippingName = "DRUGI PRIMER", HazardClass = "2.1", PackingGroup = "-", TunnelCode = "B/D", Confirmed = true }; n.Lines[2].Hazard = n.Lines[0].Hazard!.Copy(); Equal(new (string?, string?, string?)[] { ("UN broj", "UN1202", "PRIMER GORIVA"), ("Klasa opasnosti", "3", "UN1202"), ("Pakovanje – grupa opasnosti", "III", "UN1202"), ("Identifikacioni broj opasne materije", "30", "UN1202"), ("UN broj", "UN1965", "DRUGI PRIMER"), ("Klasa opasnosti", "2.1", "UN1965") }, Fields(Write()));
+        foreach (var l in n.Lines) l.Hazard = null; text = Write(); DoesNotContain("Hazardous", text); Null(DeliveryNoteXml.ReadNote(text).Hazard);
+    }
+
     [Fact(DisplayName = "adapter za portal: zahtev po uputstvu, ishod, greške i promene, na lažnom serveru")]
     public async Task Adapter()
     {
@@ -201,6 +230,6 @@ public class DeliveryNotesTests
         var c = service.CreateClient(); c.DefaultRequestHeaders.Add("X-Tms-Client", "test"); c.DefaultRequestHeaders.Add("Accept-Language", "en"); Equal(HttpStatusCode.OK, (await c.PostAsJsonAsync("/api/auth/login", new { username = "admin", password })).StatusCode);
         async Task<JsonElement> Get(string path) { var r = await c.GetAsync("/api" + path); Equal(HttpStatusCode.OK, r.StatusCode); return JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement; } True((await Get("/delivery-notes/state")).GetProperty("simulated").GetBoolean());
         var list = (await Get("/delivery-notes")).EnumerateArray().ToList(); Equal(4, list.Count); var error = list.First(x => x.GetProperty("status").GetString() == "Error"); var view = await Get($"/delivery-notes/{error.GetProperty("id").GetInt32()}"); Equal("The receiver is not active in the portal.", view.GetProperty("explanation").GetProperty("why").GetString()); Equal("The draft was made from the loading.", view.GetProperty("note").GetProperty("history")[0].GetProperty("text").GetString());
-        var xml = await c.GetAsync($"/api/delivery-notes/{error.GetProperty("id").GetInt32()}/xml"); Equal("application/xml", xml.Content.Headers.ContentType!.MediaType); Equal(HttpStatusCode.BadRequest, (await c.PutAsJsonAsync($"/api/delivery-notes/{error.GetProperty("id").GetInt32()}", new { number = "x" })).StatusCode); True((await Get("/delivery-notes/parties")).GetArrayLength() >= 3); await Get("/emcs");
+        var xml = await c.GetAsync($"/api/delivery-notes/{error.GetProperty("id").GetInt32()}/xml"); Equal("application/xml", xml.Content.Headers.ContentType!.MediaType); Equal(HttpStatusCode.BadRequest, (await c.PutAsJsonAsync($"/api/delivery-notes/{error.GetProperty("id").GetInt32()}", new { number = "x" })).StatusCode); True((await Get("/delivery-notes/parties")).GetArrayLength() >= 3); await Get("/emcs"); var hazard = (await Get("/delivery-notes/hazards")).EnumerateArray().First(x => x.GetProperty("hazard").GetProperty("example").GetBoolean()); False(hazard.GetProperty("hazard").GetProperty("data").GetProperty("confirmed").GetBoolean());
     }
 }

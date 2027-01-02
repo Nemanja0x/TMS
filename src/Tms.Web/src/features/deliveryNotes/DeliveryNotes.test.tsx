@@ -4,12 +4,13 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { openScreen, serve } from '../../test/host'
 import { DeliveryNotePage } from './DeliveryNotePage'
 import { DeliveryNotesPage } from './DeliveryNotesPage'
+import { Hazards } from './Hazards'
 import { deep, flat } from './words'
 
 const party = (name: string) => ({ name, taxId: '900000001', registrationNumber: '90000001', publicSectorId: null, street: 'Ulica 1', city: 'Primer', postalCode: null, country: 'RS', phone: null, email: null })
 const place = { street: 'Ulica 1', city: 'Primer', postalCode: null, country: 'RS', note: null }
-const line = (number: number, name: string) => ({ number, productId: 1, materialId: null, name, code: 'D', quantity: 10000, massKg: 8350, density15: 835, excise: true, received: null, rejected: null, remark: null })
-const note = (more: object) => ({ id: 7, version: 1, number: 'EO-7', direction: 'Dispatch', mode: 'Truck', shipmentId: 3, partnerId: 2, status: 'Draft', sender: party('Terminal T'), receiver: party('Kupac K'), carrier: null, from: place, to: place, transport: 'Carrier', vehicle: 'PR 1', driverFirstName: 'Petar', driverLastName: 'P', orderReference: null, remark: null, lines: [line(1, 'Dizel')], createdUtc: '2026-03-10T08:00:00Z', plannedStartUtc: null, plannedEndUtc: null, sentUtc: null, startedUtc: null, officialId: null, simulated: true, paperNumber: null, errorCode: null, errorText: null, viewAttachmentId: null, history: [], ...more })
+const line = (number: number, name: string) => ({ number, productId: 1, materialId: null, name, code: 'D', quantity: 10000, massKg: 8350, density15: 835, excise: true, hazard: null, received: null, rejected: null, remark: null })
+const note = (more: object) => ({ id: 7, version: 1, number: 'EO-7', direction: 'Dispatch', mode: 'Truck', shipmentId: 3, partnerId: 2, status: 'Draft', sender: party('Terminal T'), receiver: party('Kupac K'), carrier: null, from: place, to: place, transport: 'Carrier', vehicle: 'PR 1', driverFirstName: 'Petar', driverLastName: 'P', orderReference: null, remark: null, lines: [line(1, 'Dizel')], createdUtc: '2026-03-10T08:00:00Z', plannedStartUtc: null, plannedEndUtc: null, sentUtc: null, startedUtc: null, officialId: null, simulated: true, paperNumber: null, errorCode: null, errorText: null, viewAttachmentId: null, history: [], hazardText: null, ...more })
 const view = (more: object, rest: object) => ({ note: note(more), shipment: 'U-3', gaps: [], deadline: null, late: false, explanation: null, waiting: null, measured: [], actions: [], remarks: [], ...rest })
 const settings = { id: 1, version: 2, enabled: true, autoSend: false, exitWaits: false, confirmWorkingDays: 3, receiptDays: 8, answerDays: 30, paperWorkingDays: 1, validityDays: 30, warnDays: 1, startMinutes: 15, travelHours: 4 }
 const state = { simulated: true, problem: null, readError: null, readUtc: null, settings }
@@ -66,6 +67,30 @@ describe('otpremnice', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Prijemnica' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Pošalji prijemnicu' }))
     await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ lines: [{ number: 1, received: 9950 }, { number: 2, received: 10000 }] }))
+  })
+
+  it('opasna roba: otpremnica kaže šta je upisano, a šta nije rečeno', async () => {
+    const hazard = { hazardous: true, unNumber: '1202', shippingName: 'PRIMER', hazardClass: '3', packingGroup: '-', tunnelCode: 'D/E', hazardNumber: null, confirmed: true }
+    serve({ 'GET /delivery-notes/state': () => state, 'GET /delivery-notes/7': () => view({ lines: [{ ...line(1, 'Dizel'), hazard }, line(2, 'Benzin')] }, { gaps: [{ field: 'hazard', text: 'Stavka 1: nedostaje.' }] }) })
+    openScreen(detail, { path: '/e-otpremnice/7' })
+    expect(await screen.findByText('UN 1202, PRIMER, klasa 3, tunel D/E')).toBeTruthy()
+    expect(screen.getByText('nije rečeno').closest('a')!.getAttribute('href')).toBe('/e-otpremnice?deo=opasna')
+    expect(screen.getByRole('link', { name: 'Opasna roba' })).toBeTruthy()
+  })
+
+  it('opasna roba: ništa nije unapred tvrđeno, a čuva se ono što čovek upiše i potvrdi', async () => {
+    const empty = { hazardous: null, unNumber: null, shippingName: null, hazardClass: null, packingGroup: null, tunnelCode: null, hazardNumber: null, confirmed: false }
+    const item = { id: 0, version: 0, productId: 4, materialId: null, data: empty, source: null, example: false, confirmedBy: null, confirmedUtc: null }
+    const calls = serve({ 'GET /delivery-notes/hazards': () => [{ hazard: item, name: 'Dizel', code: 'D', used: true }], 'PUT /delivery-notes/hazards': () => ({}) })
+    openScreen(<Route path="/x" element={<Hazards />} />, { path: '/x', permissions: may })
+    fireEvent.click(await screen.findByRole('button', { name: 'Upiši' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect((dialog.getByLabelText('UN broj') as HTMLInputElement).value).toBe('')
+    fireEvent.change(dialog.getByLabelText('Da li je roba opasna za prevoz'), { target: { value: 'yes' } })
+    fireEvent.change(dialog.getByLabelText('UN broj'), { target: { value: '1202' } })
+    fireEvent.click(dialog.getByLabelText('Proverio sam i potvrđujem podatke'))
+    fireEvent.click(dialog.getByRole('button', { name: 'Sačuvaj' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ productId: 4, data: { hazardous: true, unNumber: '1202', confirmed: true } }))
   })
 
   it('bez prava nema radnji', async () => {

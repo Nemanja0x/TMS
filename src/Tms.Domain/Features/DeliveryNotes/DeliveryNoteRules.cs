@@ -36,9 +36,20 @@ public static class DeliveryNoteRules
             if (string.IsNullOrWhiteSpace(l.Name)) gaps.Add(new("lines", $"Stavka {l.Number}: naziv robe nije upisan."));
             if (string.IsNullOrWhiteSpace(l.Code)) gaps.Add(new("lines", $"Stavka {l.Number}: šifra robe nije upisana."));
             if (l.Excise && l.Density15 is not > 0) gaps.Add(new("lines", $"Stavka {l.Number}: za akcizni derivat je obavezna gustina."));
+            if (l.Hazard is { Hazardous: true } h) Hazard(h, l.Number);
         }
         return gaps;
 
+        void Hazard(DeliveryHazardData h, int line)
+        {
+            void Gap(string text) => gaps.Add(new("hazard", text));
+            if (!Digits(h.UnNumber, 4)) Gap($"Stavka {line}: opasna roba mora imati UN broj od 4 cifre.");
+            if (string.IsNullOrWhiteSpace(h.ShippingName)) Gap($"Stavka {line}: naziv opasne robe za prevoz nije upisan.");
+            if (string.IsNullOrWhiteSpace(h.HazardClass)) Gap($"Stavka {line}: klasa opasnosti nije upisana.");
+            if (string.IsNullOrWhiteSpace(h.PackingGroup)) Gap($"Stavka {line}: ambalažna grupa nije upisana. Ako je roba nema, izaberite „nema“.");
+            if (string.IsNullOrWhiteSpace(h.TunnelCode)) Gap($"Stavka {line}: kod tunela nije upisan. Ako ga roba nema, upišite crtu.");
+            if (!h.Confirmed) Gap($"Stavka {line}: podaci o opasnoj robi nisu potvrđeni.");
+        }
         void Party(DeliveryPartyData p, string field, string who)
         {
             if (string.IsNullOrWhiteSpace(p.Name)) gaps.Add(new(field, $"{who}: naziv nije upisan."));
