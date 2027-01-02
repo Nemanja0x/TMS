@@ -1,0 +1,249 @@
+[
+  {
+    "id": "postavljanje",
+    "route": "/postavljanje",
+    "words": "postaviti terminal nov pocetak redosled instalacija setup new terminal start order install",
+    "sr": {
+      "title": "Postavite nov terminal",
+      "when": "Kada krećete od prazne baze.",
+      "steps": [
+        "Otvorite Sistem, pa Postavljanje.",
+        "Idite redom. Svaki korak kaže šta nedostaje i zašto je važno.",
+        "Spiskove koje već imate uvezite iz tabele umesto da ih prekucavate.",
+        "Kada su svi koraci urađeni, uradite jedan probni utovar."
+      ],
+      "watch": "Korak se ne označava rukom. Postaje urađen tek kada se podaci slažu."
+    },
+    "en": {
+      "title": "Set up a new terminal",
+      "when": "When you start from an empty database.",
+      "steps": [
+        "Open System, then Setup.",
+        "Go in order. Every step says what is missing and why it matters.",
+        "Import the lists you already have from a table instead of retyping them.",
+        "When all steps are done, make one trial load."
+      ],
+      "watch": "A step is not ticked by hand. It becomes done only when the data fits together."
+    }
+  },
+  {
+    "id": "uvoz",
+    "route": "/postavljanje",
+    "words": "uvoz tabela excel csv kolone rezervoari spisak import table columns tanks list spreadsheet",
+    "sr": {
+      "title": "Uvezite spisak iz tabele",
+      "when": "Kada rezervoare, robu, ruke ili promet imate u Excelu ili CSV-u.",
+      "steps": [
+        "Otvorite Sistem, pa Postavljanje, pa Tabele.",
+        "Izaberite šta uvozite i dodajte fajl.",
+        "Proverite koju je kolonu program prepoznao i ispravite ako treba.",
+        "Pogledajte pregled. Dok ima grešaka, ništa se ne upisuje.",
+        "Upišite. Upisuje se sve ili ništa."
+      ],
+      "watch": "Posebno proverite jedinice: m³ i litri se razlikuju hiljadu puta. Jedinica se čita iz zaglavlja ili uz broj."
+    },
+    "en": {
+      "title": "Import a list from a table",
+      "when": "When you have tanks, products, arms or movements in Excel or CSV.",
+      "steps": [
+        "Open System, then Setup, then Tables.",
+        "Choose what you import and add the file.",
+        "Check which column the program recognised and correct it if needed.",
+        "Look at the preview. While there are errors, nothing is written.",
+        "Write. Either everything is written or nothing."
+      ],
+      "watch": "Check the units with care: m³ and litres differ by a thousand. The unit is read from the header or next to the number."
+    }
+  },
+  {
+    "id": "proizvod",
+    "route": "/maticni",
+    "words": "proizvod receptura recept sastav aditiv materijal roba product recipe blend component additive material",
+    "sr": {
+      "title": "Dodajte proizvod i recepturu",
+      "when": "Kada terminal počinje da toči nov proizvod.",
+      "steps": [
+        "Otvorite Sistem, pa Master podaci.",
+        "Prvo dodajte materijale od kojih se proizvod pravi.",
+        "Dodajte proizvod: sastav u procentima, aditive u ml/m³ i broj recepta.",
+        "Na svakoj ruci koja ga toči izaberite proizvod i rezervoar za svaki materijal."
+      ],
+      "watch": "Isti recept mora postojati i u računaru protoka. Program ne može da proveri šta je u njemu upisano."
+    },
+    "en": {
+      "title": "Add a product and its recipe",
+      "when": "When the terminal starts loading a new product.",
+      "steps": [
+        "Open System, then Master data.",
+        "First add the materials the product is made of.",
+        "Add the product: composition in percent, additives in ml/m³, and the recipe number.",
+        "On every arm that loads it, choose the product and the tank for each material."
+      ],
+      "watch": "The same recipe must exist in the flow computer. The program cannot check what is entered there."
+    }
+  },
+  {
+    "id": "korisnik",
+    "route": "/korisnici",
+    "words": "korisnik uloga prava lozinka nalog dodati iskljuciti user role rights password add disable",
+    "sr": {
+      "title": "Dodajte korisnika i dajte mu prava",
+      "when": "Kada počinje novi zaposleni ili neko menja posao.",
+      "steps": [
+        "Otvorite Sistem, pa Korisnici i role.",
+        "Pogledajte postoji li uloga sa tačno onim pravima koja trebaju.",
+        "Izaberite „+ Korisnik“, upišite podatke i početnu lozinku.",
+        "Kada neko ode, isključite ga. Ne brišite ga."
+      ],
+      "watch": "Svako radi pod svojim imenom, jer dnevnik čuva ko je šta uradio. Administratorska prava dajte samo onima koji vode sistem."
+    },
+    "en": {
+      "title": "Add a user and give rights",
+      "when": "When a new employee starts or somebody changes jobs.",
+      "steps": [
+        "Open System, then Users and roles.",
+        "See whether there is a role with exactly the rights needed.",
+        "Choose “+ User”, enter the details and an initial password.",
+        "When somebody leaves, deactivate them. Do not delete them."
+      ],
+      "watch": "Everybody works under their own name, because the log keeps who did what. Give administrator rights only to those who run the system."
+    }
+  },
+  {
+    "id": "uredjaj",
+    "route": "/uredjaji",
+    "words": "uredjaj modbus povezati sonda merenje signal potvrditi device connect gauge signal confirm",
+    "sr": {
+      "title": "Povežite uređaj",
+      "when": "Kada dodajete merač nivoa, vagu ili rampu neposredno.",
+      "steps": [
+        "Otvorite Sistem, pa Uređaji, i izaberite „Novi uređaj“.",
+        "Upišite adresu i jezik kojim uređaj govori.",
+        "Opišite signale iz uputstva proizvođača.",
+        "Izaberite „Očitaj i proveri“ i uporedite vrednost sa pokazivačem na licu mesta.",
+        "Kada se slažu, potvrdite uređaj."
+      ],
+      "watch": "Nepotvrđenom uređaju se ne veruje. Prevod jedinica i decimalno mesto su najčešće greške."
+    },
+    "en": {
+      "title": "Connect a device",
+      "when": "When you add a level gauge, a scale or a barrier directly.",
+      "steps": [
+        "Open System, then Devices, and choose “New device”.",
+        "Enter the address and the language the device speaks.",
+        "Describe the signals from the manufacturer's manual.",
+        "Choose “Read and check” and compare the value with the indicator on site.",
+        "When they agree, confirm the device."
+      ],
+      "watch": "An unconfirmed device is not trusted. Units and the decimal place are the most common mistakes."
+    }
+  },
+  {
+    "id": "merilo",
+    "route": "/merila",
+    "words": "merilo bazdarenje faktor uverenje rok meter calibration factor certificate proving",
+    "sr": {
+      "title": "Upišite baždarenje merila",
+      "when": "Posle svakog baždarenja ili provere.",
+      "steps": [
+        "Otvorite Roba, pa Merila, i izaberite merilo.",
+        "Izaberite „Upiši baždarenje“.",
+        "Unesite probna točenja: šta je pokazalo merilo i šta etalon.",
+        "Dodajte uverenje."
+      ],
+      "watch": "Novi faktor mora da se upiše i u računar protoka. TMS ga čuva, ali ga ne šalje."
+    },
+    "en": {
+      "title": "Record a meter calibration",
+      "when": "After every calibration or check.",
+      "steps": [
+        "Open Product, then Meters, and choose the meter.",
+        "Choose “Record calibration”.",
+        "Enter the trial runs: what the meter showed and what the reference showed.",
+        "Add the certificate."
+      ],
+      "watch": "The new factor must also be entered in the flow computer. TMS keeps it but does not send it."
+    }
+  },
+  {
+    "id": "prelazak",
+    "route": "/postavljanje",
+    "words": "prelazak stari sistem uporedni rad poredjenje cutover old system parallel compare switch go-live",
+    "sr": {
+      "title": "Pređite sa starog sistema",
+      "when": "Kada oba sistema rade uporedo.",
+      "steps": [
+        "Svakog dana izvezite promet iz starog sistema i uvezite ga u Postavljanje.",
+        "Pogledajte razlike po danu i nalogu, i ono što program ne može da objasni.",
+        "Nađite uzrok svake otvorene razlike.",
+        "Na strani Prelazak potvrdite uslove redom."
+      ],
+      "watch": "Poređenje ne menja nijedan podatak. Razlika koja nema uzrok u podacima ostaje otvorena dok je čovek ne reši."
+    },
+    "en": {
+      "title": "Move from the old system",
+      "when": "When both systems run in parallel.",
+      "steps": [
+        "Every day export movements from the old system and import them in Setup.",
+        "Look at the differences by day and shipment, and at what the program cannot explain.",
+        "Find the cause of every open difference.",
+        "On the Cutover tab, confirm the conditions one by one."
+      ],
+      "watch": "The comparison does not change any data. A difference with no cause in the data stays open until a person resolves it."
+    }
+  },
+  {
+    "id": "vezbe",
+    "route": "/obuka",
+    "words": "obuka vezba simulacija ocena trening training exercise practice simulation score",
+    "sr": {
+      "title": "Obučite operatere na vežbama",
+      "when": "Pre prvog dana rada i posle svake veće promene.",
+      "steps": [
+        "Instalirajte poseban servis za obuku, ceo u simulaciji.",
+        "Svaki operater otvara Sistem, pa Obuka, i počinje od redovnog utovara.",
+        "Za vreme vežbe na vrhu ekrana piše da je vežba.",
+        "Pogledajte ko je šta položio i šta treba da ponovi."
+      ],
+      "watch": "Na servisu koji je povezan sa opremom vežbe ne mogu da se pokrenu. To se ne može isključiti."
+    },
+    "en": {
+      "title": "Train operators with exercises",
+      "when": "Before the first working day and after every major change.",
+      "steps": [
+        "Install a separate training service, entirely in simulation.",
+        "Each operator opens System, then Training, and starts with the regular load.",
+        "During an exercise the top of the screen says it is an exercise.",
+        "See who passed what and what should be repeated."
+      ],
+      "watch": "On a service connected to equipment, exercises cannot be started. This cannot be switched off."
+    }
+  },
+  {
+    "id": "kopija",
+    "route": "/neprekidnost",
+    "words": "rezervna kopija backup vracanje baza server standby rezervni restore database",
+    "sr": {
+      "title": "Proverite rezervnu kopiju i rezervni server",
+      "when": "Jednom mesečno.",
+      "steps": [
+        "Vratite poslednju kopiju baze na drugi računar i proverite da se program na njoj otvara.",
+        "Zapišite koliko je vraćanje trajalo.",
+        "Ako imate rezervni server, otvorite Rad bez prekida i pogledajte da li se javlja.",
+        "U dogovoreno vreme predajte mu posao i proverite da radi."
+      ],
+      "watch": "Kopija koja nikada nije vraćena nije proverena. TMS ne pravi kopije baze sam: to zadaje onaj ko vodi server."
+    },
+    "en": {
+      "title": "Check the backup and the standby server",
+      "when": "Once a month.",
+      "steps": [
+        "Restore the last database copy on another computer and check that the program opens on it.",
+        "Write down how long it took.",
+        "If you have a standby server, open Continuity and see whether it reports.",
+        "At an agreed time hand over to it and check that it works."
+      ],
+      "watch": "A copy that was never restored has not been checked. TMS does not make database copies itself: whoever runs the server sets that up."
+    }
+  }
+]

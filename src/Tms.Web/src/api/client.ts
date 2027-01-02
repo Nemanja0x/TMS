@@ -1,5 +1,6 @@
 // Jedini ulaz ka /api. Prijava je kolačić istog porekla; izmene nose zaglavlje X-Tms-Client, bez kog ih servis odbija.
 
+import { trainingHeader } from '../features/onboarding/session'
 import { language, t } from '../i18n'
 
 export class ApiError extends Error {
@@ -40,7 +41,7 @@ export const api = <T = unknown>(method: Method, path: string, body?: unknown): 
 async function send<T>(method: Method, path: string, body: BodyInit | undefined, contentType: string): Promise<T> {
   const res = await fetch('/api' + path, {
     method,
-    headers: { 'Content-Type': contentType, 'X-Tms-Client': 'web', 'Accept-Language': language() },
+    headers: { 'Content-Type': contentType, 'X-Tms-Client': 'web', 'Accept-Language': language(), ...trainingHeader() },
     credentials: 'same-origin',
     body,
   })

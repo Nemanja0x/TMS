@@ -137,6 +137,9 @@ app.Use(async (ctx, next) =>
     }
     // Zahtevi koji menjaju podatke uz kolačić moraju nositi zaglavlje koje strana sa drugog sajta ne može da postavi.
     if (viaCookie && !HttpMethods.IsGet(ctx.Request.Method) && !ctx.Request.Headers.ContainsKey("X-Tms-Client")) { await Fail(ctx, 400, "Nedostaje zaglavlje X-Tms-Client.", Array.Empty<string>()); return; }
+    // Zahtev iz vežbe se od ove tačke izvršava u probnom terminalu: druge službe, drugo skladište, druga prava.
+    IDisposable? practice; try { practice = TrainingRequests.Enter(ctx, op); } catch (TmsException ex) { await Fail(ctx, ex.StatusCode, ex.Message, ex.Details); return; }
+    using var inPractice = practice; if (practice is not null) { store = ctx.RequestServices.GetRequiredService<ITmsStore>(); op = ctx.RequestServices.GetRequiredService<IOperatorContext>(); }
     // Ključ sa samo uskim pravima (kiosk) ne vidi ni rute otvorene svakom prijavljenom: sme samo ono što njegovo pravo izričito otvara.
     if (viaKey && op.Permissions.Count > 0 && op.Permissions.All(Permissions.IsNarrow)
         && endpoint?.Metadata.GetMetadata<NeedPermission>() is null && endpoint?.Metadata.GetMetadata<AnonymousAccess>() is null)

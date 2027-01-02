@@ -61,7 +61,7 @@ public static class InfrastructureRegistration
             modes.Ports[port] = config[$"Integration:{port}"] is { Length: > 0 } v ? Enum.Parse<IntegrationMode>(v, true) : defaultMode;
         services.AddSingleton(modes).AddSingleton<IPortModes>(modes);
         services.AddSingleton<DeviceHub>().AddSingleton<IDeviceGateway>(sp => sp.GetRequiredService<DeviceHub>());
-        services.AddSingleton<SimulatedPlant>();
+        services.AddSingleton<SimulatedPlant>(); services.AddSingleton<ITrainingGround>(sp => new TrainingGround(config, modes, sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILoggerFactory>()));
 
         Add<IPresetController, SimulatedPresetController, OpcUaPresetController>("PresetController");
         Add<ITankGauging, SimulatedTankGauging, OpcUaTankGauging>("TankGauging");

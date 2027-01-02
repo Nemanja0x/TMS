@@ -175,7 +175,7 @@ public class AssistantTools
         var (from, to) = Period(q); var empty = JsonSerializer.SerializeToElement(new { });
         JsonElement In(object o) => JsonSerializer.SerializeToElement(o);
         if (System.Text.RegularExpressions.Regex.Match(question, @"\b\p{Lu}{1,3}-\d{3,}\b") is { Success: true } number) return Shipments(In(new { trazi = number.Value }));
-        foreach (var extra in Extra) if (Any(extra.Words)) return Run(extra.Name, empty, permissions);
+        foreach (var extra in Extra) if (Any(extra.Words)) return Run(extra.Name, In(new { pitanje = question }), permissions);
         if (Any("kredit", "dug ", "credit", " owe")) return Run("kredit", empty, permissions);
         if (Any("paznj", "hitno", "problem", "attention", "urgent")) return Attention();
         if (Any("dozvol", "istic", "istek", "obuk", "expir", "permit", "licen")) return Credentials();

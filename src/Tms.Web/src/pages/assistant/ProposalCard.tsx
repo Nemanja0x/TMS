@@ -9,6 +9,7 @@ import { FieldForm, type Field, type Option } from '../../components/FieldForm'
 import { Pill } from '../../components/Pill'
 import { RowsEditor } from '../../components/RowsEditor'
 import { t } from '../../i18n'
+import { SetupListForm } from '../../features/onboarding/SetupListForm'
 import { DECISION, PROPOSAL } from '../../lib/assistant'
 import { CAUSE } from '../../lib/balance'
 import { dt } from '../../lib/format'
@@ -147,6 +148,7 @@ function PointsForm({ payload, onSubmit }: FormProps) {
 function Form({ kind, payload, onSubmit }: FormProps & { kind: AiProposal['kind'] }) {
   const L = useLookups()
   const simple = (fields: Field[], fix: (v: Payload) => Payload = (v) => v) => <FieldForm initial={payload} fields={fields} submitLabel={ACCEPT} onSubmit={(v) => onSubmit(fix(v))} />
+  if ((kind as string) === 'SetupImport') return <SetupListForm payload={payload} onSubmit={onSubmit} />
   switch (kind) {
     case 'Order':
       return simple(orderFields(L), (v) => ({ ...v, partnerId: v.partnerId ?? 0 }))

@@ -8,6 +8,7 @@ import { useAuth, useMe } from '../auth/context'
 import { PasswordForm } from '../auth/PasswordForm'
 import { features } from '../features'
 import type { MenuGroup } from '../features/feature'
+import { TrainingBar } from '../features/onboarding/TrainingBar'
 import { t } from '../i18n'
 import { LookupsContext } from '../lib/lookups'
 import { fieldDevicesSimulated, usesAutomation } from '../lib/modes'
@@ -180,6 +181,7 @@ export function Shell() {
           </Menu>
         </div>
       </header>
+      <TrainingBar />
       <main>
         {lookups.isPending ? (
           <div className="center">
