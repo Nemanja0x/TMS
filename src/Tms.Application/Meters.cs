@@ -98,6 +98,7 @@ public class MeterService
     /// <summary>Pred točenje: merilo kome je rok prošao zaustavlja rad samo ako je tako podešeno.</summary>
     public void EnsureUsable(Arm arm)
     {
+        ClosureService.Ensure(_store, arm);
         if (_store.Set<Meter>().FirstOrDefault(m => m.ArmId == arm.Id && m.Active && m.BlockWhenExpired) is not { } m) return;
         if (View(m).State is MeterState.Expired or MeterState.NeverCalibrated) throw TmsException.Conflict($"Merilo {m.Name} nema važeće baždarenje; točenje preko {arm.Name} nije dozvoljeno.");
     }

@@ -158,6 +158,8 @@ public class AttachmentService
         {
             case nameof(Tank): _store.Get<Tank>(entityId); break;
             case nameof(Sublot): _store.Get<Sublot>(entityId); break;
+            case nameof(MaintenanceAsset): _store.Get<MaintenanceAsset>(entityId); break;
+            case nameof(WorkOrder): _store.Get<WorkOrder>(entityId); break;
             case nameof(QualityTest): _store.Get<QualityTest>(entityId); break;
             case nameof(MeterCalibration): _store.Get<MeterCalibration>(entityId); break;
             case nameof(Material): _store.Get<Material>(entityId); break;
