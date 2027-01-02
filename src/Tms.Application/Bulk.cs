@@ -80,7 +80,7 @@ public class BulkService
     public async Task<BulkMovement> StartAsync(BulkJob job, BulkStart input, CancellationToken ct = default)
     {
         var tank = _store.Get<Tank>(input.TankId); var reason = input.OverrideReason?.Trim();
-        if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu.");
+        if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu."); TankGuard.EnsureAllowed(_store, tank);
         if (input.Interface && (job.Direction != TransactionDirection.Receipt || tank.MaterialId == job.MaterialId)) throw new TmsException("Mešavina se prima u rezervoar sa drugom robom; za istu robu počnite običan prijem.");
         if (!input.Interface && tank.MaterialId != job.MaterialId) throw TmsException.Conflict($"Rezervoar {tank.Name} sadrži drugu robu ({_dir.Name<Material>(tank.MaterialId)}).");
         if (job.Direction == TransactionDirection.Receipt && _stock.Refuses(tank, job.OwnerId) is { } refusal) throw TmsException.Conflict(refusal);

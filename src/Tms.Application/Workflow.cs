@@ -47,7 +47,7 @@ public class LoadingService
             var tank = _store.Get<Tank>(assignment.TankId);
             if (tank.MaterialId != c.MaterialId) throw TmsException.Conflict($"Rezervoar {tank.Name} sadrži robu koja nije ista kao na nalogu.");
             if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu.");
-            _quality.EnsureReleased(tank);
+            _quality.EnsureReleased(tank); TankGuard.EnsureAllowed(_store, tank);
             _ownership.EnsureInTank(s, seg, tank, c);
             if (_store.Set<MeterAuthorization>().Any(a => a.Open && a.Direction == TransactionDirection.Receipt && a.TankId == tank.Id))
                 throw TmsException.Conflict($"U rezervoar {tank.Name} je u toku prijem; istovremena otprema nije dozvoljena.");
@@ -172,7 +172,7 @@ public class ReceiptService
         var tank = _store.Find<Tank>(tankId ?? seg.TankId) ?? throw new TmsException("Prijemni rezervoar je obavezan.");
         // Blokada bez mogućnosti premošćenja: pogrešan rezervoar za vrstu robe.
         if (tank.MaterialId != seg.MaterialId) throw TmsException.Conflict($"Rezervoar {tank.Name} sadrži {_dir.Name<Material>(tank.MaterialId)}; prijem robe {_dir.Name<Material>(seg.MaterialId)} nije dozvoljen (mešanje robe).");
-        if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu.");
+        if (!tank.InService) throw TmsException.Conflict($"Rezervoar {tank.Name} nije u radu."); TankGuard.EnsureAllowed(_store, tank);
         if (_store.Find<Order>(seg.OrderId)?.StockOwnerId is { } owner && _stock.Refuses(tank, owner) is { } refusal) throw TmsException.Conflict(refusal);
         var arm = _store.Get<Arm>(armId);
         if (_store.Get<Bay>(arm.BayId).Kind != BayKind.TruckUnloading) throw new TmsException($"{arm.Name} nije istovarno mesto.");

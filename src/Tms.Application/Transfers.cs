@@ -84,7 +84,7 @@ public class TransferService
         var t = _store.Get<TankTransfer>(id);
         if (t.Status != TransferStatus.Created) throw TmsException.Conflict($"Transfer je u statusu {t.Status}.");
         EnsureTanksFree(t, overrideReason);
-        var source = _store.Get<Tank>(t.SourceTankId); var destination = _store.Get<Tank>(t.DestinationTankId);
+        var source = _store.Get<Tank>(t.SourceTankId); var destination = _store.Get<Tank>(t.DestinationTankId); TankGuard.EnsureAllowed(_store, destination);
         t.SourceStart = M(await _history.MeasureAsync(source, $"Početne mere, transfer {t.Number} (izvor)", ct)); t.DestinationStart = M(await _history.MeasureAsync(destination, $"Početne mere, transfer {t.Number} (odredište)", ct));
         t.Status = TransferStatus.InProgress; t.StartedUtc = _journal.Now; t.Operator = _journal.Operator;
         _journal.Write(LogCategory.Workflow, $"Transfer {t.Number} pokrenut: preuzeta početna merenja rezervoara {source.Name} i {destination.Name}.");
@@ -179,7 +179,7 @@ public class AdditiveReceiptService
     public async Task<AdditiveReceipt> StartAsync(int id, CancellationToken ct = default)
     {
         var r = _store.Get<AdditiveReceipt>(id);
-        if (r.Status != TransferStatus.Created) throw TmsException.Conflict($"Prijem je u statusu {r.Status}.");
+        if (r.Status != TransferStatus.Created) throw TmsException.Conflict($"Prijem je u statusu {r.Status}."); TankGuard.EnsureAllowed(_store, _store.Get<Tank>(r.TankId));
         r.Start = M(await _history.MeasureAsync(_store.Get<Tank>(r.TankId), $"Početne mere, prijem aditiva {r.Number}", ct));
         r.Status = TransferStatus.InProgress; r.Operator = _journal.Operator;
         _journal.Write(LogCategory.Workflow, $"Prijem aditiva {r.Number}: preuzete početne mere rezervoara.");
