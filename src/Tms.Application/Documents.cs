@@ -33,7 +33,7 @@ public class DocumentService
         sb.Append($"<article class=\"doc\"><h1>{EL(title)}</h1><table class=\"kv\">");
         foreach (var (label, value) in rows) sb.Append($"<tr><th>{EL(label)}</th><td>{E(value)}</td></tr>");
         sb.Append("</table>").Append(tableHtml).Append($"<p class=\"foot\">{EL("Izrađeno")}: {D(_journal.Now)}</p></article>");
-        return _store.Add(new Document { Type = type, ShipmentId = s.Id, SegmentNumber = segment, Title = L(title), Html = sb.ToString(), CreatedUtc = _journal.Now });
+        return DocumentSeals.Stamp(_store, _store.Add(new Document { Type = type, ShipmentId = s.Id, SegmentNumber = segment, Title = L(title), Html = sb.ToString(), CreatedUtc = _journal.Now }), L);
     }
     public string Table(string[] head, IEnumerable<string[]> rows)
     {

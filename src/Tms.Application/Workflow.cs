@@ -37,7 +37,7 @@ public class LoadingService
         if (arm.ProductId != product.Id || !arm.Active || !arm.RecipeActive || !arm.ControllerActive) throw TmsException.Conflict($"Utakačka ruka {arm.Name} trenutno ne može da toči {product.Name}.");
         _meters.EnsureUsable(arm);
 
-        _credentials.EnsureChecked(s);
+        _credentials.EnsureChecked(s); _queue.EnsureUnattended(s);
         // Dodela rezervoara je obavezna za svaku komponentu; roba u rezervoaru mora biti ista kao komponenta.
         var shares = new List<TankShare>();
         foreach (var c in product.Components)
