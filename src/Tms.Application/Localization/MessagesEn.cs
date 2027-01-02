@@ -11,7 +11,7 @@ namespace Tms.Application.Localization;
 internal static class MessagesEn
 {
     public static readonly (string Sr, string En)[] Entries =
-    {
+    [
         // ---------- Vrste zapisa ----------
         ("Kompanija", "Company"), ("Materijal", "Material"), ("Proizvod", "Product"), ("Osoba", "Person"), ("Transportna jedinica", "Transport unit"),
         ("Vozilo", "Vehicle"), ("Rezervoar", "Tank"), ("Ostrvo", "Bay"), ("Utakačka ruka", "Loading arm"), ("Porudžbina", "Order"), ("Nalog", "Shipment"),
@@ -1760,5 +1760,13 @@ internal static class MessagesEn
         ("Redni broj očitavanja na čitaču.", "Reading sequence number of the reader."),
         ("Masa na vagi, kg.", "Weight on the scale, kg."),
         ("Očitavanje je mirno.", "The reading is stable."),
-    };
+        .. DeliveryNotesMessagesEn.Entries,
+        .. TankWatchMessagesEn.Entries,
+        .. PlanningMessagesEn.Entries,
+        .. DriverAppMessagesEn.Entries,
+        .. MaintenanceMessagesEn.Entries,
+        .. BlendingMessagesEn.Entries,
+        .. SitesMessagesEn.Entries,
+        .. OnboardingMessagesEn.Entries,
+    ];
 }

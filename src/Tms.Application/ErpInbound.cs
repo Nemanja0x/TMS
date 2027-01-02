@@ -162,6 +162,14 @@ public static class ApplicationRegistration
     public static IServiceCollection AddTmsApplication(this IServiceCollection services)
     {
         services.AddSingleton(TimeProvider.System);
+        DeliveryNotesFeature.Register(services);
+        TankWatchFeature.Register(services);
+        PlanningFeature.Register(services);
+        DriverAppFeature.Register(services);
+        MaintenanceFeature.Register(services);
+        BlendingFeature.Register(services);
+        SitesFeature.Register(services);
+        OnboardingFeature.Register(services);
         services.AddScoped<IOperatorContext, OperatorContext>();
         services.AddScoped<Journal>().AddScoped<Directory>();
         services.AddScoped<MasterDataService>().AddScoped<OrderService>().AddScoped<StockService>().AddScoped<DocumentService>().AddScoped<ErpOutbox>();

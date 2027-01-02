@@ -25,14 +25,7 @@ public class TmsDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder model)
     {
-        void Map<T>(string table, Action<EntityTypeBuilder<T>>? configure = null) where T : Entity
-        {
-            var e = model.Entity<T>();
-            e.ToTable(table); e.HasKey(x => x.Id);
-            // Verzija je i uslov izmene u bazi: red koji je u međuvremenu promenio neko drugi se ne prepisuje.
-            e.Property(x => x.Version).IsConcurrencyToken();
-            configure?.Invoke(e);
-        }
+        void Map<T>(string table, Action<EntityTypeBuilder<T>>? configure = null) where T : Entity => model.Map(table, configure);
 
         Map<Company>("companies", e => { e.OwnsMany(x => x.Locations, o => o.ToJson()); e.HasIndex(x => x.ExternalId); });
         Map<Material>("materials");
@@ -112,6 +105,7 @@ public class TmsDbContext : DbContext
         Map<BulkMovement>("bulk_movements", e => { e.OwnsOne(x => x.Start, o => o.ToJson()); e.OwnsOne(x => x.End, o => o.ToJson()); e.HasIndex(x => new { x.Source, x.SourceId }); e.HasIndex(x => new { x.TankId, x.Status }); });
         Map<Pipeline>("pipelines"); Map<PipelineBatch>("pipeline_batches", e => e.HasIndex(x => new { x.PipelineId, x.Status }));
         Map<Appointment>("appointments", e => { e.HasIndex(x => x.StartUtc); e.HasIndex(x => x.ShipmentId); });
+        DeliveryNotesTables.Map(model); TankWatchTables.Map(model); PlanningTables.Map(model); DriverAppTables.Map(model); MaintenanceTables.Map(model); BlendingTables.Map(model); SitesTables.Map(model); OnboardingTables.Map(model);
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

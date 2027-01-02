@@ -338,9 +338,9 @@ public class FieldEventService : IFieldEvents
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly IFieldDevices _devices;
     private readonly QueueService _queue; private readonly LoadingService _loading; private readonly ReceiptService _receipts; private readonly ShipmentService _shipments; private readonly DocumentService _documents; private readonly RailService _rail; private readonly ErpOutbox _erp; private readonly TankHistoryService _tankHistory; private readonly SignInLog _signIns; private readonly BalanceService _balances;
-    private readonly NoticeService _notices;
-    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents, RailService rail, ErpOutbox erp, TankHistoryService tankHistory, SignInLog signIns, BalanceService balances, NoticeService notices)
-    { _notices = notices; _balances = balances; _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; _rail = rail; _erp = erp; _tankHistory = tankHistory; _signIns = signIns; }
+    private readonly NoticeService _notices; private readonly IEnumerable<IFeature> _features;
+    public FieldEventService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, QueueService queue, LoadingService loading, ReceiptService receipts, ShipmentService shipments, DocumentService documents, RailService rail, ErpOutbox erp, TankHistoryService tankHistory, SignInLog signIns, BalanceService balances, NoticeService notices, IEnumerable<IFeature> features)
+    { _features = features; _notices = notices; _balances = balances; _store = store; _journal = journal; _dir = dir; _devices = devices; _queue = queue; _loading = loading; _receipts = receipts; _shipments = shipments; _documents = documents; _rail = rail; _erp = erp; _tankHistory = tankHistory; _signIns = signIns; }
 
     public async Task OnMeterTicketAsync(MeterTicket ticket, CancellationToken ct = default)
     {
@@ -352,7 +352,7 @@ public class FieldEventService : IFieldEvents
         else await _receipts.CompleteAsync(auth, ticket, ct);
     }
 
-    public async Task OnTickAsync(CancellationToken ct = default) { await _queue.TickAsync(ct); await _erp.SendPendingAsync(ct); await _tankHistory.TickAsync(ct); _balances.Tick(); _signIns.Tick(); _notices.Tick(); }
+    public async Task OnTickAsync(CancellationToken ct = default) { await _queue.TickAsync(ct); await _erp.SendPendingAsync(ct); await _tankHistory.TickAsync(ct); _balances.Tick(); _signIns.Tick(); _notices.Tick(); foreach (var feature in _features) await feature.TickAsync(ct); }
 
     /// <summary>LPR kamera na ulaznoj rampi očitala registraciju.</summary>
     public Task<string> OnPlateReadAsync(string registration, CancellationToken ct = default)

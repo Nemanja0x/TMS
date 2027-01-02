@@ -14,7 +14,7 @@ public static class Permissions
         Override = "override", StockManage = "stock.manage", Devices = "devices", Kiosk = "kiosk", Erp = "erp", UsersManage = "users.manage", Simulator = "simulator",
         QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage", BillingManage = "billing.manage", NotificationsManage = "notifications.manage", BulkOperate = "bulk.operate", EquipmentManage = "equipment.manage", ComplianceManage = "compliance.manage", NodeManage = "node.manage", CenterNode = "center.node", Assistant = "assistant.use";
 
-    public static readonly IReadOnlyList<(string Key, string Description)> All = new[]
+    public static readonly IReadOnlyList<(string Key, string Description)> All = new (string Key, string Description)[]
     {
         (MasterEdit, "Izmena master podataka i opreme"), (OrdersEdit, "Izmena porudžbina"), (ShipmentsEdit, "Kreiranje i izmena naloga, dodavanje u red"),
         (ShipmentsStatus, "Ručna promena statusa naloga i poništavanje transakcija"), (ManualTransaction, "Ručni unos transakcije"),
@@ -31,7 +31,7 @@ public static class Permissions
         (ComplianceManage, "Propisi: akciza, poreklo biogoriva, dozvole i obuke"),
         (NodeManage, "Rad bez prekida: predaja posla rezervnom serveru"), (CenterNode, "Terminal: javljanje centru (samo za ključ terminala)"),
         (Assistant, "AI pomoćnik: pitanja, čitanje papira, predlozi i primopredaja smene")
-    };
+    }.Concat(DeliveryNotesFeature.Permissions).Concat(TankWatchFeature.Permissions).Concat(PlanningFeature.Permissions).Concat(DriverAppFeature.Permissions).Concat(MaintenanceFeature.Permissions).Concat(BlendingFeature.Permissions).Concat(SitesFeature.Permissions).Concat(OnboardingFeature.Permissions).ToList();
     public static bool Exists(string key) => All.Any(p => p.Key == key);
     /// <summary>
     /// Uska prava: ključ uređaja koji ima samo njih (kiosk stoji u čekaonici, pred vozačima) vidi isključivo rute koje to pravo

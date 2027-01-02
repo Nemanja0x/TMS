@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { en } from './en'
 import { enNew } from './en.new'
+import { featuresEn } from '../features/en'
 
 /** Modul se učitava iznova, jer se jezik čita jednom, pri učitavanju. Bez oznake: korisnik još ništa nije izabrao. */
 async function load(stored?: string) {
@@ -34,11 +35,11 @@ describe('jezik', () => {
   })
 })
 
-const sources = import.meta.glob<string>(['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}', '!../test/**', '!../i18n/**', '!../api/schema.d.ts'], { query: '?raw', import: 'default', eager: true })
+const sources = import.meta.glob<string>(['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}', '!../test/**', '!../i18n/**', '!../api/schema.d.ts', '!../features/**/en.ts'], { query: '?raw', import: 'default', eager: true })
 const CALL = /(?<![\w.$])t\(\s*('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)/g
 const withoutComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1')
 const unquote = (literal: string) => literal.slice(1, -1).replace(/\\n/g, '\n').replace(/\\(.)/g, '$1')
-const dictionary: Record<string, string> = { ...enNew, ...en }
+const dictionary: Record<string, string> = { ...featuresEn, ...enNew, ...en }
 
 describe('engleski rečnik', () => {
   it('ima svaki tekst koji ekrani traže', () => {

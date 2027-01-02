@@ -37,6 +37,7 @@ import { DevicesPage } from './pages/devices/DevicesPage'
 import { MetersPage } from './pages/meters/MetersPage'
 import { NotificationsPage } from './pages/notifications/NotificationsPage'
 import { ImportPage } from './pages/import/ImportPage'
+import { features } from './features'
 import { PortalApp } from './portal/PortalApp'
 import { t } from './i18n'
 
@@ -101,6 +102,9 @@ export function App() {
             <Route path="nalozi" element={<ShipmentsPage />}>
               <Route path=":id" element={<ShipmentDetailRoute />} />
             </Route>
+            {features.flatMap((f) => f.routes).filter((r) => !r.permission || can(r.permission)).map((r) => (
+              <Route key={r.path} path={r.path} element={r.element} />
+            ))}
             <Route path="*" element={<Navigate to="/pregled" replace />} />
           </Route>
         </Routes>

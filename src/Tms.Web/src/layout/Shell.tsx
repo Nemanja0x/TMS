@@ -6,6 +6,8 @@ import { api } from '../api/client'
 import type { AutomationStatus, Lookups } from '../api/types'
 import { useAuth, useMe } from '../auth/context'
 import { PasswordForm } from '../auth/PasswordForm'
+import { features } from '../features'
+import type { MenuGroup } from '../features/feature'
 import { t } from '../i18n'
 import { LookupsContext } from '../lib/lookups'
 import { fieldDevicesSimulated, usesAutomation } from '../lib/modes'
@@ -26,8 +28,9 @@ const MAIN: NavItem[] = [
   { label: t('Termini'), to: '/termini' },
   { label: t('Pomoćnik'), to: '/pomocnik', permission: 'assistant.use' },
 ]
-const GROUPS: { label: string; items: NavItem[] }[] = [
+const GROUPS: { key: MenuGroup; label: string; items: NavItem[] }[] = [
   {
+    key: 'transport',
     label: t('Prevoz'),
     items: [
       { label: t('Tok vozila'), to: '/vozac', only: 'devices' },
@@ -38,6 +41,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
+    key: 'goods',
     label: t('Roba'),
     items: [
       { label: t('Zalihe i poravnanje'), to: '/zalihe' },
@@ -53,6 +57,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
+    key: 'compliance',
     label: t('Propisi'),
     items: [
       { label: t('Dozvole i obuke'), to: '/dozvole' },
@@ -61,6 +66,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
+    key: 'system',
     label: t('Sistem'),
     items: [
       { label: t('Master podaci'), to: '/maticni' },
@@ -117,7 +123,7 @@ export function Shell() {
             </NavLink>
           ))}
           {GROUPS.map((group) => {
-            const items = group.items.filter(shown)
+            const items = [...group.items, ...features.flatMap((f) => f.menu).filter((m) => m.group === group.key)].filter(shown)
             return (
               <Menu key={group.label} position="bottom-start">
                 <Menu.Target>

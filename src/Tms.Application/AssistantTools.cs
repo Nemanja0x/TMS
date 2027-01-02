@@ -51,11 +51,15 @@ public class AssistantTools
 {
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly TerminalService _terminal; private readonly StockService _stock; private readonly QualityService _quality; private readonly ReportService _reports;
     private readonly QueueService _queue; private readonly AppointmentService _appointments; private readonly CredentialService _credentials; private readonly MeterService _meters; private readonly LiftingService _lifting; private readonly AttentionService _attention; private readonly EquipmentService _equipment;
-    public AssistantTools(ITmsStore store, Journal journal, Directory dir, TerminalService terminal, StockService stock, QualityService quality, ReportService reports, QueueService queue, AppointmentService appointments, CredentialService credentials, MeterService meters, LiftingService lifting, AttentionService attention, EquipmentService equipment)
-    { _store = store; _journal = journal; _dir = dir; _terminal = terminal; _stock = stock; _quality = quality; _reports = reports; _queue = queue; _appointments = appointments; _credentials = credentials; _meters = meters; _lifting = lifting; _attention = attention; _equipment = equipment; }
+    private readonly IEnumerable<IFeature> _features;
+    public AssistantTools(ITmsStore store, Journal journal, Directory dir, TerminalService terminal, StockService stock, QualityService quality, ReportService reports, QueueService queue, AppointmentService appointments, CredentialService credentials, MeterService meters, LiftingService lifting, AttentionService attention, EquipmentService equipment, IEnumerable<IFeature> features)
+    { _store = store; _journal = journal; _dir = dir; _terminal = terminal; _stock = stock; _quality = quality; _reports = reports; _queue = queue; _appointments = appointments; _credentials = credentials; _meters = meters; _lifting = lifting; _attention = attention; _equipment = equipment; _features = features; }
 
     private sealed record Tool(string Name, string Description, (string Name, string Type, string Text, bool Required)[] Fields, Func<JsonElement, ToolAnswer> Run, string? Permission = null);
-    private List<Tool> All => new()
+    /// <summary>Upiti koje daju funkcije, pored osnovnih.</summary>
+    public IEnumerable<FeatureTool> Extra => _features.SelectMany(f => f.Tools());
+    private List<Tool> All => Core.Concat(Extra.Select(t => new Tool(t.Name, t.Description, t.Fields, t.Run, t.Permission))).ToList();
+    private List<Tool> Core => new()
     {
         new("paznja", "Šta na terminalu sada traži čoveka, po hitnosti: red čekanja, zalihe, kvalitet, bilans, rokovi, veze sa drugim sistemima.", Array.Empty<(string, string, string, bool)>(), _ => Attention()),
         new("rezervoari", "Stanje svakog rezervoara: roba, knjiženo, kapacitet, slobodan prostor, u radu, sme li da se toči.", Array.Empty<(string, string, string, bool)>(), _ => Tanks()),
@@ -171,6 +175,7 @@ public class AssistantTools
         var (from, to) = Period(q); var empty = JsonSerializer.SerializeToElement(new { });
         JsonElement In(object o) => JsonSerializer.SerializeToElement(o);
         if (System.Text.RegularExpressions.Regex.Match(question, @"\b\p{Lu}{1,3}-\d{3,}\b") is { Success: true } number) return Shipments(In(new { trazi = number.Value }));
+        foreach (var extra in Extra) if (Any(extra.Words)) return Run(extra.Name, empty, permissions);
         if (Any("kredit", "dug ", "credit", " owe")) return Run("kredit", empty, permissions);
         if (Any("paznj", "hitno", "problem", "attention", "urgent")) return Attention();
         if (Any("dozvol", "istic", "istek", "obuk", "expir", "permit", "licen")) return Credentials();

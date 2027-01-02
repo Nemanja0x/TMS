@@ -63,8 +63,8 @@ public class AssistantTests
         m.Reply = (round, r) => round switch { 0 => Model.Call("kredit", new { }), 1 => Model.Call("dnevnik", new { trazi = $"Osoba-{person.Id}" }), _ => Model.Say($"Vozač je Osoba-{person.Id}.") }; w.Get<Journal>().Write(LogCategory.Operator, "Vozač Marko Petrović je kasnio.");
         var t = await Run(w, new(AiKind.Question, "Gde je Marko Petrović?")); DoesNotContain(m.Asked.Single().Tools, x => x.Name == "kredit"); DoesNotContain("Petrović", m.Asked[0].Text); True(m.Results[0].Error); False(m.Results[1].Error); DoesNotContain("Petrović", m.Results[1].Text); Contains($"Osoba-{person.Id}", m.Results[1].Text);
         Equal("Vozač je Marko Petrović.", t.Answer);
-        // Spisak upita je namerno zaključan ovde: svaki nov upit neko mora svesno da doda, i to samo za čitanje.
-        Equal(new[] { "dnevnik", "dozvole", "izvestaj", "kredit", "merila", "nalozi", "paznja", "porudzbine", "red_cekanja", "rezervoari", "termini", "uredjaji" }, w.Get<AssistantTools>().For(Permissions.All.Select(p => p.Key).ToList()).Select(x => x.Name).OrderBy(x => x, StringComparer.Ordinal));
+        // Spisak upita je namerno zaključan ovde: svaki nov upit neko mora svesno da doda, i to samo za čitanje. Upite funkcija zaključava test te funkcije.
+        Equal(new[] { "dnevnik", "dozvole", "izvestaj", "kredit", "merila", "nalozi", "paznja", "porudzbine", "red_cekanja", "rezervoari", "termini", "uredjaji" }, w.Get<AssistantTools>().For(Permissions.All.Select(p => p.Key).ToList()).Select(x => x.Name).Except(w.Get<AssistantTools>().Extra.Select(x => x.Name)).OrderBy(x => x, StringComparer.Ordinal));
     }
 
     [Fact(DisplayName = "pomoćnik: svaki upit radi i bez podataka i sa njima, a pogrešan unos vraća objašnjenje")]

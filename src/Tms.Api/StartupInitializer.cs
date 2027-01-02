@@ -33,7 +33,7 @@ public sealed class StartupInitializer : IActivation
         if (fresh)
         {
             var language = _config["Seed:Language"] == "sr" ? "sr" : "en";
-            SeedData.Run(scope.ServiceProvider, language); DemoTerminal.Run(scope.ServiceProvider, language);
+            SeedData.Run(scope.ServiceProvider, language); DemoTerminal.Run(scope.ServiceProvider, language); DemoFeatures.Run(scope.ServiceProvider, language);
         }
         if (_modes.AnySimulated) SimulationBootstrap.Sync(scope.ServiceProvider, fresh);
         var generated = scope.ServiceProvider.GetRequiredService<UserService>().EnsureInitialSetup(_config["Security:InitialAdminPassword"]);
