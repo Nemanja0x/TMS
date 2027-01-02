@@ -15,7 +15,7 @@ public record ImportResult(string Kind, IReadOnlyList<string> Columns, IReadOnly
 /// Uvoz šifarnika i porudžbina iz tabele. Red koji već postoji (po šifri ili registraciji) se menja, ostali se dodaju;
 /// prazno polje ostavlja postojeću vrednost. Pregled koristi ista pravila kao upis, pa se greške vide pre nego što se išta promeni.
 /// </summary>
-public class ImportService
+public partial class ImportService
 {
     private readonly ITmsStore _store; private readonly MasterDataService _master; private readonly OrderService _orders; private readonly Journal _journal;
     public ImportService(ITmsStore store, MasterDataService master, OrderService orders, Journal journal) { _store = store; _master = master; _orders = orders; _journal = journal; }
@@ -53,7 +53,7 @@ public class ImportService
             F("price", "Cena za 1000 L", false, null, "price", "unit price", "cena"), F("receiver", "Primalac", false, "naziv ili šifra", "receiver", "ship to"), F("address", "Adresa isporuke", false, null, "delivery address", "address", "adresa"),
             F("owner", "Vlasnik robe", false, "naziv ili šifra", "owner", "stock owner"), F("mode", "Prevoz", false, "drum, železnica, brod, cevovod", "mode", "transport"), F("note", "Napomena", false, null, "note")
         })
-    };
+    }.Concat(SetupKinds()).ToList();
 
     public static ImportKind Kind(string key) => Kinds.FirstOrDefault(k => k.Key == key) ?? throw TmsException.NotFound("Vrsta uvoza");
 
@@ -68,7 +68,7 @@ public class ImportService
         return sb.ToString();
     }
 
-    private sealed class Cells
+    private sealed partial class Cells
     {
         private readonly Dictionary<string, string> _v; private readonly List<string> _errors; private readonly ImportKind _kind;
         public Cells(ImportKind kind, Dictionary<string, string> v, List<string> errors) { _kind = kind; _v = v; _errors = errors; }
@@ -103,21 +103,14 @@ public class ImportService
         }
     }
 
-    public ImportResult Run(string kindKey, byte[] data, string fileName, bool apply)
+    public ImportResult Run(string kindKey, byte[] data, string fileName, bool apply) => Run(kindKey, TableReader.Read(data, fileName), fileName, apply);
+    /// <param name="map">Ispravljeno prepoznavanje: oznaka polja i zaglavlje kolone iz tabele; prazno zaglavlje znači da se polje ne uvozi.</param>
+    public ImportResult Run(string kindKey, List<List<string>> table, string fileName, bool apply, IReadOnlyDictionary<string, string>? map = null)
     {
-        var kind = Kind(kindKey); var table = TableReader.Read(data, fileName);
+        var kind = Kind(kindKey);
         var headAt = table.FindIndex(r => r.Any(c => !string.IsNullOrWhiteSpace(c)));
         if (headAt < 0) throw new TmsException("Tabela je prazna.");
-        // Zaglavlje: naziv polja na bilo kom podržanom jeziku ili neki od uobičajenih naziva.
-        var names = new Dictionary<string, string>();
-        foreach (var f in kind.Fields) names[Norm(f.Label)] = f.Key;
-        foreach (var f in kind.Fields) foreach (var a in f.Aliases.Concat(TerminalService.Languages.Select(l => Localization.MessageCatalog.Translate(f.Label, l)))) names.TryAdd(Norm(a), f.Key);
-        var columns = new Dictionary<string, int>(); var ignored = new List<string>();
-        for (var i = 0; i < table[headAt].Count; i++)
-        {
-            var h = table[headAt][i].Trim(); if (h.Length == 0) continue;
-            if (!names.TryGetValue(Norm(h.TrimEnd('*')), out var key) || !columns.TryAdd(key, i)) ignored.Add(h);
-        }
+        var (columns, ignored) = Columns(kind, table[headAt], map);
         var missing = kind.Fields.Where(f => f.Required && !columns.ContainsKey(f.Key)).Select(f => f.Label).ToList();
         if (missing.Count > 0) throw new TmsException($"Nedostaju kolone: {string.Join(", ", missing)}.", 400, missing);
 
@@ -136,7 +129,7 @@ public class ImportService
                     if (errors.Count == 0)
                         try
                         {
-                            (name, var identity, action) = kindKey switch { "companies" => CompanyRow(cells, errors), "persons" => PersonRow(cells, errors), "units" => UnitRow(cells, errors), "vehicles" => VehicleRow(cells, errors), _ => OrderRow(cells, errors) };
+                            (name, var identity, action) = kindKey switch { "companies" => CompanyRow(cells, errors), "persons" => PersonRow(cells, errors), "units" => UnitRow(cells, errors), "vehicles" => VehicleRow(cells, errors), "orders" => OrderRow(cells, errors), _ => SetupRow(kindKey, cells, errors) };
                             if (errors.Count == 0 && !seen.TryAdd(Norm(identity), i + 1)) errors.Add($"Isti zapis je već u redu {seen[Norm(identity)]}.");
                         }
                         catch (TmsException ex) { errors.Add(ex.Message); }

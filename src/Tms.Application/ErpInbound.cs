@@ -162,6 +162,14 @@ public static class ApplicationRegistration
     public static IServiceCollection AddTmsApplication(this IServiceCollection services)
     {
         services.AddSingleton(TimeProvider.System);
+        DeliveryNotesFeature.Register(services);
+        TankWatchFeature.Register(services);
+        PlanningFeature.Register(services);
+        DriverAppFeature.Register(services);
+        MaintenanceFeature.Register(services);
+        BlendingFeature.Register(services);
+        SitesFeature.Register(services);
+        OnboardingFeature.Register(services);
         services.AddScoped<IOperatorContext, OperatorContext>();
         services.AddScoped<Journal>().AddScoped<Directory>();
         services.AddScoped<MasterDataService>().AddScoped<OrderService>().AddScoped<StockService>().AddScoped<DocumentService>().AddScoped<ErpOutbox>();
@@ -171,6 +179,7 @@ public static class ApplicationRegistration
         services.AddScoped<TerminalService>().AddScoped<QualityService>().AddScoped<AttachmentService>().AddScoped<LiftingService>().AddScoped<AppointmentService>().AddScoped<ReportService>();
         services.AddScoped<OwnershipService>().AddScoped<BillingService>().AddScoped<PortalService>();
         services.AddSingleton<OutboundClock>().AddScoped<OutboundService>().AddSingleton<NoticeClock>().AddScoped<NoticeService>().AddScoped<ImportService>().AddSingleton<SignInThrottle>();
+        services.AddScoped<EquipmentService>().AddScoped<AttentionService>().AddScoped<AssistantTools>().AddScoped<ReadingMapper>().AddScoped<RuleReader>().AddScoped<AssistantService>().AddScoped<ProposalService>().AddSingleton<AssistantSignal>();
         services.AddScoped<CenterOutbox>().AddScoped<CenterNodeService>().AddScoped<CenterService>().AddScoped<ContinuityService>().AddSingleton<CenterLinkState>().AddSingleton<NodeState>();
         services.AddScoped<CredentialService>().AddScoped<ExciseService>().AddScoped<BioService>();
         services.AddScoped<Records>().AddScoped<BulkService>().AddScoped<MarineService>().AddScoped<PipelineService>();

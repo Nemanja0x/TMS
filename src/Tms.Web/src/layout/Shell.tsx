@@ -6,6 +6,10 @@ import { api } from '../api/client'
 import type { AutomationStatus, Lookups } from '../api/types'
 import { useAuth, useMe } from '../auth/context'
 import { PasswordForm } from '../auth/PasswordForm'
+import { features } from '../features'
+import { SecondFactorCard } from '../features/sites/SecondFactor'
+import type { MenuGroup } from '../features/feature'
+import { TrainingBar } from '../features/onboarding/TrainingBar'
 import { t } from '../i18n'
 import { LookupsContext } from '../lib/lookups'
 import { fieldDevicesSimulated, usesAutomation } from '../lib/modes'
@@ -24,9 +28,11 @@ const MAIN: NavItem[] = [
   { label: t('Nalozi'), to: '/nalozi' },
   { label: t('Red čekanja'), to: '/red' },
   { label: t('Termini'), to: '/termini' },
+  { label: t('Pomoćnik'), to: '/pomocnik', permission: 'assistant.use' },
 ]
-const GROUPS: { label: string; items: NavItem[] }[] = [
+const GROUPS: { key: MenuGroup; label: string; items: NavItem[] }[] = [
   {
+    key: 'transport',
     label: t('Prevoz'),
     items: [
       { label: t('Tok vozila'), to: '/vozac', only: 'devices' },
@@ -37,6 +43,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
+    key: 'goods',
     label: t('Roba'),
     items: [
       { label: t('Zalihe i poravnanje'), to: '/zalihe' },
@@ -52,6 +59,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
+    key: 'compliance',
     label: t('Propisi'),
     items: [
       { label: t('Dozvole i obuke'), to: '/dozvole' },
@@ -60,9 +68,11 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
     ],
   },
   {
+    key: 'system',
     label: t('Sistem'),
     items: [
       { label: t('Master podaci'), to: '/maticni' },
+      { label: t('Uređaji'), to: '/uredjaji' },
       { label: t('Uvoz iz tabele'), to: '/uvoz', permission: 'master.edit' },
       { label: t('Obaveštenja i štampa'), to: '/obavestenja', permission: 'notifications.manage' },
       { label: t('Simulator'), to: '/simulator', only: 'simulator' },
@@ -115,7 +125,7 @@ export function Shell() {
             </NavLink>
           ))}
           {GROUPS.map((group) => {
-            const items = group.items.filter(shown)
+            const items = [...group.items, ...features.flatMap((f) => f.menu).filter((m) => m.group === group.key)].filter(shown)
             return (
               <Menu key={group.label} position="bottom-start">
                 <Menu.Target>
@@ -172,6 +182,7 @@ export function Shell() {
           </Menu>
         </div>
       </header>
+      <TrainingBar />
       <main>
         {lookups.isPending ? (
           <div className="center">
@@ -187,6 +198,7 @@ export function Shell() {
       </main>
       <Modal opened={passwordOpen} onClose={() => setPasswordOpen(false)} title={t('Promena lozinke')}>
         <PasswordForm onChanged={() => setPasswordOpen(false)} />
+        <SecondFactorCard />
       </Modal>
     </div>
   )

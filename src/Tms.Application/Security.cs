@@ -12,9 +12,9 @@ public static class Permissions
     public const string MasterEdit = "master.edit", OrdersEdit = "orders.edit", ShipmentsEdit = "shipments.edit", ShipmentsStatus = "shipments.status",
         ManualTransaction = "transactions.manual", QueueManage = "queue.manage", LoadingOperate = "loading.operate", ReceiptsOperate = "receipts.operate",
         Override = "override", StockManage = "stock.manage", Devices = "devices", Kiosk = "kiosk", Erp = "erp", UsersManage = "users.manage", Simulator = "simulator",
-        QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage", BillingManage = "billing.manage", NotificationsManage = "notifications.manage", BulkOperate = "bulk.operate", ComplianceManage = "compliance.manage", NodeManage = "node.manage", CenterNode = "center.node";
+        QualityManage = "quality.manage", CreditManage = "credit.manage", AppointmentsManage = "appointments.manage", BillingManage = "billing.manage", NotificationsManage = "notifications.manage", BulkOperate = "bulk.operate", EquipmentManage = "equipment.manage", ComplianceManage = "compliance.manage", NodeManage = "node.manage", CenterNode = "center.node", Assistant = "assistant.use";
 
-    public static readonly IReadOnlyList<(string Key, string Description)> All = new[]
+    public static readonly IReadOnlyList<(string Key, string Description)> All = new (string Key, string Description)[]
     {
         (MasterEdit, "Izmena master podataka i opreme"), (OrdersEdit, "Izmena porudžbina"), (ShipmentsEdit, "Kreiranje i izmena naloga, dodavanje u red"),
         (ShipmentsStatus, "Ručna promena statusa naloga i poništavanje transakcija"), (ManualTransaction, "Ručni unos transakcije"),
@@ -27,9 +27,11 @@ public static class Permissions
         (BillingManage, "Ugovori, cene usluga i obračuni"),
         (NotificationsManage, "Obaveštenja, štampači i neuspela slanja"),
         (BulkOperate, "Pristan i cevovod: najave, pretovar, kontrolna lista i vreme stajanja"),
+        (EquipmentManage, "Uređaji: veza, opis signala i puštanje u rad"),
         (ComplianceManage, "Propisi: akciza, poreklo biogoriva, dozvole i obuke"),
-        (NodeManage, "Rad bez prekida: predaja posla rezervnom serveru"), (CenterNode, "Terminal: javljanje centru (samo za ključ terminala)")
-    };
+        (NodeManage, "Rad bez prekida: predaja posla rezervnom serveru"), (CenterNode, "Terminal: javljanje centru (samo za ključ terminala)"),
+        (Assistant, "AI pomoćnik: pitanja, čitanje papira, predlozi i primopredaja smene")
+    }.Concat(DeliveryNotesFeature.Permissions).Concat(TankWatchFeature.Permissions).Concat(PlanningFeature.Permissions).Concat(DriverAppFeature.Permissions).Concat(MaintenanceFeature.Permissions).Concat(BlendingFeature.Permissions).Concat(SitesFeature.Permissions).Concat(OnboardingFeature.Permissions).ToList();
     public static bool Exists(string key) => All.Any(p => p.Key == key);
     /// <summary>
     /// Uska prava: ključ uređaja koji ima samo njih (kiosk stoji u čekaonici, pred vozačima) vidi isključivo rute koje to pravo
@@ -270,8 +272,9 @@ public static class ApiJson
 /// <param name="MustChangePassword">Korisnik ne može da nastavi rad dok ne promeni lozinku (postavio ju je neko drugi ili je istekla).</param>
 /// <param name="PasswordExpiresUtc">Kada lozinka ističe; prazno ako lozinke ne ističu.</param>
 /// <param name="PasswordNotice">Poruka za korisnika o lozinci (mora se promeniti, ističe uskoro); prazno ako nema šta da se kaže.</param>
+/// <param name="SecondFactor">Šta prijavi još nedostaje: Code ili Setup; prazno kada je potpuna. Popunjava se samo u odgovoru na prijavu.</param>
 public record UserInfo(int Id, string Username, string FirstName, string LastName, int RoleId, string Role, bool Active, DateTime? LastLoginUtc, IReadOnlyList<string> Permissions, int Version,
-    bool MustChangePassword = false, DateTime? PasswordExpiresUtc = null, string? PasswordNotice = null, int? CompanyId = null, string? CardSerial = null, bool HasPin = false);
+    bool MustChangePassword = false, DateTime? PasswordExpiresUtc = null, string? PasswordNotice = null, int? CompanyId = null, string? CardSerial = null, bool HasPin = false, string? SecondFactor = null);
 public record UserInput(string Username, string FirstName, string LastName, int RoleId, bool Active, string? Password, int Version = 0, int? CompanyId = null, string? CardSerial = null, string? Pin = null);
 
 /// <summary>Korisnici, role i prijava (3.11.4, 3.11.5).</summary>
@@ -484,11 +487,13 @@ public class UserService
         {
             var all = Permissions.All.Select(p => p.Key).ToList();
             var dispatcher = new List<string> { Permissions.OrdersEdit, Permissions.ShipmentsEdit, Permissions.ShipmentsStatus, Permissions.ManualTransaction, Permissions.QueueManage,
-                Permissions.LoadingOperate, Permissions.ReceiptsOperate, Permissions.StockManage, Permissions.Devices };
+                Permissions.LoadingOperate, Permissions.ReceiptsOperate, Permissions.StockManage, Permissions.Devices,
+                // Ono što menja granice, pravila i bezbednost ostaje administratoru, dok ga on ne dodeli.
+                TankWatchFeature.Operate, PlanningFeature.Manage, DriverAppFeature.ManageLinks, MaintenanceFeature.Report, MaintenanceFeature.PermitRequest, OnboardingFeature.Train };
             _store.Add(new Role { Name = "Administrator", Description = "Sva prava", Permissions = all });
-            _store.Add(new Role { Name = "Vođa smene", Description = "Operativa i premošćenje blokada", Permissions = dispatcher.Append(Permissions.Override).ToList() });
+            _store.Add(new Role { Name = "Vođa smene", Description = "Operativa i premošćenje blokada", Permissions = dispatcher.Concat(new[] { Permissions.Override, MaintenanceFeature.Manage, MaintenanceFeature.PermitApprove, BlendingFeature.Manage }).ToList() });
             _store.Add(new Role { Name = "Dispečer", Description = "Operativa u dispečerskom centru", Permissions = dispatcher });
-            _store.Add(new Role { Name = "Operater skladišta", Description = "Istovar i rad sa uređajima", Permissions = new() { Permissions.ReceiptsOperate, Permissions.Devices } });
+            _store.Add(new Role { Name = "Operater skladišta", Description = "Istovar i rad sa uređajima", Permissions = new() { Permissions.ReceiptsOperate, Permissions.Devices, TankWatchFeature.Operate, MaintenanceFeature.Report, MaintenanceFeature.PermitRequest, OnboardingFeature.Train } });
             _store.Add(new Role { Name = "Pregled", Description = "Samo čitanje", Permissions = new() });
         }
         if (_store.Set<User>().Any()) return null;

@@ -10,6 +10,7 @@ import '@fontsource-variable/manrope/wght.css'
 import './app.css'
 import { App } from './App'
 import { AuthProvider } from './auth/AuthProvider'
+import { publicPage } from './features/driverApp/PublicPages'
 import { htmlLang } from './i18n'
 import { fromLegacyAddress } from './lib/legacyAddress'
 import { PromptHost } from './lib/PromptHost'
@@ -34,10 +35,12 @@ createRoot(document.getElementById('root')!).render(
       <Notifications position="bottom-right" />
       <QueryClientProvider client={queryClient}>
         <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-          <AuthProvider>
-            <App />
-            <PromptHost />
-          </AuthProvider>
+          {publicPage(window.location.pathname) ?? (
+            <AuthProvider>
+              <App />
+              <PromptHost />
+            </AuthProvider>
+          )}
         </BrowserRouter>
       </QueryClientProvider>
     </MantineProvider>

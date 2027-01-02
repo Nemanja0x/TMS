@@ -117,6 +117,7 @@ public class QualityService
         var decided = tests.FirstOrDefault(t => t.Verdict != QualityVerdict.Pending);
         TankQuality Result(TankQualityState state, string? reason, QualityTest? t) => new(tank.Id, state, reason is null, reason, t?.Id, t?.Number, t?.ValidUntilUtc);
         if (decided is { Verdict: QualityVerdict.Rejected }) return Result(TankQualityState.Rejected, $"Rezervoar {tank.Name}: laboratorija je odbila robu (uzorak {decided.Number}). Uzmite nov uzorak ili sklonite robu.", decided);
+        if (BlendGate.Blocks(_store, tank) is { } blend) return Result(TankQualityState.AwaitingSample, blend, null);
         if (!tank.RequiresRelease) return Result(TankQualityState.NotRequired, null, decided);
         var newest = LastFilled(tank.Id);
         var valid = decided is not null && (newest is null || decided.SampledUtc >= newest) ? decided : null;
@@ -158,6 +159,8 @@ public class AttachmentService
         {
             case nameof(Tank): _store.Get<Tank>(entityId); break;
             case nameof(Sublot): _store.Get<Sublot>(entityId); break;
+            case nameof(MaintenanceAsset): _store.Get<MaintenanceAsset>(entityId); break;
+            case nameof(WorkOrder): _store.Get<WorkOrder>(entityId); break;
             case nameof(QualityTest): _store.Get<QualityTest>(entityId); break;
             case nameof(MeterCalibration): _store.Get<MeterCalibration>(entityId); break;
             case nameof(Material): _store.Get<Material>(entityId); break;
@@ -167,10 +170,17 @@ public class AttachmentService
             default: throw new TmsException("Uz ovu vrstu zapisa se ne prilažu fajlovi.");
         }
     }
-    private static string? Detect(byte[] d) =>
+    /// <summary>Vrsta fajla po sadržaju, a ne po imenu; prazno za sve što se ne prihvata.</summary>
+    public static string? Detect(byte[] d) =>
         d.AsSpan().StartsWith("%PDF-"u8) ? "application/pdf"
         : d.AsSpan().StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }) ? "image/png"
         : d.AsSpan().StartsWith(new byte[] { 0xFF, 0xD8, 0xFF }) ? "image/jpeg" : null;
+
+    public static string CleanName(string fileName)
+    {
+        var name = new string(Path.GetFileName(fileName.Replace('\\', '/')).Where(c => !char.IsControl(c) && c is not ('"' or '<' or '>')).ToArray()).Trim();
+        return name.Length == 0 ? "document" : name.Length > 200 ? name[^200..] : name;
+    }
 
     public Attachment Add(string entityType, int entityId, AttachmentKind kind, bool withDelivery, string fileName, byte[] data)
     {
@@ -178,11 +188,10 @@ public class AttachmentService
         if (data.Length == 0) throw new TmsException("Fajl je prazan.");
         if (data.Length > MaxBytes) throw new TmsException("Fajl je veći od 10 MB.", 413);
         var type = Detect(data) ?? throw new TmsException("Prihvataju se samo PDF, PNG i JPEG fajlovi.", 415);
-        var name = new string(Path.GetFileName(fileName.Replace('\\', '/')).Where(c => !char.IsControl(c) && c is not ('"' or '<' or '>')).ToArray()).Trim();
-        if (name.Length == 0) name = "document";
+        var name = CleanName(fileName);
         var a = _store.Add(new Attachment
         {
-            EntityType = entityType, EntityId = entityId, Kind = kind, WithDelivery = withDelivery, FileName = name.Length > 200 ? name[^200..] : name, ContentType = type, SizeBytes = data.Length,
+            EntityType = entityType, EntityId = entityId, Kind = kind, WithDelivery = withDelivery, FileName = name, ContentType = type, SizeBytes = data.Length,
             Sha256 = Convert.ToHexStringLower(SHA256.HashData(data)), UploadedUtc = _journal.Now, UploadedBy = _journal.Operator
         });
         _store.Add(new AttachmentContent { AttachmentId = a.Id, Data = data });

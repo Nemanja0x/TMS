@@ -49,6 +49,7 @@ npm run gen:api  # samo u src/Tms.Web, uz pokrenut servis: tipovi iz opisa API-j
 
 Ostalo:
 
+- Probni uređaji (Modbus, AccuLoad, vage, Veeder-Root): `dotnet run --project tools/Tms.PlantEmulator -- --devices`; opis je u `docs/oprema.md`.
 - Probni OPC UA server: `dotnet run --project tools/Tms.PlantEmulator -- --port 4840`. Kako se servis usmerava na njega piše u `docs/opc-ua.md`, „Proba bez opreme".
 - Nova migracija posle izmene entiteta: `dotnet ef migrations add <Naziv> --project src/Tms.Infrastructure --startup-project src/Tms.Api --output-dir Persistence/Postgres/Migrations`.
 - Paket za Windows: `./scripts/Publish-Tms.ps1 -Output publish` (PowerShell). Provera instalacije: `scripts/Test-TmsService.ps1`.
@@ -65,9 +66,10 @@ Pre pull requesta pokreni: `dotnet build`, `dotnet test` (po mogućstvu i nad Po
 | `src/Tms.Api` | `Program.cs` (prijava, prava, transakcija po zahtevu), `Endpoints.cs` (sve rute), `appsettings.json` |
 | `src/Tms.Web` | ekrani operatera: React, Mantine, TanStack Query; uputstvo u `src/Tms.Web/README.md` |
 | `src/Tms.Kiosk` | kiosk za vozače: posebna aplikacija, bez Mantine-a; uputstvo u `src/Tms.Kiosk/README.md` |
+| `*/Features/<Ime>` | funkcije iz krugova 10–17: svaka ima svoj folder u Domain, Application, Api, Infrastructure i Web (`src/features/<ime>`); priključuje se kroz `IFeature` (`Application/Features/Feature.cs`) |
 | `tools/Tms.PlantEmulator` | probni OPC UA server; nije deo paketa servisa |
 | `tests/Tms.Tests` | xUnit: pravila, celi tokovi nad oba skladišta, kiosk, OPC UA nad probnim serverom |
-| `docs/` | `opc-ua.md`, `postavljanje-windows.md`, `poredjenje-sa-procedurama.md` |
+| `docs/` | `opc-ua.md`, `oprema.md`, `postavljanje-windows.md`, `poredjenje-sa-procedurama.md` |
 
 Spisak ruta sa potrebnim pravima daje pokrenut servis: `GET /api/routes` (posle prijave), a opis API-ja `/swagger`.
 
@@ -79,6 +81,10 @@ Spisak ruta sa potrebnim pravima daje pokrenut servis: `GET /api/routes` (posle 
 - **Verzije zapisa.** Izmena (`PUT`) vraća verziju koju je klijent pročitao; ako je zapis u međuvremenu promenjen, odgovor je 409. Korisničke izmene ostavljaju trag u istoriji izmena.
 - **Dva skladišta.** `InMemoryStore` i `EfStore` (PostgreSQL) stoje iza `ITmsStore`. Svaka izmena skladišta ide u oba, a testovi tokova se izvršavaju nad oba. Novo polje entiteta znači i novu migraciju.
 - **ERP.** Operacija samo upiše poruku; pozadinska petlja je šalje posle potvrde transakcije i ponavlja dok ne uspe. Poruka može stići više puta, sa istom oznakom.
+- **Pomoćnik** (`Assistant*.cs`, `Proposals.cs`, `Attention.cs`). Model dobija samo alate koji čitaju; sve što bi upisao je `AiProposal`, a upis radi postojeći servis kada čovek prihvati. Poziv modela ide u pozadini, van `IOperationGate`, da spor odgovor ne zaustavi terminal. Svaki zadatak koji može, ima i put po pravilima (`ByRules`). Alat koji šalje komandu opremi se ne dodaje.
+- **Funkcije (`IFeature`).** Nova funkcija se priključuje na „Traži pažnju“, pomoćnika, otkucaj i izlaz vozila kroz `IFeature`, bez izmene jezgra. Mesta gde se dve funkcije sreću pokriva `CrossFeatureTests`.
+- **Rezervoar van rada** može da drži više razloga (nalog, dozvola, promena robe). Oznaku `InService` zato vraća samo `ClosureService`, a ne funkcija koja je završila.
+- **Vežbe** (`TrainingGround`) su poseban skup službi u memoriji. Zahtev sa zaglavljem `X-Tms-Training` ide tamo; nova ruta za prijavu mora da bude u spisku `Outside`, inače bi prijava iz vežbe izdala kolačić.
 - **Događaji sa opreme** (kartice, tablice, merni listići) ulaze kroz `FieldEventService` / `IFieldEvents`, isto u simulaciji i u produkciji.
 - **OPC UA.** Četiri priključka dele jednu vezu. Biblioteku dodiruje samo `OpcUa/Link.cs`. Signali su u `SignalCatalog`, a adrese u podešavanjima (`Integration:OpcUa`). Svuda se koristi brojač umesto impulsa (`CmdSeq`/`AckSeq`, `TicketSeq`/`TicketAck`), da se ništa ne izgubi ni ne ponovi posle prekida veze. Redosled razmene sa računarom protoka je pretpostavljen.
 
@@ -96,7 +102,7 @@ Spisak ruta sa potrebnim pravima daje pokrenut servis: `GET /api/routes` (posle 
 
 ## Stanje
 
-Zapisano 1. 1. 2027, grana `proizvod` (od `main`, posle pull requesta #17). Na njoj se servis širi u proizvod za bilo koji terminal, po krugovima iz `docs/plan-proizvoda.md`; šta je urađeno piše uz svaki krug.
+Zapisano 2. 1. 2027. Krugovi 1–7 su u `main`; krugovi 8 i 9 su na grani `krug-9-oprema`, a krugovi 10–17 na grani `krugovi-10-17`, koja iz nje nastavlja. Servis se širi u proizvod za bilo koji terminal, po krugovima iz `docs/plan-proizvoda.md`; šta je urađeno piše uz svaki krug.
 
 **Urađeno.** Tokovi autocisterni i železnice, zalihe, red čekanja, korisnici i prava, istorija izmena, PostgreSQL, ekrani operatera u dve teme, kiosk za vozače (prijava: kartica, nalog, PIN, redni broj), OPC UA veza sa četiri adaptera i probni server. Pregled po poglavljima je u `README.md`, „Šta je pokriveno".
 
@@ -104,6 +110,8 @@ Zapisano 1. 1. 2027, grana `proizvod` (od `main`, posle pull requesta #17). Na n
 
 - Adapter za SAP nije napisan; format poruka prema SAP-u je privremen. Slanje webhook-om, e-poštom i na mrežni štampač je napisano, a provereno samo nad probnim prijemnicima.
 - OPC UA adapteri su provereni samo nad probnim serverom. Adrese signala i redosled razmene čekaju podatke sa terminala.
+- Uređaji povezani neposredno (`docs/oprema.md`) su provereni samo nad simulatorima.
+- Pomoćnik je proveren po pravilima i nad lažnim servisom modela, ne sa pravim AI modelom.
 - Kiosk nije proveren na uređaju sa ekranom na dodir i pravim čitačem kartica.
 - Instalacija je proverena na Windows mašini GitHub-a, ne na serveru naručioca.
 

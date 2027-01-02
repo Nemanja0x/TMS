@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Modal, NativeSelect, TextInput } from '@mantine/core'
 import { useSearchParams } from 'react-router'
 import { api } from '../../api/client'
-import type { BalanceDay, BalanceRule, BalanceTrend, DailyBalance, LossCause, MaterialBalance } from '../../api/types'
+import type { AiTask, BalanceDay, BalanceRule, BalanceTrend, DailyBalance, LossCause, MaterialBalance } from '../../api/types'
 import { useAuth } from '../../auth/context'
 import { ActionButton } from '../../components/ActionButton'
 import { DataTable } from '../../components/DataTable'
@@ -19,6 +19,8 @@ import { nm, useLookups } from '../../lib/lookups'
 import { Cancelled, confirmAction } from '../../lib/prompts'
 import { terminalDateTime, terminalDay, useTerminal } from '../../lib/terminal'
 import { useRun } from '../../lib/useRun'
+import { ASSISTANT } from '../../lib/assistant'
+import { TaskCard } from '../assistant/TaskCard'
 
 const TABS = [
   ['dan', t('Dan')],
@@ -138,6 +140,8 @@ function TankDay({ balance: b, zone, onClose }: { balance: DailyBalance; zone?: 
   const run = useRun()
   const { can } = useAuth()
   const trend = useQuery({ queryKey: ['balance', 'trend', b.tankId], queryFn: () => api<BalanceTrend>('GET', `/balance/trend/${b.tankId}?days=30`) })
+  const [explaining, setExplaining] = useState<number | null>(null)
+  const explain = async () => setExplaining((await run(() => api<AiTask>('POST', '/assistant/tasks', { kind: 'Loss', subjectId: b.id })))?.id ?? null)
   const reviewable = b.id > 0 && b.status !== 'NoMeasurement' && can('stock.manage')
   return (
     <Modal opened onClose={onClose} size={980} title={<>{t('{tank}, {day}', { tank: nm(L.tanks, b.tankId), day: b.day })} {mark(b)}</>}>
@@ -162,6 +166,7 @@ function TankDay({ balance: b, zone, onClose }: { balance: DailyBalance; zone?: 
           />
         </>
       )}
+      {b.id > 0 && b.difference != null && can(ASSISTANT) && (explaining === null ? <ActionButton small onClick={explain}>{t('Objasni razliku')}</ActionButton> : <TaskCard id={explaining} title={t('Objašnjenje razlike')} />)}
       <h3>{t('Poslednjih 30 dana')}</h3>
       {trend.data ? <Trend trend={trend.data} /> : <PageState queries={[trend]} />}
       {b.reviewedBy && <p className="notice-line">{t('Pregledao {name}: {cause}. {note}', { name: b.reviewedBy, cause: b.reviewCause ? CAUSE[b.reviewCause] : '', note: b.reviewNote ?? '' })}</p>}

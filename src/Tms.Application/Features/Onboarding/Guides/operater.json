@@ -1,0 +1,359 @@
+[
+  {
+    "id": "nalog",
+    "route": "/nalozi",
+    "words": "nalog novi napraviti otvoriti shipment create new order porudzbina vozilo vozac",
+    "sr": {
+      "title": "Napravite nalog za utovar",
+      "when": "Kada vozilo dolazi po robu, a nalog nije stigao iz poslovnog sistema.",
+      "steps": [
+        "Otvorite Nalozi i izaberite „+ Novi nalog“.",
+        "Izaberite vozilo, vozača i prevoznika.",
+        "Za svaku komoru izaberite porudžbinu i količinu.",
+        "Sačuvajte. Nalog se pojavljuje na listi kao kreiran."
+      ],
+      "watch": "Količina ne sme biti veća od komore ni od ostatka porudžbine. Ako program odbije nalog, razlog piše uz polje."
+    },
+    "en": {
+      "title": "Create a loading shipment",
+      "when": "When a vehicle comes for product and the shipment did not arrive from the business system.",
+      "steps": [
+        "Open Shipments and choose “+ New shipment”.",
+        "Choose the vehicle, the driver and the carrier.",
+        "For each compartment, choose the order and the quantity.",
+        "Save. The shipment appears on the list as created."
+      ],
+      "watch": "The quantity must not exceed the compartment or what is left on the order. If the program refuses the shipment, it says why."
+    }
+  },
+  {
+    "id": "red",
+    "route": "/nalozi",
+    "words": "red cekanja dodati ubaciti prijaviti prijava queue add enqueue check-in nece ne moze",
+    "sr": {
+      "title": "Stavite nalog u red čekanja",
+      "when": "Kada vozač ne može sam da se prijavi, ili kiosk ne radi.",
+      "steps": [
+        "Otvorite nalog na listi Nalozi.",
+        "Izaberite „Dodaj u red“.",
+        "Ako program odbije, pročitajte sve razloge: dozvole, kredit, termin ili kvalitet.",
+        "Rešite razlog, pa ponovite."
+      ],
+      "watch": "Razlog se rešava tamo gde je nastao. Ne menjajte podatke samo da bi nalog prošao."
+    },
+    "en": {
+      "title": "Add a shipment to the queue",
+      "when": "When the driver cannot check in, or the kiosk is out of order.",
+      "steps": [
+        "Open the shipment from the Shipments list.",
+        "Choose “Add to queue”.",
+        "If the program refuses, read every reason: permits, credit, appointment or quality.",
+        "Solve the reason, then try again."
+      ],
+      "watch": "Solve the reason where it started. Do not change data only to get the shipment through."
+    }
+  },
+  {
+    "id": "ostrvo",
+    "route": "/red",
+    "words": "dodeliti ostrvo rucno redosled pomeriti prednost pozvati bay assign release move priority call",
+    "sr": {
+      "title": "Dodelite ostrvo ili promenite redosled",
+      "when": "Kada automatsko pozivanje nije dovoljno: kvar na ostrvu, hitna isporuka.",
+      "steps": [
+        "Otvorite Red čekanja.",
+        "Pomerite vozilo napred ili nazad strelicama.",
+        "Da pozovete vozilo odmah, izaberite „Dodeli ostrvo…“.",
+        "Ako je vozilo otišlo, a ostrvo je i dalje zauzeto, izaberite „Oslobodi ostrvo“."
+      ],
+      "watch": "Pre nego što oslobodite ostrvo, proverite na licu mesta da je zaista prazno."
+    },
+    "en": {
+      "title": "Assign a bay or change the order",
+      "when": "When automatic calling is not enough: a bay is out of order, a delivery is urgent.",
+      "steps": [
+        "Open Queue.",
+        "Move the vehicle forward or back with the arrows.",
+        "To call a vehicle now, choose “Assign bay…”.",
+        "If the vehicle has left and the bay is still taken, choose “Release bay”."
+      ],
+      "watch": "Before you release a bay, check on site that it is really empty."
+    }
+  },
+  {
+    "id": "tok-vozila",
+    "route": "/vozac",
+    "words": "tok vozila rampa kartica ostrvo tocenje odobriti zapoceti utovar pokrenuti komora uzemljenje loading start gate card flow approve load",
+    "sr": {
+      "title": "Provedite vozilo od rampe do utovara",
+      "when": "Kada čitači ili displej ne rade, pa vozilo vodite sa ekrana.",
+      "steps": [
+        "Otvorite Prevoz, pa Tok vozila, i izaberite karticu vozila.",
+        "Očitajte karticu na ulaznoj rampi.",
+        "Kada je ostrvo dodeljeno, očitajte karticu na tom ostrvu.",
+        "Izaberite komoru i ruku, pa odobrite točenje.",
+        "Ponovite za svaku komoru i sačekajte da sve završi."
+      ],
+      "watch": "Uzemljenje i zaštitu od prepunjavanja drži oprema na ostrvu, a ne TMS. Kada ona ne dozvoli točenje, pozovite održavanje."
+    },
+    "en": {
+      "title": "Take a vehicle from the gate to loading",
+      "when": "When readers or the display are out of order and you lead the vehicle from the screen.",
+      "steps": [
+        "Open Transport, then Vehicle flow, and choose the vehicle card.",
+        "Read the card at the entry gate.",
+        "When a bay is assigned, read the card at that bay.",
+        "Choose the compartment and the arm, then approve loading.",
+        "Repeat for each compartment and wait for everything to finish."
+      ],
+      "watch": "Earthing and overfill protection belong to the equipment at the bay, not to TMS. When the equipment does not allow loading, call maintenance."
+    }
+  },
+  {
+    "id": "otpremnica",
+    "route": "/nalozi",
+    "words": "otpremnica stampa dokument papir izdati zakljuciti obradjeno delivery note print document issue paper process",
+    "sr": {
+      "title": "Izdajte papire i zaključite nalog",
+      "when": "Kada je sva roba utočena.",
+      "steps": [
+        "Na mestu štampe vozač prislanja karticu i papiri izlaze sami.",
+        "Ako štampač ne radi, otvorite nalog i nađite Dokumenti.",
+        "Otvorite otpremnicu u PDF-u ili je pošaljite na drugi štampač.",
+        "Ako nalog nije zaključen sam, prebacite ga ručno u Obrađeno."
+      ],
+      "watch": "Pre zaključenja uporedite količine na nalogu sa mernim listićima. Posle zaključenja podaci odlaze u poslovni sistem."
+    },
+    "en": {
+      "title": "Issue the papers and close the shipment",
+      "when": "When all the product has been loaded.",
+      "steps": [
+        "At the printing point the driver presents the card and the papers print.",
+        "If the printer does not work, open the shipment and find Documents.",
+        "Open the delivery note as a PDF or send it to another printer.",
+        "If the shipment did not close by itself, set it to Processed manually."
+      ],
+      "watch": "Before closing, compare the quantities on the shipment with the meter tickets. After closing, the data goes to the business system."
+    }
+  },
+  {
+    "id": "prekid",
+    "route": "/nalozi",
+    "words": "prekid stao staje kvar ruka greska nastaviti dotociti error fault stopped arm interrupted resume remaining",
+    "sr": {
+      "title": "Točenje je stalo pre kraja",
+      "when": "Kada je nalog u grešci jer je ruka stala.",
+      "steps": [
+        "Otvorite nalog i pročitajte grešku. Uzrok prvo rešite na ostrvu.",
+        "Proverite na listi transakcija koliko je stvarno utočeno.",
+        "Ako je merenje ispravno, prebacite nalog u Delimično utovareno.",
+        "Odobrite istu komoru ponovo. Program traži samo ostatak."
+      ],
+      "watch": "Ne prebacujte u Utovareno dok roba nije dotočena: otpremnica bi bila manja od porudžbine. Ispravno izmerenu količinu ne poništavajte."
+    },
+    "en": {
+      "title": "Loading stopped before the end",
+      "when": "When the shipment is in error because an arm stopped.",
+      "steps": [
+        "Open the shipment and read the error. Solve the cause at the bay first.",
+        "Check in the transactions how much was really loaded.",
+        "If the measurement is valid, set the shipment to Partially loaded.",
+        "Approve the same compartment again. The program asks only for the remainder."
+      ],
+      "watch": "Do not set it to Loaded until the rest is loaded: the delivery note would be short. Do not void a quantity that was measured correctly."
+    }
+  },
+  {
+    "id": "listic",
+    "route": "/nalozi",
+    "words": "listic merni neispravno merenje pogresan ponistiti transakcija storno meter ticket invalid wrong void reverse",
+    "sr": {
+      "title": "Merni listić nije ispravan",
+      "when": "Kada uz transakciju piše da merenje nije validno.",
+      "steps": [
+        "Ne zaključujte nalog.",
+        "Otvorite nalog i nađite transakciju sa neispravnim merenjem.",
+        "Izaberite „Poništi“ na toj transakciji i proverite da se količina vratila.",
+        "Ako je nalog u grešci, prebacite ga u Delimično utovareno.",
+        "Kada je merilo ispravno, ponovite točenje."
+      ],
+      "watch": "Koliko je robe stvarno u komori mora da se utvrdi na licu mesta pre ponovnog točenja. Komora koja nije prazna može da se prepuni."
+    },
+    "en": {
+      "title": "The meter ticket is not valid",
+      "when": "When a transaction says the measurement is invalid.",
+      "steps": [
+        "Do not close the shipment.",
+        "Open the shipment and find the transaction with the invalid measurement.",
+        "Choose “Void” on that transaction and check that the quantity went back.",
+        "If the shipment is in error, set it to Partially loaded.",
+        "When the meter works, load again."
+      ],
+      "watch": "How much product is really in the compartment must be established on site before loading again. A compartment that is not empty can overfill."
+    }
+  },
+  {
+    "id": "kvalitet",
+    "route": "/kvalitet",
+    "words": "kvalitet laboratorija uzorak pustiti odobriti roba rezervoar zaustavljen quality sample release laboratory tank",
+    "sr": {
+      "title": "Pustite robu posle laboratorije",
+      "when": "Kada rezervoar čeka odluku, pa utovar iz njega nije dozvoljen.",
+      "steps": [
+        "Otvorite Roba, pa Kvalitet robe.",
+        "Otvorite ispitivanje koje čeka odluku.",
+        "Uporedite svaki rezultat sa granicama.",
+        "Ako je sve u granicama, izaberite „Odobri za utovar“. Ako nije, izaberite „Odbij“ i napišite razlog."
+      ],
+      "watch": "Ne isključujte puštanje robe na rezervoaru da bi utovar prošao. Odobrenje van granica traži posebno pravo i razlog."
+    },
+    "en": {
+      "title": "Release product after the laboratory",
+      "when": "When a tank waits for a decision and loading from it is not allowed.",
+      "steps": [
+        "Open Product, then Product quality.",
+        "Open the test that is waiting for a decision.",
+        "Compare every result with the limits.",
+        "If everything is within limits, choose “Release for loading”. If not, choose “Reject” and give the reason."
+      ],
+      "watch": "Do not switch off release on the tank to get a load through. Releasing outside the limits needs a separate right and a reason."
+    }
+  },
+  {
+    "id": "kredit",
+    "route": "/nalozi",
+    "words": "kredit kvota limit prekoracen izuzetak dug kupac zaustavljen credit quota exceeded waiver allow customer hold",
+    "sr": {
+      "title": "Kupac je prekoračio kredit ili kvotu",
+      "when": "Kada nalog ne može u red zbog kredita ili kvote.",
+      "steps": [
+        "Otvorite nalog i pročitajte koliko nedostaje.",
+        "Pitajte onoga ko odlučuje o kupcu.",
+        "Ako ste dobili odobrenje, izaberite „Dozvoli ovaj utovar“ i napišite ko je odobrio i zašto.",
+        "Dodajte nalog u red."
+      ],
+      "watch": "Izuzetak važi samo za taj nalog. Limit menja samo onaj ko vodi kredite, a ne operater zbog jednog utovara."
+    },
+    "en": {
+      "title": "The customer exceeded credit or quota",
+      "when": "When a shipment cannot join the queue because of credit or quota.",
+      "steps": [
+        "Open the shipment and read how much is missing.",
+        "Ask the person who decides about the customer.",
+        "If you have approval, choose “Allow this load” and write who approved it and why.",
+        "Add the shipment to the queue."
+      ],
+      "watch": "The exception is valid for that shipment only. The limit is changed by whoever manages credit, not by the operator because of one load."
+    }
+  },
+  {
+    "id": "dozvole",
+    "route": "/dozvole",
+    "words": "dozvola adr obuka istekla vozac vozilo upisati potvrda permit licence training expired driver enter certificate",
+    "sr": {
+      "title": "Upišite dozvolu ili potvrdu o obuci",
+      "when": "Kada vozač ili vozilo ne može u red jer dokument nedostaje ili je istekao.",
+      "steps": [
+        "Otvorite Propisi, pa Dozvole i obuke.",
+        "Izaberite „Upiši novu“.",
+        "Izaberite vrstu, pa vozača, vozilo ili prevoznika.",
+        "Prepišite broj i rok tačno kako pišu na papiru.",
+        "Dodajte fotografiju ili PDF papira."
+      ],
+      "watch": "Ako papira nema, nema ni upisa. Ne isključujte obavezu za sve zbog jednog vozača."
+    },
+    "en": {
+      "title": "Enter a permit or a training certificate",
+      "when": "When a driver or a vehicle cannot join the queue because a document is missing or expired.",
+      "steps": [
+        "Open Compliance, then Permits and training.",
+        "Choose “Enter new”.",
+        "Choose the type, then the driver, the vehicle or the carrier.",
+        "Copy the number and the expiry date exactly as on the paper.",
+        "Add a photo or a PDF of the paper."
+      ],
+      "watch": "No paper, no entry. Do not switch off the requirement for everybody because of one driver."
+    }
+  },
+  {
+    "id": "bilans",
+    "route": "/bilans",
+    "words": "bilans razlika gubitak manjak visak objasniti dan zakljuciti balance loss difference explain close day",
+    "sr": {
+      "title": "Pregledajte dnevni bilans",
+      "when": "Svakog jutra, za prethodni dan.",
+      "steps": [
+        "Otvorite Roba, pa Dnevni bilans.",
+        "Pogledajte rezervoare kod kojih je razlika preko granice.",
+        "Otvorite razliku. Delovi koje program zna su već izdvojeni.",
+        "Utvrdite uzrok ostatka, upišite ga i izaberite „Zaključi pregled“."
+      ],
+      "watch": "Kada uzrok nije poznat, upišite da nije poznat. Izmišljen uzrok sakrije kvar merila ili curenje."
+    },
+    "en": {
+      "title": "Review the daily balance",
+      "when": "Every morning, for the previous day.",
+      "steps": [
+        "Open Product, then Daily balance.",
+        "Look at the tanks whose difference is over the limit.",
+        "Open the difference. The parts the program knows are already separated.",
+        "Establish the cause of the rest, enter it and choose “Finish review”."
+      ],
+      "watch": "When the cause is not known, say it is not known. An invented cause hides a faulty meter or a leak."
+    }
+  },
+  {
+    "id": "papir",
+    "route": "/neprekidnost",
+    "words": "sistem stao nema struje papir listic naknadni unos bez sistema outage paper offline late entry system down",
+    "sr": {
+      "title": "TMS je stao: radite po papiru",
+      "when": "Kada server ili mreža ne rade, a vozila čekaju.",
+      "steps": [
+        "Uzmite poslednji odštampan Spisak za rad bez sistema.",
+        "Za svaki utovar popunite papirni listić: nalog, komora, količina, vreme.",
+        "Kada se sistem vrati, otvorite Sistem, pa Rad bez prekida.",
+        "Izaberite „Unesi listić“ i prepišite svaki papir."
+      ],
+      "watch": "Kvalitet, dozvole i kredit tada niko ne proverava umesto vas. Program posle unosa pokaže šta bi zaustavio."
+    },
+    "en": {
+      "title": "TMS is down: work on paper",
+      "when": "When the server or the network is down and vehicles are waiting.",
+      "steps": [
+        "Take the last printed List for working without the system.",
+        "For every load fill in a paper ticket: shipment, compartment, quantity, time.",
+        "When the system is back, open System, then Continuity.",
+        "Choose “Enter ticket” and copy every paper."
+      ],
+      "watch": "Nobody checks quality, permits and credit for you then. After entry the program shows what it would have stopped."
+    }
+  },
+  {
+    "id": "smena",
+    "route": "/pomocnik",
+    "words": "smena primopredaja predati pregled sta se desilo shift handover hand over report",
+    "sr": {
+      "title": "Predajte smenu",
+      "when": "Na kraju smene.",
+      "steps": [
+        "Otvorite Pomoćnik i izaberite primopredaju smene.",
+        "Dopišite ono što sistem ne zna: dogovore, buku, curenje, ljude na terenu.",
+        "Pročitajte nacrt i ispravite ga.",
+        "Izaberite „Predaj smenu“."
+      ],
+      "watch": "Nacrt bez AI modela je spisak činjenica iz podataka. Za ono što predajete odgovarate vi, a ne program."
+    },
+    "en": {
+      "title": "Hand over the shift",
+      "when": "At the end of a shift.",
+      "steps": [
+        "Open Assistant and choose the shift handover.",
+        "Add what the system does not know: agreements, noise, leaks, people on site.",
+        "Read the draft and correct it.",
+        "Choose “Hand over the shift”."
+      ],
+      "watch": "Without an AI model the draft is a list of facts from the data. You answer for what you hand over, not the program."
+    }
+  }
+]

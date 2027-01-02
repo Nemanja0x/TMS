@@ -30,11 +30,15 @@ import { BalancePage } from './pages/balance/BalancePage'
 import { BioPage } from './pages/compliance/BioPage'
 import { CredentialsPage } from './pages/compliance/CredentialsPage'
 import { ExcisePage } from './pages/compliance/ExcisePage'
+import { AssistantPage } from './pages/assistant/AssistantPage'
 import { ContinuityPage } from './pages/continuity/ContinuityPage'
 import { MarinePage } from './pages/marine/MarinePage'
+import { DevicesPage } from './pages/devices/DevicesPage'
 import { MetersPage } from './pages/meters/MetersPage'
 import { NotificationsPage } from './pages/notifications/NotificationsPage'
 import { ImportPage } from './pages/import/ImportPage'
+import { features } from './features'
+import { SecondFactorPage } from './features/sites/SecondFactor'
 import { PortalApp } from './portal/PortalApp'
 import { t } from './i18n'
 
@@ -57,6 +61,8 @@ export function App() {
       return <LoginPage />
     case 'mustChangePassword':
       return <ForcedPasswordPage me={state.me} />
+    case 'secondFactor':
+      return <SecondFactorPage key={state.needs} needs={state.needs} />
     case 'ready':
       // Korisnik kupca ili prevoznika ima svoju aplikaciju; ekrani terminala mu se i ne učitavaju.
       if (state.me.companyId) return <PortalApp />
@@ -77,10 +83,12 @@ export function App() {
             <Route path="zahtevi" element={<RequestsPage />} />
             {can('billing.manage') && <Route path="obracun" element={<BillingPage />} />}
             <Route path="bilans" element={<BalancePage />} />
+            <Route path="uredjaji" element={<DevicesPage />} />
             <Route path="merila" element={<MetersPage />} />
             <Route path="pristan" element={<MarinePage />} />
             <Route path="cevovod" element={<PipelinePage />} />
             <Route path="vagoni" element={<RailBoardPage />} />
+            <Route path="pomocnik" element={<AssistantPage />} />
             <Route path="neprekidnost" element={<ContinuityPage />} />
             <Route path="dozvole" element={<CredentialsPage />} />
             <Route path="akciza" element={<ExcisePage />} />
@@ -97,6 +105,9 @@ export function App() {
             <Route path="nalozi" element={<ShipmentsPage />}>
               <Route path=":id" element={<ShipmentDetailRoute />} />
             </Route>
+            {features.flatMap((f) => f.routes).filter((r) => !r.permission || can(r.permission)).map((r) => (
+              <Route key={r.path} path={r.path} element={r.element} />
+            ))}
             <Route path="*" element={<Navigate to="/pregled" replace />} />
           </Route>
         </Routes>

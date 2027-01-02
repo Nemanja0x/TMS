@@ -17,9 +17,9 @@ public static class BalanceEndpoints
         api.MapPost("/balance/close", (DateOnly day, BalanceService b) => b.Close(day)).Need(Permissions.StockManage);
         api.MapPost("/balance/{id:int}/review", (int id, ReviewRequest r, BalanceService b) => b.Review(id, r.Cause, r.Note)).Need(Permissions.StockManage);
         api.MapGet("/balance/rules", (BalanceService b) => b.Rules());
-        api.MapPost("/balance/rules", (BalanceRule r, BalanceService b) => { r.Id = 0; return b.Save(r); }).Need(Permissions.StockManage);
-        api.MapPut("/balance/rules/{id:int}", (int id, BalanceRule r, BalanceService b) => { r.Id = id; Concurrency.Require(r.Version); return b.Save(r); }).Need(Permissions.StockManage);
-        api.MapDelete("/balance/rules/{id:int}", (int id, BalanceService b) => { b.DeleteRule(id); return Results.NoContent(); }).Need(Permissions.StockManage);
+        api.MapPost("/balance/rules", (BalanceRule r, BalanceService b, ApprovalService approvals) => { r.Id = 0; return approvals.Run("balance.rule", r, () => b.Save(r)); }).Need(Permissions.StockManage);
+        api.MapPut("/balance/rules/{id:int}", (int id, BalanceRule r, BalanceService b, ApprovalService approvals) => { r.Id = id; Concurrency.Require(r.Version); return approvals.Run("balance.rule", r, () => b.Save(r)); }).Need(Permissions.StockManage);
+        api.MapDelete("/balance/rules/{id:int}", (int id, BalanceService b, ApprovalService approvals) => { approvals.Run("balance.rule.delete", new IdInput(id), () => b.DeleteRule(id)); return Results.NoContent(); }).Need(Permissions.StockManage);
 
         api.MapGet("/meters", (MeterService m) => m.Overview());
         api.MapPost("/meters", (Meter e, MeterService m) => { e.Id = 0; return m.Save(e); }).Need(Permissions.MasterEdit);

@@ -10,8 +10,11 @@ export const NOTICE: Record<NotificationKind, string> = {
   StatementCancelled: t('Obračun je poništen'),
   BalanceExceeded: t('Dnevna razlika je preko dozvoljene'),
   MeterDue: t('Merilu ističe baždarenje'),
+  // Kroz spread, jer ga tipovi iz schema.d.ts dobijaju tek pri sledećem generisanju.
+  ...{ TankAlarm: t('Alarm rezervoara') },
   ErpFailed: t('ERP ne prima poruke'),
   DeadlineDue: t('Ističe dozvola ili rok za izveštaj'),
+  DailyReport: t('Dnevni pregled terminala'),
   BulkCompleted: t('Završen je brod ili serija u cevovodu'),
 }
 export const CHANNEL: Record<OutboundChannel, string> = { Webhook: t('Webhook'), Email: t('E-pošta'), Print: t('Štampa') }

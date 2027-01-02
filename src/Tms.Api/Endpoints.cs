@@ -136,13 +136,15 @@ public static class Endpoints
         api.MapProductEndpoints();
         api.MapOwnerEndpoints();
         api.MapBalanceEndpoints();
-        api.MapOutboundEndpoints(); api.MapBulkEndpoints(); api.MapComplianceEndpoints(); api.MapContinuityEndpoints();
+        api.MapOutboundEndpoints(); api.MapBulkEndpoints(); api.MapComplianceEndpoints(); api.MapContinuityEndpoints(); api.MapAssistantEndpoints(); api.MapEquipmentEndpoints();
+        api.MapDeliveryNotesEndpoints(); api.MapTankWatchEndpoints(); api.MapPlanningEndpoints(); api.MapDriverAppEndpoints(); api.MapMaintenanceEndpoints(); api.MapBlendingEndpoints(); api.MapSitesEndpoints(); api.MapOnboardingEndpoints();
 
         // ---------- Sistem ----------
-        api.MapGet("/system", (UserService users) => new
+        api.MapGet("/system", (UserService users, Microsoft.Extensions.Options.IOptions<CompanyOptions> company) => new
         {
             name = "Tank Management Service", version = "0.1.0",
-            ports = modes.Ports.ToDictionary(p => p.Key, p => p.Value.ToString()), simulation = modes.AnySimulated, cardSignIn = users.CardEnabled, cardNeedsPin = users.CardNeedsPin
+            ports = modes.Ports.ToDictionary(p => p.Key, p => p.Value.ToString()), simulation = modes.AnySimulated, cardSignIn = users.CardEnabled, cardNeedsPin = users.CardNeedsPin,
+            companySignIn = company.Value.Enabled ? company.Value.Name : null
         }).WithMetadata(new AnonymousAccess());
         // Stanje veze sa sistemom automatike (OPC UA); kada nijedan priključak na automatiku nije u produkciji, veze nema ni u planu.
         api.MapGet("/integration/automation", (IServiceProvider sp) => sp.GetService<OpcUaPlant>()?.Status
@@ -164,6 +166,7 @@ public static class Endpoints
         api.MapPost("/auth/card", (CardLoginRequest r, UserService users, HttpContext ctx) => SignIn(users.AuthenticateCard(r.Card, r.Pin), ctx)).WithMetadata(new AnonymousAccess());
         static async Task<UserInfo> SignIn(UserInfo info, HttpContext ctx)
         {
+            info = ctx.RequestServices.GetRequiredService<SessionGuard>().Entering(info);
             var identity = new ClaimsIdentity(new[] { new Claim("uid", info.Id.ToString()), new Claim(ClaimTypes.Name, info.Username) }, CookieAuthenticationDefaults.AuthenticationScheme);
             await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
             return info;
@@ -184,7 +187,7 @@ public static class Endpoints
         api.MapGet("/auth/sign-ins", (int? take, IOperatorContext op, SignInLog log) => op.UserId is { } id ? log.Query(id, null, null, null, null, take ?? 50) : new List<SignInEvent>());
         api.MapGet("/sign-ins", (int? userId, string? username, SignInEventKind? kind, DateTime? from, DateTime? to, int? take, SignInLog log) =>
             log.Query(userId, username, kind, from, to, take ?? 200)).Need(Permissions.UsersManage);
-        api.MapGet("/auth/me", (IOperatorContext op, UserService users, ITmsStore s) => op.UserId is { } id ? Results.Ok(users.Info(s.Get<User>(id))) : Results.Ok(new { apiClient = op.Name, permissions = op.Permissions }))
+        api.MapGet("/auth/me", (IOperatorContext op, UserService users, ITmsStore s, SessionGuard session) => op.UserId is { } id ? Results.Ok(session.Shape(users.Info(s.Get<User>(id)))) : Results.Ok(new { apiClient = op.Name, permissions = op.Permissions }))
             .WithMetadata(new AllowedBeforePasswordChange());
         api.MapPost("/auth/password", (PasswordRequest r, IOperatorContext op, UserService users) =>
         {
@@ -193,15 +196,15 @@ public static class Endpoints
         }).WithMetadata(new AllowedBeforePasswordChange());
         api.MapGet("/permissions", (HttpContext ctx) => Permissions.All.Select(p => new { key = p.Key, description = Tr(p.Description, ctx)! }));
         api.MapGet("/roles", (ITmsStore s) => s.Set<Role>().OrderBy(r => r.Id).ToList());
-        api.MapPost("/roles", (Role r, UserService users) => { r.Id = 0; return users.SaveRole(r); }).Need(Permissions.UsersManage);
-        api.MapPut("/roles/{id:int}", (int id, Role r, UserService users) => { r.Id = id; Concurrency.Require(r.Version); return users.SaveRole(r); }).Need(Permissions.UsersManage);
-        api.MapDelete("/roles/{id:int}", (int id, UserService users) => { users.DeleteRole(id); return Results.NoContent(); }).Need(Permissions.UsersManage);
+        api.MapPost("/roles", (Role r, UserService users, ApprovalService approvals) => { r.Id = 0; return approvals.Run("role", r, () => users.SaveRole(r)); }).Need(Permissions.UsersManage);
+        api.MapPut("/roles/{id:int}", (int id, Role r, UserService users, ApprovalService approvals) => { r.Id = id; Concurrency.Require(r.Version); return approvals.Run("role", r, () => users.SaveRole(r)); }).Need(Permissions.UsersManage);
+        api.MapDelete("/roles/{id:int}", (int id, UserService users, ApprovalService approvals) => { approvals.Run("role.delete", new IdInput(id), () => users.DeleteRole(id)); return Results.NoContent(); }).Need(Permissions.UsersManage);
         api.MapGet("/users", (UserService users) => users.List()).Need(Permissions.UsersManage);
-        api.MapPost("/users", (UserInput input, UserService users) => users.Save(0, input)).Need(Permissions.UsersManage);
-        api.MapPut("/users/{id:int}", async (int id, UserInput input, UserService users, ITmsStore s, CancellationToken ct) =>
+        api.MapPost("/users", (UserInput input, UserService users, ApprovalService approvals) => approvals.Run("user", new UserChange(0, input), () => users.Save(0, input))).Need(Permissions.UsersManage);
+        api.MapPut("/users/{id:int}", async (int id, UserInput input, UserService users, ApprovalService approvals, ITmsStore s, CancellationToken ct) =>
         {
             Concurrency.Require(input.Version);
-            users.Save(id, input);
+            approvals.Run("user", new UserChange(id, input), () => users.Save(id, input));
             await s.SaveChangesAsync(ct);           // da odgovor nosi verziju posle izmene
             return users.Info(s.Get<User>(id));
         }).Need(Permissions.UsersManage);

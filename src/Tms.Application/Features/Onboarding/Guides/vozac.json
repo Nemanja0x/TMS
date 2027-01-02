@@ -1,0 +1,112 @@
+[
+  {
+    "id": "kiosk",
+    "route": "",
+    "words": "kiosk prijava kartica pin cekaonica vozac check-in card driver waiting room",
+    "sr": {
+      "title": "Prijavite se za utovar",
+      "when": "Čim stignete na terminal.",
+      "steps": [
+        "Prislonite karticu vozila na čitač kioska.",
+        "Proverite nalog, vozilo i komore.",
+        "Unesite svoj PIN.",
+        "Zapamtite redni broj i sačekajte poziv na displeju."
+      ],
+      "watch": "Ako podaci nisu tačni, ne potvrđujte. Javite se dispečeru."
+    },
+    "en": {
+      "title": "Check in for loading",
+      "when": "As soon as you arrive at the terminal.",
+      "steps": [
+        "Hold the vehicle card to the kiosk reader.",
+        "Check the shipment, the vehicle and the compartments.",
+        "Enter your PIN.",
+        "Remember your queue number and wait to be called on the display."
+      ],
+      "watch": "If the details are wrong, do not confirm. Contact the dispatcher."
+    }
+  },
+  {
+    "id": "na-ostrvu",
+    "route": "",
+    "words": "ostrvo utovar uzemljenje komora vozac ruka red bay loading earthing compartment arm driver",
+    "sr": {
+      "title": "Na ostrvu",
+      "when": "Kada displej pozove vaše vozilo.",
+      "steps": [
+        "Idite samo na ostrvo koje piše na displeju.",
+        "Ugasite motor i priključite uzemljenje.",
+        "Prislonite karticu na čitač ostrva.",
+        "Priključite ruku na komoru koju sistem traži i sačekajte odobrenje.",
+        "Ostanite uz vozilo dok točenje traje."
+      ],
+      "watch": "U opasnosti prvo pritisnite sigurnosno zaustavljanje na ostrvu. Važe pravila terminala i uputstvo zaposlenog, a ova strana ih ne zamenjuje."
+    },
+    "en": {
+      "title": "At the bay",
+      "when": "When the display calls your vehicle.",
+      "steps": [
+        "Go only to the bay shown on the display.",
+        "Switch off the engine and connect the earthing.",
+        "Hold the card to the bay reader.",
+        "Connect the arm to the compartment the system asks for and wait for approval.",
+        "Stay with the vehicle while loading."
+      ],
+      "watch": "In danger, press the emergency stop at the bay first. The terminal rules and the staff instructions apply; this page does not replace them."
+    }
+  },
+  {
+    "id": "izlaz",
+    "route": "",
+    "words": "izlaz papiri otpremnica stampa vozac rampa exit papers print driver gate",
+    "sr": {
+      "title": "Papiri i izlaz",
+      "when": "Kada je točenje završeno.",
+      "steps": [
+        "Odvojite ruku i uzemljenje onako kako terminal propisuje.",
+        "Prislonite karticu na mestu štampe i uzmite otpremnicu.",
+        "Uporedite količine i registraciju sa onim što ste utovarili.",
+        "Prislonite karticu na izlaznoj rampi."
+      ],
+      "watch": "Ako količina ne odgovara, ne izlazite. Posle izlaza ispravka traje mnogo duže."
+    },
+    "en": {
+      "title": "Papers and exit",
+      "when": "When loading has finished.",
+      "steps": [
+        "Disconnect the arm and the earthing the way the terminal requires.",
+        "Hold the card at the printing point and take the delivery note.",
+        "Compare quantities and registration with what you loaded.",
+        "Hold the card at the exit gate."
+      ],
+      "watch": "If the quantity is wrong, do not leave. A correction after the exit takes much longer."
+    }
+  },
+  {
+    "id": "odbijen",
+    "route": "",
+    "words": "odbijen ne moze prijava blokiran pin zaboravljen istekla driver refused blocked forgotten cannot check in",
+    "sr": {
+      "title": "Kiosk me ne prijavljuje",
+      "when": "Kada kiosk odbije karticu, nalog ili PIN.",
+      "steps": [
+        "Pročitajte poruku: u njoj piše šta nedostaje.",
+        "Kartica nije prepoznata ili PIN je blokiran: javite se dispečeru.",
+        "Dozvola je istekla: pokažite novu, ako je imate kod sebe.",
+        "Nema naloga: pozovite svog prevoznika ili kupca."
+      ],
+      "watch": "Ne prijavljujte se tuđom karticom ni tuđim PIN-om. Utovar ostaje zapisan na onoga čiji su."
+    },
+    "en": {
+      "title": "The kiosk does not check me in",
+      "when": "When the kiosk refuses the card, the shipment or the PIN.",
+      "steps": [
+        "Read the message: it says what is missing.",
+        "Card not recognised or PIN locked: contact the dispatcher.",
+        "Permit expired: show the new one if you have it with you.",
+        "No shipment: call your carrier or the customer."
+      ],
+      "watch": "Do not check in with somebody else's card or PIN. The load stays recorded under their name."
+    }
+  }
+]

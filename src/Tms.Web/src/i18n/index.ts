@@ -1,5 +1,6 @@
 import { en } from './en'
 import { enNew } from './en.new'
+import { featuresEn } from '../features/en'
 
 /** Jezici koje korisnik može da izabere. Nov jezik: stavka ovde i rečnik u DICTIONARIES. */
 export const languages = [
@@ -10,7 +11,7 @@ export const languages = [
 export type Language = (typeof languages)[number]['value']
 
 /** Srpski nema rečnik: ključ je sam srpski tekst. */
-const DICTIONARIES: Partial<Record<Language, Record<string, string>>> = { en: { ...enNew, ...en } }
+const DICTIONARIES: Partial<Record<Language, Record<string, string>>> = { en: { ...featuresEn, ...enNew, ...en } }
 
 const KEY = 'tms-language'
 const DEFAULT: Language = 'en'

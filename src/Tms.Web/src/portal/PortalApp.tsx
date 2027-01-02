@@ -6,6 +6,7 @@ import { api } from '../api/client'
 import type { PortalHome } from '../api/types'
 import { useAuth, useMe } from '../auth/context'
 import { PasswordForm } from '../auth/PasswordForm'
+import { SecondFactorCard } from '../features/sites/SecondFactor'
 import { t } from '../i18n'
 import { Brand } from '../layout/Brand'
 import { LanguageSwitch } from '../layout/LanguageSwitch'
@@ -64,6 +65,7 @@ export function PortalApp() {
       </main>
       <Modal opened={passwordOpen} onClose={() => setPasswordOpen(false)} title={t('Promena lozinke')}>
         <PasswordForm onChanged={() => setPasswordOpen(false)} />
+        <SecondFactorCard />
       </Modal>
     </div>
   )

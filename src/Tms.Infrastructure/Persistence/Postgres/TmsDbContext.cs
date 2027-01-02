@@ -25,14 +25,7 @@ public class TmsDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder model)
     {
-        void Map<T>(string table, Action<EntityTypeBuilder<T>>? configure = null) where T : Entity
-        {
-            var e = model.Entity<T>();
-            e.ToTable(table); e.HasKey(x => x.Id);
-            // Verzija je i uslov izmene u bazi: red koji je u međuvremenu promenio neko drugi se ne prepisuje.
-            e.Property(x => x.Version).IsConcurrencyToken();
-            configure?.Invoke(e);
-        }
+        void Map<T>(string table, Action<EntityTypeBuilder<T>>? configure = null) where T : Entity => model.Map(table, configure);
 
         Map<Company>("companies", e => { e.OwnsMany(x => x.Locations, o => o.ToJson()); e.HasIndex(x => x.ExternalId); });
         Map<Material>("materials");
@@ -103,12 +96,16 @@ public class TmsDbContext : DbContext
         Map<TruckCheck>("truck_checks", e => { e.OwnsMany(x => x.Items, o => o.ToJson()); e.HasIndex(x => x.ShipmentId); });
         Map<ExciseDocument>("excise_documents", e => { e.HasIndex(x => x.ShipmentId); e.HasIndex(x => x.Status); }); Map<ExciseRate>("excise_rates", e => e.HasIndex(x => new { x.ProductId, x.ValidFrom }));
         Map<BioLot>("bio_lots", e => e.HasIndex(x => x.Number)); Map<BioClaim>("bio_claims", e => e.OwnsMany(x => x.Parts, o => o.ToJson()));
+        Map<AiTask>("ai_tasks", e => { e.OwnsMany(x => x.Sources, o => o.ToJson()); e.HasIndex(x => x.Status); e.HasIndex(x => new { x.UserId, x.Kind }); e.HasIndex(x => x.CreatedUtc); });
+        Map<Equipment>("equipment", e => { e.OwnsMany(x => x.Points, o => o.ToJson()); e.HasIndex(x => new { x.Target, x.TargetId }); });
+        Map<AiFile>("ai_files"); Map<AiProposal>("ai_proposals", e => { e.HasIndex(x => x.Status); e.HasIndex(x => x.TaskId); }); Map<ShiftHandover>("shift_handovers");
         Map<Berth>("berths"); Map<Vessel>("vessels", e => e.HasIndex(x => x.RegistrationNumber));
         Map<VesselCall>("vessel_calls", e => { e.OwnsMany(x => x.Cargo, o => o.ToJson()); e.OwnsMany(x => x.Checklist, o => o.ToJson()); e.OwnsMany(x => x.Stoppages, o => o.ToJson()); e.HasIndex(x => x.Status); e.HasIndex(x => x.VesselId); });
         Map<ChecklistTemplate>("checklist_templates", e => e.OwnsMany(x => x.Questions, o => o.ToJson()));
         Map<BulkMovement>("bulk_movements", e => { e.OwnsOne(x => x.Start, o => o.ToJson()); e.OwnsOne(x => x.End, o => o.ToJson()); e.HasIndex(x => new { x.Source, x.SourceId }); e.HasIndex(x => new { x.TankId, x.Status }); });
         Map<Pipeline>("pipelines"); Map<PipelineBatch>("pipeline_batches", e => e.HasIndex(x => new { x.PipelineId, x.Status }));
         Map<Appointment>("appointments", e => { e.HasIndex(x => x.StartUtc); e.HasIndex(x => x.ShipmentId); });
+        DeliveryNotesTables.Map(model); TankWatchTables.Map(model); PlanningTables.Map(model); DriverAppTables.Map(model); MaintenanceTables.Map(model); BlendingTables.Map(model); SitesTables.Map(model); OnboardingTables.Map(model);
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

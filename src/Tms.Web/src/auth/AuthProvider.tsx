@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { api, setAuthHandlers } from '../api/client'
+import { api, ApiError, SECOND_FACTOR_REQUIRED, setAuthHandlers } from '../api/client'
 import type { SystemInfo, UserInfo } from '../api/types'
 import { notifyOk } from '../lib/notify'
 import { AuthContext, type Auth, type AuthState } from './context'
@@ -16,7 +16,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /** Čita prijavljenog korisnika. `announce`: prikaži upozorenje o isteku lozinke (samo pri ulasku). */
   const load = useCallback(async (announce: boolean) => {
-    const me = await api<UserInfo>('GET', '/auth/me')
+    let me: UserInfo
+    try {
+      me = await api<UserInfo>('GET', '/auth/me')
+    } catch (error) {
+      if (!(error instanceof ApiError && error.details.includes(SECOND_FACTOR_REQUIRED))) throw error
+      const factor = await api<{ needs: 'Code' | 'Setup' | null }>('GET', '/auth/second-factor')
+      setState({ status: 'secondFactor', needs: factor.needs ?? 'Code' })
+      return
+    }
     if (me.mustChangePassword) {
       setState({ status: 'mustChangePassword', me })
       return
@@ -33,6 +41,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       // Lozinka je istekla ili ju je administrator promenio dok je korisnik radio: otvara se obavezna promena.
       passwordChangeRequired: () => {
+        if (status.current === 'ready') void load(false).catch(() => {})
+      },
+      secondFactorRequired: () => {
         if (status.current === 'ready') void load(false).catch(() => {})
       },
     })
