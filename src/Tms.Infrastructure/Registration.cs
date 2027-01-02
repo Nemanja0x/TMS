@@ -27,7 +27,7 @@ public class IntegrationModes : IPortModes
 
 public static class InfrastructureRegistration
 {
-    public static readonly string[] PortNames = { "PresetController", "TankGauging", "Erp", "FieldDevices", "Printer", "RailScale", "Webhook", "Email", "Excise", "Assistant" };
+    public static readonly string[] PortNames = { "PresetController", "TankGauging", "Erp", "FieldDevices", "Printer", "RailScale", "Webhook", "Email", "Excise", "DeliveryNotes", "Assistant" };
 
     public static IServiceCollection AddTmsInfrastructure(this IServiceCollection services, IConfiguration config)
     {
@@ -69,6 +69,8 @@ public static class InfrastructureRegistration
         Add<IFieldDevices, SimulatedFieldDevices, OpcUaFieldDevices>("FieldDevices");
         Add<IDocumentPrinter, SimulatedDocumentPrinter, NetworkDocumentPrinter>("Printer");
         Add<IExciseGateway, SimulatedExciseGateway, NationalExciseGateway>("Excise");
+        Add<IDeliveryNoteGateway, SimulatedDeliveryNotes, EOtpremnicaGateway>("DeliveryNotes"); if (modes.Ports["DeliveryNotes"] == IntegrationMode.Simulation) services.AddSingleton(sp => (sp.GetRequiredService<IDeliveryNoteGateway>() as IDeliveryNoteTrial)!);
+        services.Configure<DeliveryNoteOptions>(config.GetSection("DeliveryNotes")); services.AddSingleton<IEmcsGateway, NationalEmcsGateway>().AddSingleton<DeliveryNotePump>(); Work<DeliveryNoteLoop>();
         Add<IWebhookSender, SimulatedWebhookSender, HttpWebhookSender>("Webhook");
         Add<IEmailSender, SimulatedEmailSender, SmtpEmailSender>("Email");
         services.Configure<PrintingOptions>(config.GetSection("Printing")); services.Configure<WebhookOptions>(config.GetSection("Webhooks")); services.Configure<EmailOptions>(config.GetSection("Email"));
