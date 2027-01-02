@@ -24,9 +24,9 @@ public class QueueService
     private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir;
     private readonly IFieldDevices _devices; private readonly IPresetController _controller; private readonly DocumentService _documents; private readonly Audit _audit; private readonly PinPolicy _pinPolicy;
     private readonly LiftingService _lifting; private readonly AppointmentService _appointments;
-    private readonly OutboundService _outbound; private readonly CredentialService _credentials;
-    public QueueService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, IPresetController controller, DocumentService documents, Audit audit, Microsoft.Extensions.Options.IOptions<SecurityOptions> security, LiftingService lifting, AppointmentService appointments, OutboundService outbound, CredentialService credentials)
-    { _credentials = credentials; _outbound = outbound; _store = store; _journal = journal; _dir = dir; _devices = devices; _controller = controller; _documents = documents; _audit = audit; _pinPolicy = security.Value.Pin; _lifting = lifting; _appointments = appointments; }
+    private readonly OutboundService _outbound; private readonly CredentialService _credentials; private readonly UnattendedService _unattended;
+    public QueueService(ITmsStore store, Journal journal, Directory dir, IFieldDevices devices, IPresetController controller, DocumentService documents, Audit audit, Microsoft.Extensions.Options.IOptions<SecurityOptions> security, LiftingService lifting, AppointmentService appointments, OutboundService outbound, CredentialService credentials, UnattendedService unattended)
+    { _unattended = unattended; _credentials = credentials; _outbound = outbound; _store = store; _journal = journal; _dir = dir; _devices = devices; _controller = controller; _documents = documents; _audit = audit; _pinPolicy = security.Value.Pin; _lifting = lifting; _appointments = appointments; }
 
     // Podešavanja su jedan red; redosled se zadaje da upit bude određen (i da baza pri svakom pokretanju ne upisuje upozorenje u dnevnik).
     public QueueSettings Settings() => _store.Set<QueueSettings>().OrderBy(s => s.Id).FirstOrDefault() ?? _store.Add(new QueueSettings());
@@ -70,6 +70,8 @@ public class QueueService
                     _credentials.Problems(s));
             }).ToList();
     }
+    /// <summary>Dok terminal radi bez posade, nalog ide dalje samo po pravilima za taj rad.</summary>
+    public void EnsureUnattended(Shipment s) => _unattended.Ensure(s);
     private bool ShipmentInQueue(int id) => OpenEntryFor(id) is not null;
 
     /// <summary>
@@ -92,7 +94,7 @@ public class QueueService
     /// Provera PIN-a sa ograničenjem pokušaja: posle dozvoljenog broja uzastopnih pogrešnih unosa PIN se blokira na zadato vreme.
     /// Brojač i blokada se čuvaju uz osobu, pa važe i posle ponovnog pokretanja servisa i ostaju i kada se zahtev odbije.
     /// </summary>
-    private void CheckPin(Person driver, string? pin)
+    internal void CheckPin(Person driver, string? pin)
     {
         var now = _journal.Now;
         if (driver.PinLockedUntilUtc is { } until && until > now)
@@ -131,7 +133,7 @@ public class QueueService
         if (ShipmentInQueue(s.Id)) throw new TmsException("Nalog je već u redu čekanja.", 409, new[] { KioskCodes.AlreadyQueued });
         var problems = _credentials.Problems(s);
         if (problems.Count > 0) throw new TmsException("Nalog ne može biti otvoren vozaču.", 409, problems);
-        _lifting.Ensure(s.Id, driver);
+        EnsureUnattended(s); _lifting.Ensure(s.Id, driver);
         _appointments.Arrive(s, driver);
 
         var settings = Settings();
@@ -197,7 +199,7 @@ public class QueueService
     {
         var e = _store.Get<QueueEntry>(entryId);
         if (e.Status != QueueStatus.Waiting) throw TmsException.Conflict("Ostrvo se može dodeliti samo vozilu koje čeka.");
-        var s = _store.Get<Shipment>(e.ShipmentId);
+        var s = _store.Get<Shipment>(e.ShipmentId); EnsureUnattended(s);
         var bay = _store.Get<Bay>(bayId);
         var (top, bottom) = FillOptions(s);
         var load = new BayLoad(new Bay { Id = bay.Id, Name = bay.Name, Kind = bay.Kind, QueueEnabled = true, MaxVehicles = int.MaxValue }, _store.Set<Arm>().Where(a => a.BayId == bayId).ToList(), 0, 0);
@@ -232,6 +234,7 @@ public class QueueService
                 var open = Open();
                 var loads = bays.Select(b => new BayLoad(b, arms.Where(a => a.BayId == b.Id).ToList(), open.Count(e => e.BayId == b.Id && Occupies(e)), completed.GetValueOrDefault(b.Id))).ToList();
                 var s = _store.Get<Shipment>(entry.ShipmentId);
+                if (_unattended.Refusal(s) is { } held) { entry.WaitingReason = held; continue; }
                 var (top, bottom) = FillOptions(s);
                 var allocation = QueueAllocator.Choose(s, loads, top, bottom, out var reason);
                 if (allocation is null) { entry.WaitingReason = reason; continue; }

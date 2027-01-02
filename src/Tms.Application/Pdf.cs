@@ -41,12 +41,13 @@ public sealed class PdfRenderer
         try { root = XElement.Parse("<r>" + html + "</r>", LoadOptions.PreserveWhitespace); }
         catch (System.Xml.XmlException) { throw new TmsException("Dokument se ne može pretvoriti u PDF.", 500); }
         var page = new Layout(_regular, _bold);
-        foreach (var e in root.Descendants().Where(e => e.Name.LocalName is "h1" or "h2" or "p" or "table" && !e.Ancestors("table").Any()))
+        foreach (var e in root.Descendants().Where(e => e.Name.LocalName is "h1" or "h2" or "p" or "svg" or "table" && !e.Ancestors("table").Any()))
             switch (e.Name.LocalName)
             {
                 case "h1": page.Text(e.Value, 15, true); page.Rule(); break;
                 case "h2": page.Gap(6); page.Text(e.Value, 12, true); break;
                 case "p": page.Gap(6); page.Text(e.Value, 8.5f, false); break;
+                case "svg": page.Qr((string?)e.Attribute("viewBox") ?? "", string.Concat(e.Elements("path").Select(p => (string?)p.Attribute("d")))); break;
                 case "table": page.Table(e.Elements("tr").Select(r => r.Elements().Select(c => (c.Value.Trim(), c.Name.LocalName == "th")).ToList()).ToList(), (string?)e.Attribute("class") != "kv"); break;
             }
         return Write(title, page.Pages);
@@ -87,6 +88,15 @@ public sealed class PdfRenderer
         public void Text(string text, float size, bool bold)
         {
             foreach (var line in Wrap(text, bold ? _b : _r, size, W - 2 * M)) { Need(size * 1.35f); _y -= size * 1.15f; Draw(line, M, _y, size, bold); _y -= size * 0.25f; }
+        }
+        /// <summary>QR kod: crtež od pravougaonika (M x y h širina), kakav pravi QrCode.Svg.</summary>
+        public void Qr(string box, string path)
+        {
+            if (!int.TryParse(box.Split(' ')[^1], out var size) || size <= 0) return;
+            const float side = 92; var unit = side / size; Need(side + 6); _y -= side + 6;
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(path, @"M(\d+) (\d+)h(\d+)"))
+                Out.Append(FormattableString.Invariant($"{M + int.Parse(m.Groups[1].Value) * unit:0.###} {_y + side - (int.Parse(m.Groups[2].Value) + 1) * unit:0.###} {int.Parse(m.Groups[3].Value) * unit:0.###} {unit:0.###} re\n"));
+            Out.Append("f\n");
         }
         public void Table(List<List<(string Text, bool Head)>> rows, bool grid)
         {
