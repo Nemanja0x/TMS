@@ -272,8 +272,9 @@ public static class ApiJson
 /// <param name="MustChangePassword">Korisnik ne može da nastavi rad dok ne promeni lozinku (postavio ju je neko drugi ili je istekla).</param>
 /// <param name="PasswordExpiresUtc">Kada lozinka ističe; prazno ako lozinke ne ističu.</param>
 /// <param name="PasswordNotice">Poruka za korisnika o lozinci (mora se promeniti, ističe uskoro); prazno ako nema šta da se kaže.</param>
+/// <param name="SecondFactor">Šta prijavi još nedostaje: Code ili Setup; prazno kada je potpuna. Popunjava se samo u odgovoru na prijavu.</param>
 public record UserInfo(int Id, string Username, string FirstName, string LastName, int RoleId, string Role, bool Active, DateTime? LastLoginUtc, IReadOnlyList<string> Permissions, int Version,
-    bool MustChangePassword = false, DateTime? PasswordExpiresUtc = null, string? PasswordNotice = null, int? CompanyId = null, string? CardSerial = null, bool HasPin = false);
+    bool MustChangePassword = false, DateTime? PasswordExpiresUtc = null, string? PasswordNotice = null, int? CompanyId = null, string? CardSerial = null, bool HasPin = false, string? SecondFactor = null);
 public record UserInput(string Username, string FirstName, string LastName, int RoleId, bool Active, string? Password, int Version = 0, int? CompanyId = null, string? CardSerial = null, string? Pin = null);
 
 /// <summary>Korisnici, role i prijava (3.11.4, 3.11.5).</summary>

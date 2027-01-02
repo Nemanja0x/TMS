@@ -38,6 +38,7 @@ import { MetersPage } from './pages/meters/MetersPage'
 import { NotificationsPage } from './pages/notifications/NotificationsPage'
 import { ImportPage } from './pages/import/ImportPage'
 import { features } from './features'
+import { SecondFactorPage } from './features/sites/SecondFactor'
 import { PortalApp } from './portal/PortalApp'
 import { t } from './i18n'
 
@@ -60,6 +61,8 @@ export function App() {
       return <LoginPage />
     case 'mustChangePassword':
       return <ForcedPasswordPage me={state.me} />
+    case 'secondFactor':
+      return <SecondFactorPage key={state.needs} needs={state.needs} />
     case 'ready':
       // Korisnik kupca ili prevoznika ima svoju aplikaciju; ekrani terminala mu se i ne učitavaju.
       if (state.me.companyId) return <PortalApp />

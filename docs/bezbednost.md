@@ -35,8 +35,7 @@ Dok u `Assistant:ApiKey` nema ključa, ili je `Integration:Assistant` u simulaci
 
 ## Poznata ograničenja
 
-- Broj pokušaja prijave se ograničava po korisničkom imenu, ne i po adresi.
-- Nema prijave preko Active Directory-ja ni drugog koraka pri prijavi.
+- Druga potvrda, prijava nalogom firme (OpenID Connect) i odobrenje drugog lica postoje, ali su isključeni dok ih administrator ne uključi (`docs/vise-terminala-i-bezbednost.md`). Direktne veze sa Active Directory-jem (LDAP) nema.
 - Ključ uređaja koji nije kiosk ni terminal može da čita sve podatke; prava ograničavaju samo izmene.
 
 ## Sastavni delovi
@@ -45,4 +44,4 @@ Svaki paket sadrži `sbom.cdx.json`, spisak biblioteka sa verzijom, otiskom i li
 
 ## Prijava propusta
 
-Propust ne objavljivati u javnoj prijavi na GitHub-u. Kontakt određuje vlasnik repozitorijuma; do tada koristiti privatnu prijavu na kartici Security, ako ju je vlasnik uključio.
+Propust ne objavljivati u javnoj prijavi na GitHub-u. Postupak i mesto za kontakt su u fajlu `SECURITY.md` u korenu repozitorijuma.

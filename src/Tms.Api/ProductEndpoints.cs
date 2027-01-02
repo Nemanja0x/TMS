@@ -25,7 +25,7 @@ public static class ProductEndpoints
 
         // ---------- Terminal ----------
         api.MapGet("/terminal", (TerminalService t) => t.Current());
-        api.MapPut("/terminal", (TerminalSettings s, TerminalService t) => t.Save(s)).Need(Permissions.MasterEdit);
+        api.MapPut("/terminal", (TerminalSettings s, TerminalService t, ApprovalService approvals) => approvals.Run("terminal", s, () => t.Save(s))).Need(Permissions.MasterEdit);
         api.MapGet("/terminal/time-zones", () => TimeZoneInfo.GetSystemTimeZones().Select(z => z.HasIanaId ? z.Id : TimeZoneInfo.TryConvertWindowsIdToIanaId(z.Id, out var iana) ? iana : null)
             .Where(z => z is not null).Select(z => z!).Distinct().OrderBy(z => z).ToList());
 
