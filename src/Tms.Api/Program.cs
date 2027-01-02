@@ -42,6 +42,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     o.Events.OnRedirectToLogin = c => { c.Response.StatusCode = 401; return Task.CompletedTask; };
     o.Events.OnRedirectToAccessDenied = c => { c.Response.StatusCode = 403; return Task.CompletedTask; };
 });
+builder.Services.AddCompanySignIn(builder.Configuration);
 builder.Services.AddTmsApplication();
 builder.Services.AddTmsInfrastructure(builder.Configuration);
 // Priprema skladišta (migracije baze, početni podaci, prvi administrator) radi pri pokretanju, pre otvaranja HTTP-a; videti StartupInitializer.
@@ -106,9 +107,16 @@ app.Use(async (ctx, next) =>
         op.Name = user.FullName; op.UserId = user.Id; op.CompanyId = user.CompanyId; viaCookie = true;
         // Spoljnom korisniku uloga ne daje nijedno pravo: otvoren mu je samo portal.
         if (user.CompanyId is null) foreach (var p in store.Find<Role>(user.RoleId)?.Permissions ?? new()) op.Permissions.Add(p);
+        // Druga potvrda i dozvoljen način prijave proveravaju se ovde za svaku prijavu, pa ih ne zaobilazi ni kartica, ni portal, ni novi način prijave.
+        var session = ctx.RequestServices.GetRequiredService<SessionGuard>(); session.Read(user, ctx.User);
+        if (session.Stop is { } stop)
+        {
+            op.Permissions.Clear();
+            if (endpoint?.Metadata.GetMetadata<AnonymousAccess>() is null && (stop.StatusCode == 401 || endpoint?.Metadata.GetMetadata<AllowedBeforeSecondFactor>() is null)) { await Fail(ctx, stop.StatusCode, stop.Message, stop.Details); return; }
+        }
         // Dok ne promeni lozinku koju mu je postavio neko drugi ili koja je istekla, korisniku su otvorene samo rute za to.
         if (endpoint?.Metadata.GetMetadata<AnonymousAccess>() is null && endpoint?.Metadata.GetMetadata<AllowedBeforePasswordChange>() is null
-            && ctx.RequestServices.GetRequiredService<UserService>().MustChange(user))
+            && !session.ViaCompany && ctx.RequestServices.GetRequiredService<UserService>().MustChange(user))
         {
             await Fail(ctx, 403, "Lozinka mora biti promenjena pre nastavka rada.", new[] { PasswordChangeRequired });
             return;
@@ -186,6 +194,7 @@ app.Use(async (ctx, next) =>
 // Za razdelnik opterećenja i nadzor: 200 samo na serveru koji radi. Ne dira bazu i ne traži prijavu.
 app.MapGet("/health", (NodeState node) => Results.Json(new { role = node.Role.ToString(), node = node.Name }, statusCode: node.Serving ? 200 : 503)).ExcludeFromDescription();
 app.MapTmsEndpoints(modes);
+app.MapCompanySignIn();
 // Web ekrani (React, src/Tms.Web) su jedna strana koja putanje rešava sama (/nalozi/12, /zalihe...), pa svaka adresa
 // koja nije fajl, API ni Swagger vodi na njen index.html. Nepoznata API adresa ostaje greška, da je klijent ne zameni za odgovor.
 app.MapFallback("{*path:nonfile}", async ctx =>

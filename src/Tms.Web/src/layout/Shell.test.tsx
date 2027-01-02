@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route } from 'react-router'
+import { features } from '../features'
 import { emptyLookups, openScreen, serve } from '../test/host'
 import { Shell } from './Shell'
 
@@ -27,7 +28,9 @@ async function menu(mode: Partial<Mode>) {
     await user.click(button)
     await waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull())
   }
-  return items
+  // Ekrani zaokruženih funkcija imaju svoje testove; ovde se proverava stalni deo menija.
+  const added = new Set(features.flatMap((f) => f.menu.map((m) => m.label)))
+  return items.filter((item) => !added.has(item ?? ''))
 }
 const ALWAYS = ['Pregled', 'Nalozi', 'Red čekanja', 'Termini', 'Raspored vagona', 'Pristan', 'Cevovod', 'Monitor za vozače', 'Zalihe i poravnanje', 'Dnevni bilans', 'Merila', 'Roba po vlasniku', 'Kvalitet robe', 'Porudžbine', 'Zahtevi za utovar', 'Kvote i kredit', 'Izveštaji', 'Dozvole i obuke', 'Akciza', 'Poreklo biogoriva', 'Master podaci', 'Uređaji', 'Dnevnik', 'Istorija izmena', 'Rad bez prekida']
 

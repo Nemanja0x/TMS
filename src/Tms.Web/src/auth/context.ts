@@ -8,6 +8,8 @@ export type AuthState =
   | { status: 'anonymous' }
   /** Prijavljen, ali su mu sve rute zatvorene dok ne postavi novu lozinku. */
   | { status: 'mustChangePassword'; me: UserInfo }
+  /** Lozinka je prošla, a prijava čeka drugu potvrdu (Code) ili da je korisnik podesi (Setup). */
+  | { status: 'secondFactor'; needs: 'Code' | 'Setup' }
   | { status: 'ready'; me: UserInfo }
 
 export type Auth = {

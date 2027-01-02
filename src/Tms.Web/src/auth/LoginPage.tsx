@@ -3,6 +3,8 @@ import { Button, PasswordInput, TextInput } from '@mantine/core'
 import { useAuth } from './context'
 import { Brand } from '../layout/Brand'
 import { LanguageSwitch } from '../layout/LanguageSwitch'
+import { CompanyButton } from '../features/sites/CompanyButton'
+import { refusal } from '../features/sites/refusal'
 import { t } from '../i18n'
 
 export function LoginPage() {
@@ -12,7 +14,7 @@ export function LoginPage() {
   const pinField = useRef<HTMLInputElement>(null)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(refusal)
   const [busy, setBusy] = useState(false)
 
   const submit = async (event: FormEvent) => {
@@ -65,6 +67,7 @@ export function LoginPage() {
             {byCard ? t('Prijava lozinkom') : t('Prijava karticom')}
           </Button>
         )}
+        <CompanyButton />
         <LanguageSwitch fullWidth />
       </form>
     </div>

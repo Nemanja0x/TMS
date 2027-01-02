@@ -7,6 +7,7 @@ import type { AutomationStatus, Lookups } from '../api/types'
 import { useAuth, useMe } from '../auth/context'
 import { PasswordForm } from '../auth/PasswordForm'
 import { features } from '../features'
+import { SecondFactorCard } from '../features/sites/SecondFactor'
 import type { MenuGroup } from '../features/feature'
 import { t } from '../i18n'
 import { LookupsContext } from '../lib/lookups'
@@ -195,6 +196,7 @@ export function Shell() {
       </main>
       <Modal opened={passwordOpen} onClose={() => setPasswordOpen(false)} title={t('Promena lozinke')}>
         <PasswordForm onChanged={() => setPasswordOpen(false)} />
+        <SecondFactorCard />
       </Modal>
     </div>
   )

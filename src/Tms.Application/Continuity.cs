@@ -77,7 +77,7 @@ public class CenterOptions
     public bool Enabled => !string.IsNullOrWhiteSpace(Url);
 }
 public record CenterTankState(string Name, string? Material, decimal VolumeL, decimal CapacityL);
-public record CenterState(string Name, int OpenShipments, int InQueue, int LoadsToday, decimal LoadedTodayL15, List<CenterTankState> Tanks);
+public record CenterState(string Name, int OpenShipments, int InQueue, int LoadsToday, decimal LoadedTodayL15, List<CenterTankState> Tanks, CenterMore? More = null);
 public record CenterLine(string Shipment, string? ExternalId, TransactionDirection Direction, string? Vehicle, string? Partner, string? Goods, decimal QuantityL15, decimal MassKg, DateTime CompletedUtc);
 public record CenterLoadMessage(string Key, List<CenterLine> Lines);
 public record CenterAnswer(string OrderKey, bool Ok, string? Result);
@@ -115,14 +115,14 @@ public class CenterOutbox
 }
 public class CenterNodeService
 {
-    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly TerminalService _terminal; private readonly StockService _stock; private readonly ErpInboundService _erp; private readonly CenterOptions _options; private readonly CenterLinkState _link;
-    public CenterNodeService(ITmsStore store, Journal journal, Directory dir, TerminalService terminal, StockService stock, ErpInboundService erp, Microsoft.Extensions.Options.IOptions<CenterOptions> options, CenterLinkState link) { _store = store; _journal = journal; _dir = dir; _terminal = terminal; _stock = stock; _erp = erp; _options = options.Value; _link = link; }
+    private readonly ITmsStore _store; private readonly Journal _journal; private readonly Directory _dir; private readonly TerminalService _terminal; private readonly StockService _stock; private readonly ErpInboundService _erp; private readonly CenterOptions _options; private readonly CenterLinkState _link; private readonly SiteReporter _reporter;
+    public CenterNodeService(ITmsStore store, Journal journal, Directory dir, TerminalService terminal, StockService stock, ErpInboundService erp, Microsoft.Extensions.Options.IOptions<CenterOptions> options, CenterLinkState link, SiteReporter reporter) { _store = store; _journal = journal; _dir = dir; _terminal = terminal; _stock = stock; _erp = erp; _options = options.Value; _link = link; _reporter = reporter; }
 
     public CenterRequest Build()
     {
         var today = _terminal.ToUtc(_terminal.ToLocal(_journal.Now).Date); var loaded = _store.Set<Transaction>().Where(t => !t.Reversed && t.Direction == TransactionDirection.Dispatch && t.EndedUtc >= today).ToList();
         var state = new CenterState(_terminal.Current().Name, _store.Set<Shipment>().Count(s => s.Status != ShipmentStatus.Processed && s.Status != ShipmentStatus.Cancelled), _store.Set<QueueEntry>().Count(q => q.Status == QueueStatus.Waiting), loaded.Select(t => t.ShipmentId).Distinct().Count(), loaded.Sum(t => t.NetVolumeL15),
-            _store.Set<Tank>().OrderBy(t => t.Id).ToList().Select(t => new CenterTankState(t.Name, _dir.Name<Material>(t.MaterialId), _stock.Booked(t.Id), t.CapacityL)).ToList());
+            _store.Set<Tank>().OrderBy(t => t.Id).ToList().Select(t => new CenterTankState(t.Name, _dir.Name<Material>(t.MaterialId), _stock.Booked(t.Id), t.CapacityL)).ToList(), _reporter.Build());
         return new(state, _store.Set<CenterMessage>().Where(m => m.SentUtc == null).OrderBy(m => m.Id).Take(100).ToList().Select(m => new CenterLoadMessage(m.Key, JsonSerializer.Deserialize<List<CenterLine>>(m.Payload, CenterOutbox.Json)!)).ToList(),
             _store.Set<CenterInbox>().Where(i => !i.Reported).OrderBy(i => i.Id).Take(100).ToList().Select(i => new CenterAnswer(i.OrderKey, i.Ok, i.Result)).ToList());
     }
@@ -152,7 +152,7 @@ public class CenterService
     public CenterReply Receive(string site, CenterRequest r)
     {
         Guard.Required(site, "Oznaka terminala"); var x = _store.Set<CenterSite>().FirstOrDefault(y => y.Code == site) ?? _store.Add(new CenterSite { Code = site, Name = site });
-        x.Name = string.IsNullOrWhiteSpace(r.State.Name) ? site : r.State.Name; x.LastSeenUtc = _journal.Now; x.OpenShipments = r.State.OpenShipments; x.InQueue = r.State.InQueue; x.LoadsToday = r.State.LoadsToday; x.LoadedTodayL15 = r.State.LoadedTodayL15;
+        x.Name = string.IsNullOrWhiteSpace(r.State.Name) ? site : r.State.Name; x.LastSeenUtc = _journal.Now; x.OpenShipments = r.State.OpenShipments; x.InQueue = r.State.InQueue; x.LoadsToday = r.State.LoadsToday; x.LoadedTodayL15 = r.State.LoadedTodayL15; SitesService.Store(_store, site, r.State.More, _journal.Now);
         x.Tanks = r.State.Tanks.Select(t => new CenterTank { Name = t.Name, Material = t.Material, VolumeL = t.VolumeL, CapacityL = t.CapacityL }).ToList();
         foreach (var m in r.Loads)
         {
