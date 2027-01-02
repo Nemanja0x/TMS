@@ -7,7 +7,7 @@ import { t } from '../i18n'
 import type { Tone } from './format'
 
 export const ASSISTANT = 'assistant.use'
-export const PROPOSAL: Record<AiProposal['kind'], string> = {
+export const PROPOSAL: Record<AiProposal['kind'] | 'SetupImport', string> = {
   Order: t('Porudžbina'),
   LateEntry: t('Naknadni unos utovara'),
   QualityTest: t('Ispitivanje robe'),
@@ -17,6 +17,7 @@ export const PROPOSAL: Record<AiProposal['kind'], string> = {
   QueueOrder: t('Redosled poziva'),
   LossReview: t('Pregled razlike'),
   DevicePoints: t('Opis signala uređaja'),
+  SetupImport: t('Podešavanje iz spiska'),
 }
 export const DECISION: Record<AiProposal['status'], [string, Tone]> = { Open: [t('čeka odluku'), 'warn'], Accepted: [t('prihvaćen'), 'ok'], Rejected: [t('odbijen'), 'bad'], Expired: [t('istekao'), ''] }
 export const READING: [AiKind, string][] = [

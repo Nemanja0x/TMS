@@ -2,7 +2,7 @@ namespace Tms.Domain;
 
 // ---------- AI pomoćnik ----------
 /// <summary>Šta se traži od pomoćnika: odgovor, čitanje papira ili tekst iz činjenica koje je servis sam izračunao.</summary>
-public enum AiKind { Question, Order, PaperTicket, Certificate, Credential, Event, Shift, Loss, Daily, Reply, Registers }
+public enum AiKind { Question, Order, PaperTicket, Certificate, Credential, Event, Shift, Loss, Daily, Reply, Registers, SetupList }
 public enum AiTaskStatus { Queued, Running, Done, Failed }
 
 /// <summary>Podaci iz kojih je odgovor nastao; čovek ih otvara pored odgovora.</summary>
@@ -58,7 +58,7 @@ public class AiFile : Entity
     public byte[] Data { get; set; } = Array.Empty<byte>();
 }
 
-public enum AiProposalKind { Order, LateEntry, QualityTest, Credential, Note, BlockUnit, QueueOrder, LossReview, DevicePoints }
+public enum AiProposalKind { Order, LateEntry, QualityTest, Credential, Note, BlockUnit, QueueOrder, LossReview, DevicePoints, SetupImport }
 public enum AiProposalStatus { Open, Accepted, Rejected, Expired }
 
 /// <summary>

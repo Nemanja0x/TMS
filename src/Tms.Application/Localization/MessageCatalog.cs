@@ -47,7 +47,7 @@ public static class MessageCatalog
     }
 
     /// <summary>Od srpskog i engleskog bira onaj koji klijent više želi; pri istoj težini prednost ima ranije naveden.</summary>
-    private static bool IsEnglish(string? language)
+    public static bool IsEnglish(string? language)
     {
         if (string.IsNullOrWhiteSpace(language)) return false;
         double best = 0; var english = false;
