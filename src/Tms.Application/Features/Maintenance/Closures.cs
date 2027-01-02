@@ -24,6 +24,13 @@ public class ClosureService
         foreach (var t in tanks) if (Open(store).FirstOrDefault(c => c.Source == ClosureSource.Permit && c.Kind == PlaceKind.Tank && c.PlaceId == t.Id) is { } c) throw TmsException.Conflict($"Na rezervoaru {t.Name} se radi po dozvoli {c.SourceNumber}; prepumpavanje nije dozvoljeno.");
     }
 
+    /// <summary>Druga radnja je završila sa rezervoarom: vraća se u rad samo ako ga ne drži nijedan nalog ni dozvola, inače kada poslednji završi.</summary>
+    public static void Return(ITmsStore store, Tank tank, bool on)
+    {
+        var held = Open(store).Where(c => c.Kind == PlaceKind.Tank && c.PlaceId == tank.Id).ToList(); tank.InService = on && held.Count == 0;
+        if (on) foreach (var c in held) c.WasOn = true;
+    }
+
     public List<EquipmentClosure> Open() => Open(_store).OrderBy(c => c.Id).ToList();
     public string Name(WorkPlace p) => Name(p.Kind, p.PlaceId);
     public string Name(PlaceKind kind, int id) => kind switch { PlaceKind.Tank => _dir.Name<Tank>(id), PlaceKind.Arm => _dir.Name<Arm>(id), _ => _dir.Name<Bay>(id) };
@@ -73,6 +80,8 @@ public class ClosureService
         {
             c.ReleasedUtc = _journal.Now;
             if (open.Any(x => x.ReleasedUtc is null && x.Kind == c.Kind && x.PlaceId == c.PlaceId)) { still.Add(Name(c.Kind, c.PlaceId)); continue; }
+            // Rezervoar u kome još traje promena robe vraća se tek kada se ona završi.
+            if (c.WasOn && c.Kind == PlaceKind.Tank && _store.Set<TankChangeover>().FirstOrDefault(x => x.TankId == c.PlaceId && x.Status == ChangeoverStatus.Open) is { } change) { change.WasInService = true; still.Add(Name(c.Kind, c.PlaceId)); continue; }
             if (c.WasOn) { Set(c.Kind, c.PlaceId, true); back.Add(Name(c.Kind, c.PlaceId)); }
         }
         if (back.Count > 0) _journal.Write(LogCategory.Operator, $"{mine[0].SourceNumber}: u rad se vraćaju {string.Join(", ", back)}.");

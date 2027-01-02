@@ -38,6 +38,7 @@ public class LoadingService
         _meters.EnsureUsable(arm);
 
         _credentials.EnsureChecked(s); _queue.EnsureUnattended(s);
+        CargoGate.Ensure(_store, s, seg, product);
         // Dodela rezervoara je obavezna za svaku komponentu; roba u rezervoaru mora biti ista kao komponenta.
         var shares = new List<TankShare>();
         foreach (var c in product.Components)

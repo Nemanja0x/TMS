@@ -185,6 +185,7 @@ public class RailService
         _meters.EnsureUsable(arm);
         if (_store.Set<MeterAuthorization>().Any(a => a.Open && a.ArmId == arm.Id)) throw TmsException.Conflict($"Merna grupa {arm.Name} je zauzeta; vagoni se toče jedan po jedan.");
         if (s.Status == ShipmentStatus.Created) _lifting.Ensure(s.Id);
+        CargoGate.Ensure(_store, s, seg, product);
         var shares = new List<TankShare>();
         foreach (var c in product.Components)
         {

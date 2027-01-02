@@ -117,6 +117,7 @@ public class QualityService
         var decided = tests.FirstOrDefault(t => t.Verdict != QualityVerdict.Pending);
         TankQuality Result(TankQualityState state, string? reason, QualityTest? t) => new(tank.Id, state, reason is null, reason, t?.Id, t?.Number, t?.ValidUntilUtc);
         if (decided is { Verdict: QualityVerdict.Rejected }) return Result(TankQualityState.Rejected, $"Rezervoar {tank.Name}: laboratorija je odbila robu (uzorak {decided.Number}). Uzmite nov uzorak ili sklonite robu.", decided);
+        if (BlendGate.Blocks(_store, tank) is { } blend) return Result(TankQualityState.AwaitingSample, blend, null);
         if (!tank.RequiresRelease) return Result(TankQualityState.NotRequired, null, decided);
         var newest = LastFilled(tank.Id);
         var valid = decided is not null && (newest is null || decided.SampledUtc >= newest) ? decided : null;
